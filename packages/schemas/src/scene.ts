@@ -336,6 +336,7 @@ export const mapViewComponentSchema = z
     ...componentLayoutFields,
     map: gameIdSchema,
     followPlayer: z.boolean().optional(),
+    destinationMovement: z.boolean().optional(),
     label: z.string().trim().default(''),
     labelKey: translationKeySchema.optional(),
     viewport: mapViewportSchema,
@@ -740,6 +741,17 @@ export const sceneSchema = z
     let hasCombat = false
     const descriptionTargets = new Set<string>()
     scene.components.forEach((component, index) => {
+      if (
+        component.type === 'map-view' &&
+        component.destinationMovement &&
+        (scene.type !== 'game' || !component.playerSpawn || component.interactive === false)
+      )
+        context.addIssue({
+          code: 'custom',
+          path: ['components', index, 'destinationMovement'],
+          message: 'Destination movement requires an interactive game map view with a player spawn',
+        })
+
       if (
         component.type === 'map-view' &&
         component.followPlayer &&

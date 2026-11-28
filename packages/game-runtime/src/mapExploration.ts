@@ -50,6 +50,10 @@ export class MapExploration {
     return this.views.delete(map)
   }
 
+  knownTileCount(map: MapDefinition) {
+    return this.explored.get(map)?.size ?? 0
+  }
+
   seesWithin(map: MapDefinition, point: MapPosition, radius: number) {
     return (
       this.views

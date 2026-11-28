@@ -13,7 +13,10 @@ map shows the interaction result and coin balance.
 
 1. Start on Coast Road at `(9, 4)`. Press **E** to read the signpost directly
    north at `(9, 3)`; it gives directions to Pine Village.
-2. Move west once, then north twice, onto the gold gate at `(8, 2)`.
+2. Select the gold gate at `(8, 2)`. The route dots lead around the signpost. The
+   preview shows **3 steps · 0.45 s**. Choose **Walk here** to follow it. With
+   a keyboard, activate **Choose destination**, move the selection with the arrow
+   keys, and press Enter. **Stop walking** or a direction button interrupts the walk.
 3. The same map view switches to Pine Village and places you at `(1, 4)`, beside its west gate.
 4. Move east once to `(2, 4)` and press **E** to open the chest north of you at
    `(2, 3)`. You receive **25 coins**. Press E again: the chest is empty and the
@@ -32,6 +35,11 @@ and saves, including when saving while standing on its tile. A new game restores
 Coordinates start at zero. Arriving at an entrance does not activate a tile-entry
 trigger. The exits run only when the player finishes a step onto their tiles, so
 each return trip begins with another step.
+
+The `world-map` component enables `destinationMovement` on both maps. In the
+village, routes can cross remembered terrain. Explore on foot to extend the
+known area. If a patrol blocks the next step, the player looks for another
+known route and stops if the destination is cut off.
 
 ## Watch the village patrols
 

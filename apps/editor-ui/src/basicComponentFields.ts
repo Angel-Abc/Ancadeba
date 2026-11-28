@@ -461,7 +461,11 @@ export function basicComponentFields(
         (value) => {
           draft.interactive = value === 'true' ? undefined : false
 
-          if (draft.interactive === false) draft.followPlayer = undefined
+          if (draft.interactive === false) {
+            draft.followPlayer = undefined
+            draft.destinationMovement = undefined
+          }
+
           render()
         },
       ),
@@ -477,12 +481,32 @@ export function basicComponentFields(
           (value) => {
             draft.playerSpawn = value === 'true' ? { x: 0, y: 0 } : undefined
 
-            if (!draft.playerSpawn) draft.followPlayer = undefined
+            if (!draft.playerSpawn) {
+              draft.followPlayer = undefined
+              draft.destinationMovement = undefined
+            }
+
             render()
           },
         ),
         ...(draft.playerSpawn
           ? [
+              ...(draft.interactive !== false &&
+              view.scenes.find(({ id }) => id === sceneId)?.type === 'game'
+                ? [
+                    select(
+                      t('maps.destinationMovement'),
+                      String(Boolean(draft.destinationMovement)),
+                      [
+                        ['false', t('maps.no')],
+                        ['true', t('maps.yes')],
+                      ],
+                      (value) => {
+                        draft.destinationMovement = value === 'true' || undefined
+                      },
+                    ),
+                  ]
+                : []),
               controls.row(
                 ...(['y', 'x'] as const).map((key) =>
                   input(

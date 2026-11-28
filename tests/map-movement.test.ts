@@ -65,6 +65,7 @@ const scenes = new Map(
           map: 'terrain',
           label: 'Map',
           placement,
+          destinationMovement: true,
           viewport: { columns: 3, rows: 3 },
           playerSpawn: { x: 1, y: 1 },
         },
@@ -184,6 +185,23 @@ async function setup(
 }
 
 describe('map movement actions', () => {
+  it('clears an active walk when the menu opens, including a pending zero-time continuation', async () => {
+    const { scene, lifecycle, movement } = await setup()
+    expect(movement.distanceMap(scene, 'other-map')).toBeUndefined()
+    expect(movement.walkTo(scene, 'other-map', { x: 0, y: 1 })).toBe(false)
+    expect(movement.walkTo(scene, 'map', { x: 0, y: 0 })).toBe(true)
+    expect(movement.getPosition(scene, 'map')).toEqual({ x: 0, y: 1 })
+    expect(movement.isMoving(scene, 'map')).toBe(true)
+    lifecycle.openMenu!('menu')
+    expect(lifecycle.activeScene?.data.id).toBe('menu')
+    expect(movement.walkTo(scene, 'map', { x: 0, y: 0 })).toBe(false)
+    lifecycle.resumeGame!()
+    expect(movement.getPosition(scene, 'map')).toEqual({ x: 0, y: 1 })
+    expect(movement.isMoving(scene, 'map')).toBe(false)
+    expect(movement.walkingTo(scene, 'map')).toBeUndefined()
+    expect(lifecycle.currentGame!.actions!.progression).toEqual({ turn: 1, worldTimeMs: 0 })
+  })
+
   it('shares one patrol alarm across views and freezes the remaining time in a menu', async () => {
     let now = 0
 

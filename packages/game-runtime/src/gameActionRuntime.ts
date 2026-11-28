@@ -58,6 +58,7 @@ export class GameActionRuntime implements IGameRuntime {
     this.paused = paused
     this.timing.setPaused(paused)
     this.messages.setPaused(paused)
+    this.mapMovement?.setPaused(paused)
   }
 
   save(): Pick<

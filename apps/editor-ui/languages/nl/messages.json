@@ -1611,6 +1611,7 @@
   "maps.source": "Kaartbron",
   "maps.fixed": "Vaste kaart",
   "maps.followPlayer": "Speler volgen",
+  "maps.destinationMovement": "Naar een bestemming lopen",
   "maps.startingMap": "Startkaart",
   "entrance.map": "Doelkaart",
   "entrance.mapView": "Doelkaartweergave",

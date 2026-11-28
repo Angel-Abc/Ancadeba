@@ -91,6 +91,23 @@ export class MapObjectMovement {
     )
   }
 
+  visibleBlockers(map: MapDefinition) {
+    const tiles = new Set<number>()
+
+    for (const object of map.objects ?? []) {
+      const { x, y } = this.position(object)
+
+      if (
+        this.present(object) &&
+        this.exploration.tile(map, x, y) === 'visible' &&
+        isBlockingMapObject(resolveMapObject(object, this.read))
+      )
+        tiles.add(y * map.width + x)
+    }
+
+    return tiles
+  }
+
   preparePatrolWarning(mapId: string, patrol: string) {
     const map = this.maps.get(mapId)
     const owner = map?.objects?.find((entry) => entry.id === patrol)

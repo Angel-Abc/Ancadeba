@@ -2,6 +2,7 @@ import {
   mapDirections,
   type MapObject,
   getMapPotentialMovementCostMs,
+  getMapTerrainCostMs,
   type MapDefinition,
   type MapObjectStateReader,
   type MapPosition,
@@ -16,6 +17,7 @@ import { GameSaveError } from './gameSaves.js'
 import type { GameData } from './gameData.js'
 import type { PreparedProgression } from './progression.js'
 import { MapObjectMovement } from './mapObjectMovement.js'
+import { MapDistanceMap } from './mapDistanceMap.js'
 
 import { MapExploration, type MapTileVisibility } from './mapExploration.js'
 
@@ -50,6 +52,10 @@ export interface IGameMapMovement {
   getPosition(scene: SceneInstance, mapView: string): Readonly<MapPosition> | undefined
   canMove(scene: SceneInstance, mapView: string, direction: MapDirection): boolean
   isMoving(scene: SceneInstance, mapView: string): boolean
+  distanceMap(scene: SceneInstance, mapView: string): MapDistanceMap | undefined
+  walkingTo(scene: SceneInstance, mapView: string): Readonly<MapPosition> | undefined
+  walkTo(scene: SceneInstance, mapView: string, destination: MapPosition): boolean
+  stopWalking(scene: SceneInstance, mapView: string): void
   move(scene: SceneInstance, mapView: string, direction: MapDirection): boolean
   place(scene: SceneInstance, mapView: string, position: Readonly<MapPosition>, map?: string): void
   subscribeChanges(listener: () => void): () => void
@@ -57,8 +63,32 @@ export interface IGameMapMovement {
 
 interface MapState {
   position: Readonly<MapPosition>
+  walk?: DestinationWalk | undefined
   pending?: object | undefined
   cancel?: (() => void) | undefined
+}
+
+interface DestinationWalk {
+  destination: Readonly<MapPosition>
+  route: MapPosition[]
+  index: number
+}
+
+interface DistanceCache {
+  revision: number
+  origin: Readonly<MapPosition>
+  map: MapDefinition
+  known: number
+  blockers: Set<number>
+  distances: MapDistanceMap
+}
+
+function cancelStep(state: MapState) {
+  state.walk = undefined
+  state.pending = undefined
+  const cancel = state.cancel
+  state.cancel = undefined
+  cancel?.()
 }
 
 export function preparePatrolWarnings(effects: readonly RuleEffect[], movement?: IGameMapMovement) {
@@ -77,6 +107,9 @@ export function preparePatrolWarnings(effects: readonly RuleEffect[], movement?:
 export class GameMapMovement implements IGameMapMovement {
   private readonly exploration: MapExploration
   private readonly objects: MapObjectMovement
+  private readonly distanceCaches = new WeakMap<MapState, DistanceCache>()
+  private revision = 0
+  private paused = false
   private started = false
   private player: (MapState & { map: string }) | undefined
   private scene: SceneInstance | undefined
@@ -93,7 +126,10 @@ export class GameMapMovement implements IGameMapMovement {
     if (
       !allowPending &&
       (this.player?.pending ||
-        [...this.maps.values()].some((maps) => [...maps.values()].some((state) => state.pending)))
+        this.player?.walk ||
+        [...this.maps.values()].some((maps) =>
+          [...maps.values()].some((state) => state.pending || state.walk),
+        ))
     )
       throw new GameSaveError('busy')
 
@@ -418,7 +454,123 @@ export class GameMapMovement implements IGameMapMovement {
   }
 
   isMoving(scene: SceneInstance, mapView: string): boolean {
-    return Boolean(this.resolve(scene, mapView)?.state.pending)
+    const state = this.resolve(scene, mapView)?.state
+
+    return Boolean(state?.pending || state?.walk)
+  }
+
+  distanceMap(scene: SceneInstance, mapView: string): MapDistanceMap | undefined {
+    if (this.paused) return
+    const resolved = this.resolve(scene, mapView)
+
+    if (!resolved?.component.destinationMovement) return
+    const { state, map } = resolved
+    const cache = this.distanceCaches.get(state)
+    const sameOrigin = cache?.origin === state.position && cache.map === map
+
+    if (sameOrigin && cache.revision === this.revision) return cache.distances
+    const known = this.exploration.knownTileCount(map)
+    const blockers = this.objects.visibleBlockers(map)
+
+    if (
+      sameOrigin &&
+      known === cache.known &&
+      blockers.size === cache.blockers.size &&
+      [...blockers].every((tile) => cache.blockers.has(tile))
+    ) {
+      cache.revision = this.revision
+
+      return cache.distances
+    }
+
+    const distances = new MapDistanceMap(map, state.position, (tile) =>
+      blockers.has(tile.y * map.width + tile.x) ||
+      this.tileVisibility(map, tile.x, tile.y) === 'unexplored'
+        ? undefined
+        : getMapTerrainCostMs(map, tile),
+    )
+
+    this.distanceCaches.set(state, {
+      origin: state.position,
+      map,
+      known,
+      blockers,
+      distances,
+      revision: this.revision,
+    })
+
+    return distances
+  }
+
+  walkingTo(scene: SceneInstance, mapView: string) {
+    return this.resolve(scene, mapView)?.state.walk?.destination
+  }
+
+  walkTo(scene: SceneInstance, mapView: string, destination: MapPosition): boolean {
+    const resolved = this.resolve(scene, mapView)
+
+    if (!resolved || resolved.state.pending || resolved.state.walk) return false
+    const route = this.distanceMap(scene, mapView)?.routeTo(destination)
+
+    if (!route?.length) return false
+    const walk = { destination: Object.freeze({ ...destination }), route, index: 0 }
+    resolved.state.walk = walk
+    this.notify()
+
+    return this.advanceWalk(scene, mapView, resolved.state, resolved.map, walk)
+  }
+
+  stopWalking(scene: SceneInstance, mapView: string) {
+    const state = this.resolve(scene, mapView)?.state
+
+    if (!state?.walk) return
+    cancelStep(state)
+    this.notify()
+  }
+
+  setPaused(paused: boolean) {
+    this.paused = paused
+
+    if (!paused) return
+    const states = [...this.maps.values()].flatMap((views) => [...views.values()])
+
+    if (this.player) states.push(this.player)
+    const walking = states.filter((state) => state.walk)
+
+    for (const state of walking) cancelStep(state)
+
+    if (walking.length) this.notify()
+  }
+
+  private advanceWalk(
+    scene: SceneInstance,
+    mapView: string,
+    state: MapState,
+    map: MapDefinition,
+    walk: DestinationWalk,
+  ) {
+    if (state.walk !== walk) return false
+    let position = walk.route[walk.index]!
+    let duration = this.getTileCost(map, position)
+
+    if (duration === undefined) {
+      const route = this.distanceMap(scene, mapView)?.routeTo(walk.destination)
+
+      if (route?.length) {
+        walk.route = route
+        walk.index = 0
+        position = route[0]!
+        duration = this.getTileCost(map, position)
+      }
+    }
+
+    if (duration === undefined) {
+      this.stopWalking(scene, mapView)
+
+      return false
+    }
+
+    return this.step(scene, mapView, { state, map, position, duration }, walk)
   }
 
   /** Place an arriving player without walking, charging a delay, or firing entry triggers. */
@@ -439,9 +591,7 @@ export class GameMapMovement implements IGameMapMovement {
 
     if (!resolved || !map || this.getTileCost(map, position) === undefined)
       throw new Error('Invalid destination map position')
-    resolved.state.cancel?.()
-    resolved.state.cancel = undefined
-    resolved.state.pending = undefined
+    cancelStep(resolved.state)
 
     if (mapId && this.player) this.player.map = mapId
     resolved.state.position = Object.freeze({ ...position })
@@ -468,13 +618,27 @@ export class GameMapMovement implements IGameMapMovement {
   }
 
   canMove(scene: SceneInstance, mapView: string, direction: MapDirection): boolean {
+    // A direction control can always interrupt a walk, even when that direction is blocked.
+    if (this.walkingTo(scene, mapView)) return true
+
     return this.destination(scene, mapView, direction) !== undefined
   }
 
   move(scene: SceneInstance, mapView: string, direction: MapDirection): boolean {
+    this.stopWalking(scene, mapView)
     const destination = this.destination(scene, mapView, direction)
 
     if (!destination) return false
+
+    return this.step(scene, mapView, destination)
+  }
+
+  private step(
+    scene: SceneInstance,
+    mapView: string,
+    destination: { state: MapState; map: MapDefinition; position: MapPosition; duration: number },
+    walk?: DestinationWalk,
+  ): boolean {
     const { state, map, position, duration } = destination
     const reactions = this.objects.prepareWarnedApproaches(map, state.position, position)
 
@@ -482,17 +646,31 @@ export class GameMapMovement implements IGameMapMovement {
       const progression = this.prepareProgression?.(duration)
 
       if (this.prepareProgression && !progression?.isCurrent()) {
+        if (walk && state.walk === walk) state.walk = undefined
         this.notify()
 
         return false
       }
 
       state.position = Object.freeze(position)
+
+      const trigger = map.entryTriggers?.find(
+        (entry) => entry.x === position.x && entry.y === position.y,
+      )
+
+      if (walk) {
+        walk.index++
+
+        if (walk.index === walk.route.length || trigger) state.walk = undefined
+      }
+
       progression?.commit()
 
       for (const reaction of reactions)
-        if (reaction.consume())
+        if (reaction.consume()) {
+          if (state.walk === walk) state.walk = undefined
           this.onWarnedApproach?.(scene, mapView, reaction.action, reaction.patrol)
+        }
 
       this.objects.advancePlayer(map, !this.actorTurns)
       const errors: unknown[] = []
@@ -508,10 +686,6 @@ export class GameMapMovement implements IGameMapMovement {
             state.position === position &&
             this.getMap(scene, mapView) === map
           ) {
-            const trigger = map.entryTriggers?.find(
-              (entry) => entry.x === position.x && entry.y === position.y,
-            )
-
             if (trigger) this.onTileEntry?.(scene, mapView, trigger)
           }
         },
@@ -523,7 +697,19 @@ export class GameMapMovement implements IGameMapMovement {
         }
       }
 
-      if (errors.length) throw new AggregateError(errors, 'Map arrival subscribers failed')
+      if (errors.length) {
+        if (state.walk === walk) state.walk = undefined
+        throw new AggregateError(errors, 'Map arrival subscribers failed')
+      }
+
+      if (walk && state.walk === walk) {
+        // Yield between committed steps, including on zero-cost terrain.
+        state.cancel = this.scheduler.schedule(() => {
+          if (state.walk !== walk) return
+          state.cancel = undefined
+          this.advanceWalk(scene, mapView, state, map, walk)
+        }, 0)
+      }
 
       return true
     }
@@ -548,6 +734,8 @@ export class GameMapMovement implements IGameMapMovement {
         if (this.getTileCost(map, position) === undefined) {
           this.notify()
 
+          if (walk && state.walk === walk) this.advanceWalk(scene, mapView, state, map, walk)
+
           return
         }
 
@@ -555,6 +743,8 @@ export class GameMapMovement implements IGameMapMovement {
       }, duration)
     } catch (error) {
       state.pending = undefined
+
+      if (state.walk === walk) state.walk = undefined
       throw error
     }
 
@@ -572,6 +762,7 @@ export class GameMapMovement implements IGameMapMovement {
   }
 
   private notify(): void {
+    this.revision++
     const errors: unknown[] = []
 
     for (const listener of [...this.listeners]) {
@@ -588,13 +779,6 @@ export class GameMapMovement implements IGameMapMovement {
   }
 
   private cancelSteps(): void {
-    const cancelStep = (state: MapState) => {
-      state.pending = undefined
-      const cancel = state.cancel
-      state.cancel = undefined
-      cancel?.()
-    }
-
     if (this.player) cancelStep(this.player)
 
     for (const maps of this.maps.values()) for (const state of maps.values()) cancelStep(state)

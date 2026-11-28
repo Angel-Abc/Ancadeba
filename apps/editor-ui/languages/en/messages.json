@@ -1611,6 +1611,7 @@
   "maps.source": "Map source",
   "maps.fixed": "Fixed map",
   "maps.followPlayer": "Follow player",
+  "maps.destinationMovement": "Allow destination walking",
   "maps.startingMap": "Starting map",
   "entrance.map": "Destination map",
   "entrance.mapView": "Destination map view",

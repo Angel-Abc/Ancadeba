@@ -121,6 +121,125 @@ async function launch(store: GameSaveStore = new SampleSaves(), customRules?: Ga
   return { engine, advance, press, walk, read, visitVillage, applied, appearance, place }
 }
 
+describe('Square Map destination walking', () => {
+  const view = 'world-map'
+  const gate = { x: 8, y: 2 }
+
+  it('previews the gate without advancing play and arrives with the same progression and events as manual steps', async () => {
+    const auto = await launch()
+    const manual = await launch()
+    const lifecycle = auto.engine.lifecycle!
+    const scene = lifecycle.activeScene!
+    const game = lifecycle.currentGame!
+    const movement = game.mapMovement!
+    const distances = movement.distanceMap(scene, view)!
+    expect(distances.distanceTo(gate)).toEqual({ timeMs: 450, steps: 3 })
+    expect(distances.routeTo(gate)).toEqual([{ x: 8, y: 4 }, { x: 8, y: 3 }, gate])
+    expect(movement.distanceMap(scene, view)).toBe(distances)
+    expect(movement.getPosition(scene, view)).toEqual({ x: 9, y: 4 })
+    expect(movement.walkTo(scene, view, gate)).toBe(true)
+    auto.advance(149)
+    expect(movement.getPosition(scene, view)).toEqual({ x: 9, y: 4 })
+    auto.advance(1)
+    expect(movement.getPosition(scene, view)).toEqual({ x: 8, y: 4 })
+    auto.advance(150)
+    auto.advance(150)
+    manual.visitVillage()
+    expect(movement.playerMap).toBe('village')
+    expect(movement.getPosition(lifecycle.activeScene!, view)).toEqual({ x: 1, y: 4 })
+    expect(movement.walkingTo(lifecycle.activeScene!, view)).toBeUndefined()
+    expect(game.actions!.progression).toEqual(
+      manual.engine.lifecycle!.currentGame!.actions!.progression,
+    )
+    expect(auto.applied).toEqual(manual.applied)
+  })
+
+  it('stops and accepts a manual direction without charging or restoring an unfinished step', async () => {
+    const { engine, advance, press } = await launch()
+    const life = engine.lifecycle!
+    const scene = life.activeScene!
+    const game = life.currentGame!
+    const movement = game.mapMovement!
+    movement.walkTo(scene, view, gate)
+    advance(150)
+    advance(75)
+    movement.stopWalking(scene, view)
+    advance(500)
+    expect(movement.getPosition(scene, view)).toEqual({ x: 8, y: 4 })
+    expect(game.actions!.progression).toMatchObject({ turn: 1, worldTimeMs: 150 })
+    expect(engine.saves!.save()).toBe(true)
+    movement.walkTo(scene, view, gate)
+    press('KeyD')
+    advance(150)
+    expect(movement.getPosition(scene, view)).toEqual({ x: 9, y: 4 })
+    expect(game.actions!.progression).toMatchObject({ turn: 2, worldTimeMs: 300 })
+    movement.walkTo(scene, view, gate)
+    expect(engine.saves!.load()).toBe(true)
+    advance(1000)
+    const restored = life.currentGame!.mapMovement!
+    expect(restored.getPosition(life.activeScene!, view)).toEqual({ x: 8, y: 4 })
+    expect(restored.walkingTo(life.activeScene!, view)).toBeUndefined()
+  })
+
+  it('stops if a live blocker cuts off the gate before a delayed step commits', async () => {
+    const { engine, advance } = await launch()
+    const scene = engine.lifecycle!.activeScene!
+    const game = engine.lifecycle!.currentGame!
+    const movement = game.mapMovement!
+    movement.walkTo(scene, view, gate)
+    advance(150)
+    const shift = movement.prepareObjectStep('coast', 'coast-signpost', 'west')!
+    shift.commit()
+    shift.notify()
+    advance(150)
+    expect(movement.getPosition(scene, view)).toEqual({ x: 8, y: 4 })
+    expect(movement.walkingTo(scene, view)).toBeUndefined()
+    expect(movement.distanceMap(scene, view)?.distanceTo(gate)).toBeUndefined()
+    expect(game.actions!.progression.turn).toBe(1)
+  })
+
+  it('uses known ground under fog and reroutes around a newly visible obstruction', async () => {
+    const { engine, visitVillage, advance } = await launch()
+    visitVillage()
+    const scene = engine.lifecycle!.activeScene!
+    const movement = engine.lifecycle!.currentGame!.mapMovement!
+    const distances = movement.distanceMap(scene, view)!
+    expect(distances.distanceTo({ x: 11, y: 4 })).toBeUndefined()
+    const wagon = movement.prepareObjectStep('village', 'caravan', 'west')!
+    wagon.commit()
+    wagon.notify()
+    expect(movement.distanceMap(scene, view)).toBe(distances)
+    const target = { x: 3, y: 4 }
+    expect(movement.walkTo(scene, view, target)).toBe(true)
+    const chest = movement.prepareObjectStep('village', 'village-chest', 'south')!
+    chest.commit()
+    chest.notify()
+    advance(150)
+    expect(movement.getPosition(scene, view)).toEqual({ x: 1, y: 4 })
+
+    for (let i = 0; i < 5; i++) advance(200)
+    expect(movement.getPosition(scene, view)).toEqual(target)
+    expect(movement.walkingTo(scene, view)).toBeUndefined()
+  })
+
+  it('previews routes to remembered tiles even when an unseen wagon occupies one', async () => {
+    const { engine, visitVillage, place } = await launch()
+    visitVillage()
+    place('village', 8, 4)
+    place('village', 1, 4)
+    const scene = engine.lifecycle!.activeScene!
+    const movement = engine.lifecycle!.currentGame!.mapMovement!
+    const village = movement.getMap(scene, view)!
+    const wagon = { x: 11, y: 4 }
+    expect(movement.tileVisibility(village, wagon.x, wagon.y)).toBe('explored')
+    expect(movement.getTileCost(village, wagon)).toBeUndefined()
+    expect(movement.distanceMap(scene, view)!.distanceTo(wagon)).toEqual({
+      steps: 10,
+      timeMs: 1500,
+    })
+  })
+})
+
 describe('Pine Village trade caravan', () => {
   it('discovers the caravan once when it clears the house, and remembers explored ground across travel and saves', async () => {
     const store = new SampleSaves()

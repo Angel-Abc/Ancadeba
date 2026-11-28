@@ -8,6 +8,8 @@ import {
   type MapPosition,
 } from '@ancadeba/schemas'
 import { createBrowserTiming } from './browserTiming.js'
+import { mapDestinationControls } from './mapDestinationControls.js'
+import { componentRuntimeText } from './runtimeText.js'
 import { mapTileImages } from './mapTileAppearance.js'
 import { applyMapCellAppearance } from './mapCellAppearance.js'
 import { applyMapTileAppearance } from './mapTileAppearance.js'
@@ -68,8 +70,10 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
     root: HTMLElement,
     component: MapViewComponentData,
     map: MapDefinition,
-    { document, scene, assets, graphics }: ComponentRenderContext,
+    context: ComponentRenderContext,
   ) {
+    const { document, scene, assets, graphics } = context
+
     const viewport = {
       ...component.viewport,
       columns: Math.min(component.viewport.columns, map.width),
@@ -82,6 +86,8 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
 
     const sharedMovement =
       movement && scene && movement.getPosition(scene, component.id) !== undefined
+
+    const destinations = component.destinationMovement && sharedMovement
 
     root.style.setProperty('--ge-map-view-columns', String(viewport.columns))
     root.style.setProperty('--ge-map-view-rows', String(viewport.rows))
@@ -192,6 +198,8 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
         const tile = document.createElement('div')
         tile.className = 'ancadeba-map-tile'
         const cell = { element: tile, x, y }
+
+        if (destinations) tile.dataset.destinationTile = String(y * map.width + x)
         paintCell(cell)
         tile.setAttribute('aria-hidden', 'true')
         cells.push(cell)
@@ -242,7 +250,14 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
     }
 
     clip.append(grid)
-    root.append(clip)
+    const stage = destinations ? document.createElement('div') : clip
+
+    if (destinations) {
+      stage.className = 'ancadeba-map-stage'
+      stage.append(clip)
+    }
+
+    root.append(stage)
 
     const maxX = map.width - viewport.columns
     const maxY = map.height - viewport.rows
@@ -262,13 +277,17 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
       grid.style.setProperty('--ge-map-y', String(y))
     }
 
-    const showPlayer = (position: MapPosition) => {
-      player?.style.setProperty('--ge-map-player-column', String(position.x + 1))
-      player?.style.setProperty('--ge-map-player-row', String(position.y + 1))
+    const center = (position: MapPosition) => {
       panTo(
         position.x - Math.floor((viewport.columns - 1) / 2),
         position.y - Math.floor((viewport.rows - 1) / 2),
       )
+    }
+
+    const showPlayer = (position: MapPosition) => {
+      player?.style.setProperty('--ge-map-player-column', String(position.x + 1))
+      player?.style.setProperty('--ge-map-player-row', String(position.y + 1))
+      center(position)
     }
 
     if (playerPosition) showPlayer(playerPosition)
@@ -278,11 +297,25 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
       ? movement.subscribeChanges(() => {
           const position = movement.getPosition(scene, component.id)
 
-          if (position) {
+          if (position && position !== playerPosition) {
             playerPosition = position
             showPlayer(position)
           }
         })
+      : undefined
+
+    const disposeDestinations = destinations
+      ? mapDestinationControls(
+          root,
+          grid,
+          cells,
+          map,
+          scene,
+          component.id,
+          movement,
+          center,
+          componentRuntimeText(context),
+        )
       : undefined
 
     const moveMap = (heading: MapDirection) => {
@@ -337,7 +370,8 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
         unsubscribeObjects?.()
 
         if (unsubscribeFog) unsubscribeFog()
-        clip.remove()
+        disposeDestinations?.()
+        stage.remove()
       },
     }
   }

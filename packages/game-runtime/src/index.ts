@@ -85,6 +85,8 @@ export type { MapTileVisibility } from './mapExploration.js'
 
 export { GameMapMovement, type IGameMapMovement, type MapDirection } from './mapMovement.js'
 
+export { MapDistanceMap } from './mapDistanceMap.js'
+
 export { GameNearbyContext, type IGameNearby, type NearbySelection } from './nearbyContext.js'
 
 export { resolveStatusValue, statusBarFill, type StatusValueResolution } from './statusValues.js'

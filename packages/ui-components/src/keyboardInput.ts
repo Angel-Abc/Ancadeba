@@ -98,6 +98,13 @@ export function bindKeyboardInput(
 
   // Give reserved shortcuts and claimed slots priority over descendants' keyboard handlers.
   const onCapturedKeyDown = (event: KeyboardEvent) => {
+    if (
+      ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'Enter'].includes(event.key) &&
+      document.activeElement?.closest('[data-choosing-destination]') === document.activeElement &&
+      !input.isReservedKey?.(event.code)
+    )
+      return
+
     if (input.isReservedKey?.(event.code) || capturesKey?.(event.code)) onKeyDown(event)
   }
 

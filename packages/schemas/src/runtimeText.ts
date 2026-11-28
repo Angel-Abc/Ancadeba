@@ -1,6 +1,16 @@
 import type { GameTranslation } from './localization.js'
 
 const en = {
+  'map.chooseDestination': 'Choose destination',
+  'map.walkHere': 'Walk here',
+  'map.stopWalking': 'Stop walking',
+  'map.previewStep': '({x}, {y}) · 1 step · {seconds} s',
+  'map.previewSteps': '({x}, {y}) · {steps} steps · {seconds} s',
+  'map.selectTile': 'Select a tile or use the arrow keys. Press Enter to walk.',
+  'map.noRoute': 'No known route to ({x}, {y}).',
+  'map.walking': 'Walking to ({x}, {y}).',
+  'map.arrived': 'Arrived at ({x}, {y}).',
+  'map.stopped': 'Stopped at ({x}, {y}).',
   'crafting.craft': 'Craft {item}',
   'crafting.crafted': 'Added {item} to inventory.',
   'crafting.ingredient': '{item} {available}/{required}',
@@ -129,6 +139,16 @@ export type RuntimeTextValues = Readonly<Record<string, string | number>>
 export type RuntimeTranslator = (key: RuntimeTextKey, values?: RuntimeTextValues) => string
 
 const nl: Record<RuntimeTextKey, string> = {
+  'map.chooseDestination': 'Kies bestemming',
+  'map.walkHere': 'Loop hierheen',
+  'map.stopWalking': 'Stop met lopen',
+  'map.previewStep': '({x}, {y}) · 1 stap · {seconds} s',
+  'map.previewSteps': '({x}, {y}) · {steps} stappen · {seconds} s',
+  'map.selectTile': 'Kies een vakje of gebruik de pijltjestoetsen. Druk op Enter om te lopen.',
+  'map.noRoute': 'Geen bekende route naar ({x}, {y}).',
+  'map.walking': 'Onderweg naar ({x}, {y}).',
+  'map.arrived': 'Aangekomen op ({x}, {y}).',
+  'map.stopped': 'Gestopt op ({x}, {y}).',
   'quest.chooseOutcome': 'Kies een afloop voor {quest}',
   'action.unavailable': 'Deze actie is momenteel niet beschikbaar.',
   'action.requirements': 'Er is niet voldaan aan de voorwaarden voor deze actie.',

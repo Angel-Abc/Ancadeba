@@ -4712,7 +4712,19 @@ describe('scene renderer', () => {
       expect(feedback()).toContain('Signpost: Pine Village')
       expect(feedback()).toContain('Coins: 0')
 
-      for (const code of ['KeyA', 'KeyW', 'KeyW']) walk(code)
+      const mapView = target.find((element) => element.dataset.componentId === 'world-map')!
+      const destinations = mapView.querySelector('.ancadeba-map-destinations')!
+      destinations.find((element) => element.textContent === 'Choose destination')!.click()
+      mapView.dispatchEvent(Object.assign(new Event('keydown'), { key: 'ArrowLeft' }))
+      expect(destinations.textContent).toContain('(8, 4) · 1 step · 0.15 s')
+      expect(mapView.find((element) => element.dataset.route === 'destination')).toBeDefined()
+      mapView.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Enter' }))
+      expect(destinations.textContent).toContain('Walking to (8, 4)')
+      finishRoadStep()
+      flush(engine)
+      expect(destinations.textContent).toContain('Arrived at (8, 4)')
+      walk('KeyW')
+      walk('KeyW')
       expect(interact().unavailable).toBe(true)
       expect(
         target.find((element) => element.dataset.mapObject === 'village-chest')!.disabled,
