@@ -6,7 +6,7 @@ import {
   type TileMoveSource,
 } from './mapDraft.js'
 
-export type MapTileTool = 'paint' | 'select' | 'paste' | 'trigger' | 'object'
+export type MapTileTool = 'paint' | 'select' | 'paste' | 'sight' | 'trigger' | 'object'
 
 type MapPaintTool = Exclude<MapTileTool, 'trigger' | 'object'>
 
@@ -30,6 +30,7 @@ const contains = (rectangle: TileRectangle, point: TilePoint) =>
 export class MapTileSelection {
   tool: MapPaintTool = 'paint'
   selected: SelectedTiles | undefined
+  sightOrigin: TilePoint | undefined
   anchor: TilePoint | undefined
   hover: TilePoint | undefined
   skipEmpty = true
@@ -55,6 +56,14 @@ export class MapTileSelection {
   }
 
   reconcile(draft: MapDraft, layer: string) {
+    if (this.tool === 'sight' && !draft.data.sightRadius) this.setTool('paint')
+
+    if (
+      this.sightOrigin &&
+      (this.sightOrigin.x >= draft.data.width || this.sightOrigin.y >= draft.data.height)
+    )
+      this.sightOrigin = undefined
+
     if (!Object.hasOwn(draft.data.terrain, this.groundFill))
       this.groundFill = draft.data.tiles[0]?.[0] ?? Object.keys(draft.data.terrain)[0] ?? ''
 
@@ -117,7 +126,8 @@ export class MapTileSelection {
     this.hover = undefined
   }
   cancel() {
-    if (this.tool === 'paste') this.setTool('select')
+    if (this.tool === 'sight') this.setTool('paint')
+    else if (this.tool === 'paste') this.setTool('select')
     else {
       this.selected = undefined
       this.anchor = undefined

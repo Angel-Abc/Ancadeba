@@ -74,6 +74,18 @@ export function mapTerrainEditor(
         'color',
       ),
       controls.select(
+        t('maps.blocksSight'),
+        definition.blocksSight ? 'yes' : 'no',
+        [
+          ['yes', t('maps.yes')],
+          ['no', t('maps.no')],
+        ],
+        (value) => {
+          definition.blocksSight = value === 'yes'
+          repaint()
+        },
+      ),
+      controls.select(
         t('maps.walkable'),
         definition.walkable === false ? 'no' : 'yes',
         [

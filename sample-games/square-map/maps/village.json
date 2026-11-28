@@ -2,10 +2,12 @@
   "schema-version": "1.0.0",
   "type": "square-grid",
   "width": 12,
+  "sightRadius": 5,
   "height": 8,
   "terrain": {
     "forest": {
       "color": "#2b5143",
+      "blocksSight": true,
       "walkable": false
     },
     "grass": {
@@ -20,6 +22,7 @@
     },
     "house": {
       "color": "#9c6b4a",
+      "blocksSight": true,
       "walkable": false
     },
     "gate": {
@@ -197,6 +200,7 @@
         ],
         "trigger": { "type": "timer", "intervalMs": 1500 },
         "returnDelayMs": 8000,
+        "firstSighting": { "radius": 5, "action": "discover-caravan" },
         "approach": { "radius": 2, "guard": "caravan-guard" }
       }
     },

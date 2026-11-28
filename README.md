@@ -699,6 +699,20 @@ Pine Village's berry basket at `(4, 5)` demonstrates this: stand at `(4, 4)` and
 press **E** to collect three berries. It stays gone across visits and save/load;
 starting a new game restores it.
 
+### Fog of war and line of sight
+
+Enable **Fog of war** in **Map settings** and choose a sight radius in tiles.
+Distance counts horizontal and vertical steps. Set **Blocks sight** on terrain
+such as houses or forest, or on an object such as a door. A state override can
+open a sightline when the door opens. The nearest wall is visible, and two
+walls meeting at a corner obscure the diagonal beyond them.
+
+Unexplored ground is concealed. Previously explored ground stays dimmed and
+moving objects appear only in current sight. The player remembers explored
+tiles when travelling and loading a save. In Square Map, enter Pine Village
+from the coast and follow the east road to see the trade caravan. Its
+discovery message appears the first time the wagon comes into view.
+
 ### Moving map objects
 
 In the map object's **Patrol** controls, choose a trigger and select adjacent route
@@ -713,7 +727,7 @@ distance** in tiles. The action runs with the patrol ID as its payload the first
 time the player is within that many horizontal and vertical steps of the visible
 patrol. For example, `"firstSighting": { "radius": 5, "action": "sight-caravan" }`
 on the patrol announces it at five tiles. The sighting is saved for the playthrough,
-including later crossings. The guard has its own approach distance.
+including later crossings. Maps with fog also require the patrol to be in the player's field of view. The guard has its own approach distance.
 
 For a caravan encounter, place a stationary map object with the guard's appearance
 and interaction action. Select it under **Guard to spawn on approach** on the

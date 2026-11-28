@@ -308,6 +308,38 @@ describe('map editor pages', () => {
     rules: { state: [], actions: { inspect: [{ when: [], effects: [] }] } },
   })
 
+  it('authors fog and previews sight from a chosen tile without painting it', async () => {
+    const draft = new MapDraft()
+    draft.paint(1, 0, 'wall')
+    const ui = setup(current(draft.data))
+
+    try {
+      select(ui, 'Map settings')
+      ui.edit('Fog of war', 'yes', 'change')
+      ui.edit('Sight radius (tiles)', '3')
+      select(ui, 'Terrain & tilesets')
+      ui.edit('Terrain to edit', 'wall', 'change')
+      ui.edit('Blocks sight', 'yes', 'change')
+      select(ui, 'Paint')
+      ui.edit('Paint tool', 'sight', 'change')
+      ui.tile(0, 0).dispatchEvent(new Event('click'))
+      expect(ui.tile(0, 0).attributes.get('aria-selected')).toBe('true')
+      expect(ui.tile(1, 0).className).not.toContain('map-sight-obscured')
+      expect(ui.tile(2, 0).className).toContain('map-sight-obscured')
+      ui.tile(2, 0).dispatchEvent(
+        Object.assign(new Event('keydown', { cancelable: true }), { key: 'Enter' }),
+      )
+      expect(ui.tile(2, 0).attributes.get('aria-selected')).toBe('true')
+      expect(ui.tile(0, 0).className).toContain('map-sight-obscured')
+      await ui.submit()
+      expect(ui.saved[0]).toMatchObject({
+        map: { sightRadius: 3, terrain: { wall: { blocksSight: true } }, tiles: draft.data.tiles },
+      })
+    } finally {
+      ui.editor.dispose()
+    }
+  })
+
   it('shows four accessible task pages with keyboard navigation and common draft actions', () => {
     const ui = setup(current())
 

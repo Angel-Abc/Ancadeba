@@ -77,6 +77,18 @@ export function mapObjectEditor(
         repaint()
       }),
       controls.select(
+        t('maps.blocksSight'),
+        object.blocksSight ? 'yes' : 'no',
+        [
+          ['yes', t('maps.yes')],
+          ['no', t('maps.no')],
+        ],
+        (value) => {
+          object.blocksSight = value === 'yes'
+          repaint()
+        },
+      ),
+      controls.select(
         t('maps.objectBlocking'),
         object.blocking === false ? 'no' : 'yes',
         [

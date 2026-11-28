@@ -1,6 +1,6 @@
 import type { Translate } from '@ancadeba/utilities'
 import { applyMapTileAppearance } from '@ancadeba/ui-components'
-import type { AssetCatalog, ImageAsset } from '@ancadeba/schemas'
+import { visibleMapTiles, type AssetCatalog, type ImageAsset } from '@ancadeba/schemas'
 import { MapDraftError, type MapDraft, type TilePoint } from './mapDraft.js'
 import type { MapLayerEditorState } from './mapLayerEditor.js'
 import { MapTileSelection } from './mapTileSelection.js'
@@ -33,6 +33,8 @@ export function mapSelectionTools(
   const controls = ruleFormControls(document, () => {}, t)
   model.reconcile(draft, layer.selected)
 
+  let sight: Set<number> | undefined
+
   const refresh = () => {
     element.replaceChildren()
     const legend = document.createElement('legend')
@@ -41,6 +43,12 @@ export function mapSelectionTools(
 
     if (layer.selected) choices.push(['erase', t('maps.erase')])
     choices.push(['select', t('maps.selectTiles')])
+
+    if (draft.data.sightRadius) choices.push(['sight', t('maps.previewSight')])
+    sight =
+      model.tool === 'sight' && model.sightOrigin && draft.data.sightRadius
+        ? visibleMapTiles(draft.data, model.sightOrigin, draft.data.sightRadius)
+        : undefined
 
     if (model.size) choices.push(['paste', t('maps.paste')])
     const disabled = options.disabled()
@@ -52,13 +60,23 @@ export function mapSelectionTools(
         choices,
         (tool) => {
           layer.erasing = tool === 'erase'
-          model.setTool(tool === 'select' || tool === 'paste' ? tool : 'paint')
+          model.setTool(tool === 'select' || tool === 'paste' || tool === 'sight' ? tool : 'paint')
           update()
           options.focusGrid()
         },
         false,
       ),
     )
+
+    if (model.tool === 'sight') {
+      const instructions = document.createElement('p')
+      instructions.className = 'help'
+      instructions.textContent = t('maps.sightHelp')
+      element.append(legend, instructions)
+
+      return
+    }
+
     element.append(
       legend,
       controls.button(
@@ -178,7 +196,10 @@ export function mapSelectionTools(
       run(() => model.extend(layer.selected, point))
     },
     activate(point, extend) {
-      if (model.tool === 'paste') paste(point)
+      if (model.tool === 'sight') {
+        model.sightOrigin = { ...point }
+        update()
+      } else if (model.tool === 'paste') paste(point)
       else this.start(point, extend)
     },
     hover(point) {
@@ -209,6 +230,8 @@ export function mapSelectionTools(
       if (event.defaultPrevented || event.isComposing || event.repeat) return false
       const key = event.key.toLowerCase()
       const modifier = event.ctrlKey || event.metaKey
+
+      if (model.tool === 'sight' && key !== 'escape') return false
 
       const direction =
         modifier &&
@@ -254,7 +277,15 @@ export function mapSelectionTools(
       return false
     },
     decorate(cell, point) {
-      const selected = model.isSelected(layer.selected, point)
+      const previewing = model.tool === 'sight'
+      cell.classList.toggle(
+        'map-sight-obscured',
+        Boolean(sight && !sight.has(point.y * draft.data.width + point.x)),
+      )
+
+      const selected = previewing
+        ? model.sightOrigin?.x === point.x && model.sightOrigin?.y === point.y
+        : model.isSelected(layer.selected, point)
 
       cell.setAttribute('aria-selected', String(selected))
       cell.classList.toggle('map-tile-selected', selected)

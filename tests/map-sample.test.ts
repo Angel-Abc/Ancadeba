@@ -122,6 +122,61 @@ async function launch(store: GameSaveStore = new SampleSaves(), customRules?: Ga
 }
 
 describe('Pine Village trade caravan', () => {
+  it('discovers the caravan once when it clears the house, and remembers explored ground across travel and saves', async () => {
+    const store = new SampleSaves()
+    const first = await launch(store)
+    first.visitVillage()
+    const movement = first.engine.lifecycle!.currentGame!.mapMovement!
+    const village = movement.getMap(first.engine.lifecycle!.activeScene!, 'world-map')!
+    const seen = (x: number, y: number) => movement.tileVisibility(village, x, y)
+    expect(seen(6, 4)).toBe('visible')
+    expect(seen(11, 4)).toBe('unexplored')
+    first.press('KeyD')
+    first.advance(149)
+    expect(seen(7, 4)).toBe('unexplored')
+    first.place('village', 6, 2)
+
+    for (let step = 0; step < 4; step++) first.advance(1500)
+    expect(first.appearance('caravan')).toMatchObject({ x: 7, y: 4 })
+    expect(seen(7, 4)).not.toBe('visible')
+    expect(first.applied).not.toContain('discover-caravan')
+    first.advance(1500)
+    expect(first.appearance('caravan')).toMatchObject({ x: 6, y: 4 })
+    expect(seen(6, 4)).toBe('visible')
+    expect(first.applied.filter((action) => action === 'discover-caravan')).toHaveLength(1)
+    expect(first.read('interactionMessage')).toMatchObject({
+      value: expect.stringContaining('discovered the trade caravan'),
+    })
+    first.place('coast', 8, 3)
+    expect(seen(6, 4)).toBe('explored')
+    expect(first.engine.saves!.save()).toBe(true)
+    const saved = JSON.parse([...store.slots.values()][0]!)
+    expect(saved.exploredTiles.village).toContain(2 * village.width + 6)
+
+    for (const exploredTiles of [
+      { village: [village.width * village.height] },
+      { coast: [0] },
+      { village: [1, 1] },
+    ]) {
+      expect(first.engine.saves!.importFile(JSON.stringify({ ...saved, exploredTiles }))).toBe(
+        false,
+      )
+    }
+
+    first.engine.stop()
+    const next = await launch(store)
+    expect(next.engine.saves!.load()).toBe(true)
+    next.place('village', 1, 4)
+    const restored = next.engine.lifecycle!.currentGame!.mapMovement!
+    const map = restored.getMap(next.engine.lifecycle!.activeScene!, 'world-map')!
+    expect(restored.tileVisibility(map, 6, 2)).toBe('explored')
+    expect(restored.tileVisibility(map, 1, 4)).toBe('visible')
+    next.place('village', 6, 2)
+    next.advance()
+    expect(next.applied).not.toContain('discover-caravan')
+    expect(restored.tileVisibility(map, 6, 2)).toBe('visible')
+  })
+
   it('stops for a guard encounter, restores it on load, and resumes on the step out of range', async () => {
     const store = new SampleSaves()
     const first = await launch(store)

@@ -1,4 +1,5 @@
 import {
+  mapSightBlockers,
   getMapTerrainCostMs,
   getMapMovementCostMs,
   isBlockingMapObject,
@@ -12,6 +13,8 @@ import {
 } from '@ancadeba/schemas'
 import type { IMonotonicClock, ITaskScheduler } from '@ancadeba/utilities'
 import type { MapDirection } from './mapMovement.js'
+
+import type { MapExploration } from './mapExploration.js'
 
 type SavedObjects = NonNullable<GameSave['mapObjectPositions']>
 
@@ -40,6 +43,7 @@ export class MapObjectMovement {
 
   constructor(
     private readonly maps: ReadonlyMap<string, MapDefinition>,
+    private readonly exploration: MapExploration,
     private readonly timing: IMonotonicClock & ITaskScheduler,
     private readonly read: MapObjectStateReader,
     private readonly playerOccupies: (map: MapDefinition, point: MapPosition) => boolean,
@@ -257,11 +261,11 @@ export class MapObjectMovement {
     if (state.sighted || state.departed || resolveMapObject(object, this.read).visible === false)
       return
 
-    if (
-      this.playersOn(map).some((player) => distance(player, state.position) <= sighting.radius) &&
-      this.requestSighting(sighting.action, object.id)
-    )
-      state.sighted = true
+    const seen = map.sightRadius
+      ? this.exploration.seesWithin(map, state.position, sighting.radius)
+      : this.playersOn(map).some((player) => distance(player, state.position) <= sighting.radius)
+
+    if (seen && this.requestSighting(sighting.action, object.id)) state.sighted = true
   }
 
   private dismissGuard(state: ObjectState): boolean {
@@ -339,7 +343,7 @@ export class MapObjectMovement {
 
       for (const object of map.objects ?? []) {
         // The player may reach the radius just before the patrol moves away on this turn.
-        this.checkFirstSighting(map, object)
+        if (!map.sightRadius) this.checkFirstSighting(map, object)
 
         if (object.patrol?.approach)
           changed = this.updateEncounter(map, object, this.state(object)) || changed
@@ -372,6 +376,8 @@ export class MapObjectMovement {
       this.lastGameplayMaps = maps
     }
 
+    for (const previous of this.active)
+      if (!maps.has(previous)) changed = this.exploration.leave(previous) || changed
     this.active = maps
 
     return this.refresh() || changed
@@ -387,9 +393,19 @@ export class MapObjectMovement {
           changed = this.returnToStart(map, object, state) || changed
           changed = this.updateEncounter(map, object, this.state(object)) || changed
         }
-
-        this.checkFirstSighting(map, object)
       }
+
+      const blocked = map.sightRadius
+        ? mapSightBlockers(map, {
+            present: (object) => this.present(object),
+            position: (object) => this.position(object),
+            read: this.read,
+          })
+        : undefined
+
+      if (blocked) changed = this.exploration.update(map, this.playersOn(map), blocked) || changed
+
+      for (const object of map.objects ?? []) this.checkFirstSighting(map, object)
     }
 
     this.syncTimers()

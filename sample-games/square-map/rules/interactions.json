@@ -20,6 +20,18 @@
     }
   ],
   "actions": {
+    "discover-caravan": [
+      {
+        "when": [],
+        "effects": [
+          {
+            "type": "set-state",
+            "path": ["interactionMessage"],
+            "value": "A canvas-covered wagon comes into view. You have discovered the trade caravan."
+          }
+        ]
+      }
+    ],
     "inspect-caravan": [
       {
         "when": [],

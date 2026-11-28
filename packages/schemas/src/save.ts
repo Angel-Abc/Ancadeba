@@ -199,6 +199,7 @@ export const gameSaveSchema = z.strictObject({
   dialogue: z.record(z.string(), savedDialogueSchema),
   /** Per-playthrough positions keyed by scene ID, then map-view component ID. */
   mapPositions: record(record(mapPositionSchema)),
+  exploredTiles: record(z.array(counter)).optional(),
   mapObjectPositions: record(
     record(
       z.strictObject({

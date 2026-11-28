@@ -216,6 +216,28 @@ async function setup(
 }
 
 describe('placeable map objects', () => {
+  it('reveals the tile behind a door on opening and remembers it when the door closes', async () => {
+    const candidate = structuredClone(map)
+    candidate.sightRadius = 2
+    const door = candidate.objects![0]!
+    door.blocksSight = true
+    door.states = [{ id: 'open', when: { path: ['read'], value: true }, blocksSight: false }]
+    const actions = structuredClone(rules)
+    actions.actions.close = [
+      { when: [], effects: [{ type: 'set-state', path: ['read'], value: false }] },
+    ]
+    const { game, scene, movement, flush } = await setup(candidate, actions)
+    const world = movement.getMap(scene, 'map')!
+    expect(movement.tileVisibility(world, 2, 1)).toBe('visible')
+    expect(movement.tileVisibility(world, 3, 1)).toBe('unexplored')
+    game.actions!.request('read', 'sign')
+    flush()
+    expect(movement.tileVisibility(world, 3, 1)).toBe('visible')
+    game.actions!.request('close')
+    flush()
+    expect(movement.tileVisibility(world, 3, 1)).toBe('explored')
+  })
+
   it('checks initial object overrides before a playthrough and live overrides during play', async () => {
     const candidate = structuredClone(map)
     candidate.objects![0]!.states = [

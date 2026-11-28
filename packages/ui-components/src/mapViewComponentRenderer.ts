@@ -3,6 +3,7 @@ import {
   getMapMovementCostMs,
   isMapEncounterGuard,
   mapDirections,
+  visibleMapTiles,
   type MapDefinition,
   type MapPosition,
 } from '@ancadeba/schemas'
@@ -98,9 +99,48 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
     const objectButtons: { element: HTMLButtonElement; object: MapObject; activate: () => void }[] =
       []
 
+    let localSight = new Set<number>()
+    const localExploration = new Set<number>()
+
+    const updateLocalSight = (position: MapPosition) => {
+      if (movement || !map.sightRadius) return
+      localSight = visibleMapTiles(map, position, map.sightRadius)
+
+      for (const tile of localSight) localExploration.add(tile)
+    }
+
+    const visibility = (x: number, y: number) => {
+      if (!map.sightRadius) return 'visible'
+
+      if (movement) return movement.tileVisibility(map, x, y)
+      const tile = y * map.width + x
+
+      return localSight.has(tile)
+        ? 'visible'
+        : localExploration.has(tile)
+          ? 'explored'
+          : 'unexplored'
+    }
+
+    if (component.playerSpawn && component.interactive !== false)
+      updateLocalSight(component.playerSpawn)
+
     const paintObject = (entry: (typeof objectButtons)[number]) => {
       const appearance =
         (scene && objects?.getAppearance(scene, component.id, entry.object.id)) || entry.object
+
+      entry.element.hidden =
+        appearance.visible === false ||
+        (!objects && isMapEncounterGuard(map, entry.object)) ||
+        visibility(appearance.x, appearance.y) !== 'visible'
+
+      if (entry.element.hidden) {
+        entry.element.title = ''
+        entry.element.textContent = ''
+        entry.element.removeAttribute('aria-label')
+
+        return
+      }
 
       applyMapTileAppearance(entry.element, map, appearance.terrain, assets, images.url)
       entry.element.textContent = map.terrain[appearance.terrain]?.tile
@@ -110,8 +150,27 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
       entry.element.setAttribute('aria-label', appearance.label)
       entry.element.style.setProperty('grid-column', `${appearance.x + 1} / span 1`)
       entry.element.style.setProperty('grid-row', `${appearance.y + 1} / span 1`)
-      entry.element.hidden =
-        appearance.visible === false || (!objects && isMapEncounterGuard(map, entry.object))
+    }
+
+    const paintCell = (cell: (typeof cells)[number], force = false) => {
+      const state = visibility(cell.x, cell.y)
+
+      if (!force && cell.element.dataset.visibility === state) return
+      cell.element.dataset.visibility = state
+
+      if (state === 'unexplored') {
+        cell.element.replaceChildren()
+        cell.element.style.setProperty('--ge-map-tile-color', 'transparent')
+        cell.element.style.backgroundImage = 'none'
+        cell.element.style.backgroundColor = ''
+      } else {
+        const terrain = map.tiles[cell.y]![cell.x]!
+        cell.element.style.setProperty(
+          '--ge-map-tile-color',
+          map.terrain[terrain]!.color ?? 'transparent',
+        )
+        applyMapCellAppearance(cell.element, map, cell.x, cell.y, assets, images.url, false)
+      }
     }
 
     const images = mapTileImages(
@@ -119,8 +178,7 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
       assets,
       graphics,
       () => {
-        for (const cell of cells)
-          applyMapCellAppearance(cell.element, map, cell.x, cell.y, assets, images.url, false)
+        for (const cell of cells) paintCell(cell, true)
 
         updateObjects()
       },
@@ -131,13 +189,12 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
 
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
-        const id = map.tiles[y]![x]!
         const tile = document.createElement('div')
         tile.className = 'ancadeba-map-tile'
-        tile.style.setProperty('--ge-map-tile-color', map.terrain[id]!.color ?? 'transparent')
-        applyMapCellAppearance(tile, map, x, y, assets, images.url, false)
+        const cell = { element: tile, x, y }
+        paintCell(cell)
         tile.setAttribute('aria-hidden', 'true')
-        cells.push({ element: tile, x, y })
+        cells.push(cell)
         grid.append(tile)
       }
     }
@@ -147,10 +204,6 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
       element.type = 'button'
       element.className = 'ancadeba-map-object'
       element.dataset.mapObject = object.id
-      element.textContent = object.label.slice(0, 1)
-      element.title = object.label
-      element.setAttribute('aria-label', object.label)
-      applyMapTileAppearance(element, map, object.terrain, assets, images.url)
 
       const activate = () => {
         if (active && scene && objects?.interact(scene, component.id, object.id)) root.focus()
@@ -172,7 +225,13 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
     }
 
     updateObjects()
+
+    const updateFog = () => {
+      if (map.sightRadius) for (const cell of cells) paintCell(cell)
+    }
+
     const unsubscribeObjects = objects?.subscribeChanges(updateObjects)
+    const unsubscribeFog = map.sightRadius && movement?.subscribeChanges(updateFog)
 
     const player = component.playerSpawn && document.createElement('div')
 
@@ -250,6 +309,9 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
         const arrive = () => {
           cancelStep = undefined
           playerPosition = destination
+          updateLocalSight(destination)
+          updateFog()
+          updateObjects()
           showPlayer(destination)
         }
 
@@ -273,6 +335,8 @@ export class MapViewComponentRenderer implements IComponentRenderer<MapViewCompo
         cancelStep?.()
         unsubscribeMovement?.()
         unsubscribeObjects?.()
+
+        if (unsubscribeFog) unsubscribeFog()
         clip.remove()
       },
     }

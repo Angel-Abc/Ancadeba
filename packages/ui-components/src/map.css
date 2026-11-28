@@ -36,6 +36,13 @@
   box-shadow: inset 0 0 0 0.03125em #0003;
 }
 
+.ancadeba-map-tile[data-visibility='unexplored'] {
+  background: #182029;
+}
+.ancadeba-map-tile[data-visibility='explored'] {
+  filter: brightness(0.46) saturate(0.65);
+}
+
 .ancadeba-map-layer-tile {
   position: absolute;
   inset: 0;

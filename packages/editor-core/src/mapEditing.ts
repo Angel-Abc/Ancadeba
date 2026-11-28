@@ -41,6 +41,7 @@ export function editMap(
   documents[file] = {
     ...previous,
     ...command.map,
+    sightRadius: command.map.sightRadius,
     tilesets:
       command.map.tilesets &&
       Object.fromEntries(
@@ -58,6 +59,7 @@ export function editMap(
       ...entry,
       patrol: entry.patrol,
       blocking: entry.blocking,
+      blocksSight: entry.blocksSight,
       visible: entry.visible,
       states: entry.states?.map((state) => {
         const old = object(
@@ -79,6 +81,7 @@ export function editMap(
           terrain: state.terrain,
           label: state.label,
           blocking: state.blocking,
+          blocksSight: state.blocksSight,
           visible: state.visible,
         }
       }),
@@ -111,6 +114,7 @@ export function editMap(
           color: definition.color,
           tile: definition.tile && { ...object(object(terrain[id]).tile), ...definition.tile },
           walkable: definition.walkable,
+          blocksSight: definition.blocksSight,
           movementCostMs: definition.movementCostMs,
         },
       ]),

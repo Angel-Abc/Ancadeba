@@ -81,6 +81,8 @@ export {
 
 export { GameActionBar, type IGameActionBar } from './actionBar.js'
 
+export type { MapTileVisibility } from './mapExploration.js'
+
 export { GameMapMovement, type IGameMapMovement, type MapDirection } from './mapMovement.js'
 
 export { GameNearbyContext, type IGameNearby, type NearbySelection } from './nearbyContext.js'

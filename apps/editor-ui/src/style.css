@@ -2075,6 +2075,10 @@ input[aria-invalid='true'] + datalist + .translation-preview {
   margin: 0;
 }
 
+.map-sight-obscured {
+  filter: brightness(0.35) saturate(0.5);
+}
+
 .map-tile-selected::before {
   content: '';
   position: absolute;

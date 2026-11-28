@@ -674,6 +674,16 @@ describe('standalone game export', () => {
       expect(movement.canMove(village, 'world-map', 'south')).toBe(true)
       interact()
       expect(berries()).toHaveLength(3)
+      const map = movement.getMap(village, 'world-map')!
+      const caravan = game.mapObjects!.getAppearance(village, 'world-map', 'caravan')!
+      movement.place(village, 'world-map', { x: 8, y: 5 })
+      flush()
+      expect(movement.tileVisibility(map, caravan.x, caravan.y)).toBe('visible')
+      expect(
+        game.bindings!.read({ source: 'game.state', path: ['interactionMessage'] }),
+      ).toMatchObject({ value: expect.stringContaining('discovered the trade caravan') })
+      movement.place(village, 'world-map', { x: 1, y: 4 })
+      expect(movement.tileVisibility(map, caravan.x, caravan.y)).toBe('explored')
     } finally {
       engine?.stop()
       await server.close()

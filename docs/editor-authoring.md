@@ -979,6 +979,20 @@ The revision-checked commands are `game.upsertMap` (`mapId`, `map`, optional
 persistence path. Deletion and history use that same path. Existing source
 extensions are retained when updating a map or its terrain definitions.
 
+### Preview map sight
+
+In **Map settings**, enable **Fog of war** and set **Sight radius (tiles)**.
+In **Terrain & tilesets**, use **Blocks sight** for opaque terrain. Visible
+painted layers also contribute opaque terrain, even when their collision is
+disabled. Map objects have their own **Blocks sight** setting and a state
+override for changes such as opening a door.
+
+On the **Paint** tab select **Preview sight** as the paint tool. Click a tile
+or use the arrow keys and Enter to choose an observer position. Out-of-sight
+tiles are dimmed. Escape returns to painting. The preview uses the draft's
+initial object placements. In a running game, patrols and object states update
+sight as they change.
+
 ### Status panels
 
 Open **Status panels** in the explorer, or select a status-panel component in a

@@ -22,6 +22,7 @@ export const mapTerrainSchema = z
       })
       .optional(),
     walkable: z.boolean().optional(),
+    blocksSight: z.boolean().optional(),
     movementCostMs: z.number().int().nonnegative().max(2_147_483_647).optional(),
   })
   .refine(
@@ -53,6 +54,7 @@ export const mapObjectStateSchema = z
     terrain: assetIdSchema.optional(),
     label: z.string().trim().min(1).max(100).optional(),
     blocking: z.boolean().optional(),
+    blocksSight: z.boolean().optional(),
     visible: z.boolean().optional(),
   })
   .refine(
@@ -60,6 +62,7 @@ export const mapObjectStateSchema = z
       state.terrain !== undefined ||
       state.label !== undefined ||
       state.blocking !== undefined ||
+      state.blocksSight !== undefined ||
       state.visible !== undefined,
     'Choose at least one object state override',
   )
@@ -115,6 +118,7 @@ export const mapObjectSchema = z.object({
   terrain: assetIdSchema,
   action: gameIdSchema,
   blocking: z.boolean().optional(),
+  blocksSight: z.boolean().optional(),
   visible: z.boolean().optional(),
   states: z.array(mapObjectStateSchema).optional(),
   patrol: patrolSchema.optional(),
@@ -132,6 +136,7 @@ export function resolveMapObject(object: MapObject, read?: MapObjectStateReader)
         terrain: state.terrain ?? object.terrain,
         label: state.label ?? object.label,
         blocking: state.blocking ?? object.blocking,
+        blocksSight: state.blocksSight ?? object.blocksSight,
         visible: state.visible ?? object.visible,
       }
     : object
@@ -148,6 +153,7 @@ export const mapDefinitionSchema = z
     type: z.literal('square-grid'),
     width: z.number().int().positive(),
     height: z.number().int().positive(),
+    sightRadius: z.number().int().positive().safe().optional(),
     tilesets: z.record(assetIdSchema, mapTilesetSchema).optional(),
     terrain: z.record(assetIdSchema, mapTerrainSchema),
     tiles: z.array(z.array(gameIdSchema)),

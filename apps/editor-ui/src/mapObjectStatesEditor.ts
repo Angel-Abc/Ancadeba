@@ -87,6 +87,20 @@ export function mapObjectStatesEditor(
             },
           ),
           select(
+            t('maps.objectStateSight'),
+            state.blocksSight === undefined ? '' : String(state.blocksSight),
+            [
+              ['', t('maps.inheritObject')],
+              ['true', t('maps.yes')],
+              ['false', t('maps.no')],
+            ],
+            (value) => {
+              if (value) state.blocksSight = value === 'true'
+              else delete state.blocksSight
+              edited()
+            },
+          ),
+          select(
             t('maps.objectStateVisible'),
             state.visible === undefined ? '' : String(state.visible),
             [

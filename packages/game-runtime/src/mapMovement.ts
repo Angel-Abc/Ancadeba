@@ -17,12 +17,15 @@ import type { GameData } from './gameData.js'
 import type { PreparedProgression } from './progression.js'
 import { MapObjectMovement } from './mapObjectMovement.js'
 
+import { MapExploration, type MapTileVisibility } from './mapExploration.js'
+
 export type MapDirection = Extract<
   NonNullable<ButtonComponentDefinition['action']>,
   { type: 'move-map' }
 >['direction']
 
 export interface IGameMapMovement {
+  tileVisibility(map: MapDefinition, x: number, y: number): MapTileVisibility
   readonly playerMap: string | undefined
   getMap(scene: SceneInstance, mapView: string): MapDefinition | undefined
   objectPosition(object: MapObject): Readonly<MapPosition>
@@ -72,6 +75,7 @@ export function preparePatrolWarnings(effects: readonly RuleEffect[], movement?:
 
 /** Owns each scene's map-view positions for the lifetime of a playthrough. */
 export class GameMapMovement implements IGameMapMovement {
+  private readonly exploration: MapExploration
   private readonly objects: MapObjectMovement
   private started = false
   private player: (MapState & { map: string }) | undefined
@@ -85,7 +89,7 @@ export class GameMapMovement implements IGameMapMovement {
   /** Paused menus may capture committed tiles without changing the unfinished live step. */
   saveLocations(
     allowPending = false,
-  ): Pick<GameSave, 'mapPositions' | 'playerLocation' | 'mapObjectPositions'> {
+  ): Pick<GameSave, 'mapPositions' | 'playerLocation' | 'mapObjectPositions' | 'exploredTiles'> {
     if (
       !allowPending &&
       (this.player?.pending ||
@@ -102,6 +106,7 @@ export class GameMapMovement implements IGameMapMovement {
 
     return {
       mapPositions,
+      exploredTiles: this.exploration.save(),
       mapObjectPositions: this.objects.save(),
       ...(this.player && {
         playerLocation: { map: this.player.map, position: { ...this.player.position } },
@@ -116,7 +121,8 @@ export class GameMapMovement implements IGameMapMovement {
       mapPositions,
       playerLocation,
       mapObjectPositions,
-    }: Pick<GameSave, 'mapPositions' | 'playerLocation' | 'mapObjectPositions'>,
+      exploredTiles,
+    }: Pick<GameSave, 'mapPositions' | 'playerLocation' | 'mapObjectPositions' | 'exploredTiles'>,
   ): void {
     this.objects.restore(mapObjectPositions ?? {})
 
@@ -152,6 +158,7 @@ export class GameMapMovement implements IGameMapMovement {
       restored.set(sceneId, states)
     }
 
+    this.exploration.restore(exploredTiles)
     this.cancelSteps()
     this.maps.clear()
     this.player = playerLocation && {
@@ -194,8 +201,10 @@ export class GameMapMovement implements IGameMapMovement {
         ),
       )
 
+    this.exploration = new MapExploration(maps)
     this.objects = new MapObjectMovement(
       maps,
+      this.exploration,
       scheduler,
       objectState?.read ?? (() => undefined),
       (map, point) => this.playerOccupies(map, point),
@@ -247,6 +256,10 @@ export class GameMapMovement implements IGameMapMovement {
     return getMapPotentialMovementCostMs(map, point, {
       positionOf: (object) => this.objects.position(object),
     })
+  }
+
+  tileVisibility(map: MapDefinition, x: number, y: number) {
+    return this.exploration.tile(map, x, y)
   }
 
   objectPresent(object: MapObject): boolean {

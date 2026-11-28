@@ -4718,9 +4718,11 @@ describe('scene renderer', () => {
         target.find((element) => element.dataset.mapObject === 'village-chest')!.disabled,
       ).toBe(true)
       const ranger = target.find((element) => element.dataset.mapObject === 'ranger')!
-      expect(ranger.style.getPropertyValue('grid-column')).toBe('8 / span 1')
+      expect(ranger.hidden).toBe(true)
+      expect(ranger.attributes.has('aria-label')).toBe(false)
+      expect(target.find((element) => element.dataset.visibility === 'unexplored')).toBeDefined()
       walk('KeyD')
-      expect(ranger.style.getPropertyValue('grid-column')).toBe('9 / span 1')
+      expect(ranger.hidden).toBe(true)
       expect(interact().unavailable).toBe(false)
       expect(
         target
@@ -4741,6 +4743,25 @@ describe('scene renderer', () => {
       flush(engine)
       expect(feedback()).toContain('chest is empty')
       expect(feedback()).toContain('Coins: 25')
+      const life = engine.lifecycle!
+
+      const locate = (x: number, y: number) => {
+        life.currentGame!.mapMovement!.place(life.activeScene!, 'world-map', { x, y })
+        flush(engine)
+      }
+
+      const wagon = target.find((element) => element.dataset.mapObject === 'caravan')!
+      expect(wagon.hidden).toBe(true)
+      expect(wagon.title).toBe('')
+      locate(9, 5)
+      expect(wagon.hidden).toBe(false)
+      expect(wagon.attributes.get('aria-label')).toBe('Trade caravan')
+      expect(feedback()).toContain('discovered the trade caravan')
+      locate(1, 4)
+      expect(wagon.hidden).toBe(true)
+      expect(wagon.disabled).toBe(true)
+      expect(wagon.title).toBe('')
+      expect(target.find((element) => element.dataset.visibility === 'explored')).toBeDefined()
     },
   )
 

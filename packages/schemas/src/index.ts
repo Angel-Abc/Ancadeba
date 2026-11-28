@@ -24,6 +24,8 @@ export * from './statusPanel.js'
 
 export * from './map.js'
 
+export * from './mapSight.js'
+
 export * from './bindings.js'
 
 export * from './rules.js'

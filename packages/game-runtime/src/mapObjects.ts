@@ -54,12 +54,17 @@ export class GameMapObjects implements IGameMapObjects {
 
     if (!position || this.movement.isMoving(scene, mapView)) return
 
+    const map = this.movement.getMap(scene, mapView)
+
+    if (!map) return
+
     const targets =
-      this.movement.getMap(scene, mapView)?.objects?.filter((entry) => {
+      map.objects?.filter((entry) => {
         const tile = this.movement.objectPosition(entry)
 
         return (
           (!object || entry.id === object) &&
+          this.movement.tileVisibility(map, tile.x, tile.y) === 'visible' &&
           this.movement.objectPresent(entry) &&
           resolveMapObject(entry, this.readState).visible !== false &&
           Math.abs(tile.x - position.x) + Math.abs(tile.y - position.y) === 1

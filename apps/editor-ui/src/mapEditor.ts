@@ -1001,7 +1001,38 @@ export function bindMapEditor(
     properties.addEventListener('change', updateCaption)
     placementWorkspace.append(placementCanvas, properties)
     pages.objects.append(placementWorkspace)
-    pages.settings.append(name, dimensions, help)
+    const sight = controls.group(t('maps.visibility'))
+    sight.append(
+      controls.select(
+        t('maps.fog'),
+        draft.data.sightRadius === undefined ? 'no' : 'yes',
+        [
+          ['no', t('maps.no')],
+          ['yes', t('maps.yes')],
+        ],
+        (value) =>
+          change(() => {
+            if (value === 'yes') draft.data.sightRadius = 5
+            else delete draft.data.sightRadius
+          }),
+      ),
+    )
+
+    if (draft.data.sightRadius !== undefined) {
+      const radius = controls.input(
+        t('maps.sightRadius'),
+        String(draft.data.sightRadius),
+        (value) => {
+          draft.data.sightRadius = Number(value)
+        },
+        'number',
+      )
+
+      radius.querySelector('input')!.min = '1'
+      sight.append(radius)
+    }
+
+    pages.settings.append(name, dimensions, sight, help)
 
     if (deleteMap) pages.settings.append(deleteMap)
     form.append(actions, picker, ...mapEditorTabIds.map((tab) => pages[tab]))
@@ -1049,7 +1080,7 @@ export function bindMapEditor(
       overrides: z.record(z.string(), z.number()),
       entrySelection: z.number().int().min(-1),
       objectSelection: z.number().int().min(-1),
-      mapTool: z.enum(['paint', 'select', 'paste']),
+      mapTool: z.enum(['paint', 'select', 'paste', 'sight']),
       layerState: z.object({ selected: z.string(), newId: z.string(), erasing: z.boolean() }),
       tilesetState: z.object({
         selected: z.string(),
