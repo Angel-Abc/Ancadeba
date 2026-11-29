@@ -147,14 +147,27 @@ export function storyIssues(sources: StorySources) {
 
     for (const outcome of quest.outcomes) outcome.when.forEach((value) => condition(value, file))
 
-    for (const part of [quest, ...quest.outcomes]) {
-      for (const handIn of part.handIns)
+    for (const [index, part] of [quest, ...quest.outcomes].entries()) {
+      part.handIns.forEach((entry, position) => {
+        const path = [...(index ? ['outcomes', index - 1] : []), 'handIns', position]
+
+        const report = (field: string, message: string) =>
+          issues.push({ file, path: [...path, field], message })
+
+        if (entry.item !== undefined && !items.has(entry.item))
+          report('item', 'Unknown hand-in item')
+
         if (
-          !items.has(handIn.item) ||
-          !owner(handIn.owner) ||
-          (handIn.recipient && !owner(handIn.recipient))
+          entry.itemType !== undefined &&
+          !Object.hasOwn(sources.inventory?.itemTypes ?? {}, entry.itemType)
         )
-          add(file, 'Unknown hand-in item or owner')
+          report('itemType', 'Unknown hand-in item type')
+
+        if (!owner(entry.owner)) report('owner', 'Unknown hand-in owner')
+
+        if (entry.recipient && !owner(entry.recipient))
+          report('recipient', 'Unknown hand-in recipient')
+      })
 
       if (part.rewards.recipient && !owner(part.rewards.recipient))
         add(file, 'Unknown quest reward recipient')

@@ -698,6 +698,14 @@ an additional authored cost. Map steps leave actor roster turns and phases alone
 Text and status panels can display `game.progression` fields `turn` and
 `worldTimeMs`; saved progress preserves both counters with the player's position.
 
+In **Rules → Recurring schedules**, add a unique schedule ID, choose its action,
+and set the first day, time of day, and repeat interval in days. The first day
+of play is Day 1. **Clock and activity log → Show day number** adds the day to
+the clock display. To give players a way to pass time, set a rule branch's
+**World time cost (ms)**. Pine Village uses a six-hour rest and separate rules
+to open and close its market. Both schedules continue on the Coast Road and
+resume from their saved deadlines when the player loads a slot.
+
 For image tiles, import a PNG, WebP, JPEG, or SVG image in **Assets**, then return
 to **Maps → Terrain & tilesets**. In **Tilesets**, enter a **New tileset ID** and
 choose **Add tileset**.
@@ -939,9 +947,9 @@ empty-chest branch, and `input/movement.json` for the shared E binding. The ches
 **Object states** entry uses `chestOpened` to select an open sprite and allow
 walking onto its tile. Closed/open artwork comes from `assets/chests.svg`.
 The purple berry basket at `(4, 5)` uses a visibility-only state. Move three tiles
-east from the village entrance to `(4, 4)` and press **E** to collect three berries.
+east from the village entrance to `(4, 4)` and press **E** to collect four berries.
 The basket disappears, and its tile becomes passable. `berriesCollected` and
-the three berry inventory items persist across scene visits and saves; a new game
+the four berry inventory items persist across scene visits and saves; a new game
 restores the pickup and returns the items to their starting container.
 
 To author an inventory pickup, define its item instances and destination owner in
@@ -959,10 +967,10 @@ see both the complete reward and updated flags. Each branch permits one inventor
 operation or scene transition, plus state/log effects. Quest transactions cannot
 be mixed with collection effects in the same branch.
 
-The berry sample uses `inventory/supplies.json`: `berry-1`, `berry-2`, and `berry-3`
+The berry sample uses `inventory/supplies.json`: `berry-1` through `berry-4`
 start inside `berry-basket`, owned by the village. `collect-berries` transfers them
 to `player` and sets `berriesCollected`. Both sample scenes show the player's
-**Backpack** so the three **Wild berry** entries are visible after collection.
+**Backpack** so the four **Wild berry** entries are visible after collection.
 
 Choose **Create map** or **Save map** to persist the draft. Pending dimensions are
 applied during saving too. Save or discard a draft before switching maps or
@@ -2060,11 +2068,27 @@ level gains. Temporary values overwritten later in the same batch do not advance
 other quests. Ordered acceptance and completion checks can inspect provisional
 facts without retaining those provisional stage cursors.
 
-`handIns` name exact `item` instances and their required `owner`. Use
-`operation: "consume"`, or `operation: "transfer"` with a distinct `recipient`.
-Nested items are supported. Equipped items, nonempty containers, and items
-reserved by combat plans cannot be handed in. Matching item types never
-substitute for the authored instance.
+A hand-in can name an exact `item` instance or request an `itemType` and a
+positive whole `quantity`. Choose **Exact item** or **Item type** under **Match by**
+in the quest editor. Pine Village uses this rule to give the ranger three wild berries.
+
+```json
+{
+  "itemType": "berry",
+  "quantity": 3,
+  "owner": "player",
+  "operation": "transfer",
+  "recipient": "ranger"
+}
+```
+
+Use `consume` to remove the selected items, or `transfer` to give them to a
+different owner. Items inside the owner's bags count. Equipped items, nonempty
+containers, and items reserved for combat are ineligible. Across the quest and
+chosen outcome, exact hand-ins get first claim on their named instances. Type
+requirements are filled in authored order from the remaining eligible IDs in
+ascending order. The journal shows progress as items enter or leave inventory.
+A final stage can omit its objectives when the quest has a quest-wide hand-in.
 
 `rewards.numeric` uses the existing `{ id, label, field, amount }` reward format.
 Amounts are fixed nonnegative safe integers. XP rewards use the leveling
@@ -2130,7 +2154,7 @@ reason; bindings stay read-only.
 The basic sample demonstrates a localized curator survey. The graphics sample's
 ranger post demonstrates an exact-letter transfer, XP/level gains, and a dyed
 cloak reward. Repeatable or failed quests, branching quest stages, deadlines,
-procedural dialogue, type-matched hand-ins, and random quest rewards are deferred.
+procedural dialogue and random quest rewards are deferred.
 
 ## Action requirements on combat moves
 

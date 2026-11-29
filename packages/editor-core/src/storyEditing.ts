@@ -40,6 +40,7 @@ const known = new Set([
   'binding',
   'target',
   'handIns',
+  'quantity',
   'item',
   'owner',
   'operation',

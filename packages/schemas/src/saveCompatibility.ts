@@ -25,6 +25,7 @@ const presentationFields = new Set([
   'unavailableText',
   'unavailableTextKey',
   'showOnlyWhenActive',
+  'showDay',
   'messages',
   'messageKeys',
   'equipmentSlotKeys',

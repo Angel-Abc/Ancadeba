@@ -705,7 +705,7 @@ Ground and collision layers still apply. In **Maps**, use **Object visible** and
 **State visible**, choosing **Use object default** to inherit visibility. The grid
 keeps all objects selectable with their default appearance, including hidden ones.
 Pine Village's berry basket at `(4, 5)` demonstrates this: stand at `(4, 4)` and
-press **E** to collect three berries. It stays gone across visits and save/load;
+press **E** to collect four berries. It stays gone across visits and save/load;
 starting a new game restores it.
 
 ### Fog of war and line of sight
@@ -781,7 +781,11 @@ Pickups can transfer real items into the player's inventory with an authored
 `collect-items` effect:
 
 ```json
-{ "type": "collect-items", "items": ["berry-1", "berry-2", "berry-3"], "owner": "player" }
+{
+  "type": "collect-items",
+  "items": ["berry-1", "berry-2", "berry-3", "berry-4"],
+  "owner": "player"
+}
 ```
 
 Declare these finite item instances in the game's inventory first. They may start
@@ -793,7 +797,7 @@ the action's state/log updates. Missing, reserved, already-owned, or unavailable
 items reject the whole pickup without applying the collected flag. A branch can
 contain one inventory operation or scene transition, plus state/log effects.
 
-The sample defines three berry instances in `inventory/supplies.json`, initially
+The sample defines four berry instances in `inventory/supplies.json`, initially
 inside a village-owned basket. Collection moves them into the player's **Backpack**,
 shown on both maps. Inventory ownership and pickup visibility survive save/load.
 
@@ -1161,6 +1165,16 @@ conditions all match. Branches can update state, move a carried item or enter a
 game scene, and add activity entries. An empty effect list acknowledges a
 request without changing state. A scene transition can use its destination map
 view's spawn tile to charge world time.
+
+Choose **Adjust number** to add, subtract, multiply or divide a numeric state
+field by a literal operand. Pine Village grants its chest reward with
+`{ "type": "adjust-state", "path": ["coins"], "operation": "add", "value": 25 }`.
+Operations read the latest value in effect order, including submitted form
+answers and earlier writes in the branch. Fractions and negative results are
+allowed. Use a `state-compare` condition to require sufficient funds before
+subtracting a cost. Initialize an unset numeric field before adjusting it.
+Project validation rejects division by zero and writes to managed XP or level
+fields. An unset value or non-finite result rejects the entire action.
 
 Each new game starts with fresh state. Rule text can use a literal or a catalog
 key resolved in the playthrough's starting language. A running editor preview
@@ -2078,10 +2092,35 @@ action-driven world advancement.
 Future host waits are rounded upward with a minimum of one host millisecond to
 avoid zero-delay spinning, and clamped to the host timer maximum. Long deadlines
 use bounded waits; early callbacks recheck and rearm. Late callbacks synchronize
-to current time and select due effects once, without automatically replaying missed
-intervals. Replacement and cancellation invalidate stale wakeups. Stop clears all
-world schedules and the owned alarm; restart creates independent state. Built-in
-recurrence, persistence, pause policies, and additional UI remain future work.
+to current time. Replacement and cancellation invalidate stale wakeups. Stop clears
+the playthrough's schedules and alarm.
+
+### Recurring world schedules
+
+In a Rules file, give each calendar event a unique ID, first day, 24-hour time,
+repeat period in whole days, and rule action. Actions can live in another Rules
+file. The calendar starts on Day 1 at the configured clock's `startMinute`
+(midnight by default). Set `clock.showDay` to include the day in a clock binding.
+An occurrence earlier than the starting time first fires on its next scheduled day.
+
+```json
+"schedules": [
+  { "id": "market-opens", "firstDay": 3, "at": "06:00", "everyDays": 3, "action": "open-market" },
+  { "id": "market-closes", "firstDay": 3, "at": "12:00", "everyDays": 3, "action": "close-market" }
+]
+```
+
+Occurrences fire on every map, including when one action crosses several days.
+Deadlines are anchored to the first occurrence. Ties follow declaration order.
+A rule branch's optional `worldTimeCostMs` adds to any scene entrance cost when
+the branch succeeds. The Pine Village rest action advances 21,600,000 ms (six hours).
+Each occurrence queues its action once. A rejected action leaves the next occurrence
+on its normal date. Saved games record the next deadline for each schedule ID
+after queued actions settle. Loading resumes from saved world time.
+
+TypeScript rules can supply `worldSchedules` with `id`, `action`,
+`firstAtWorldMs` and `intervalWorldMs`. Their action origin identifies the
+schedule as `recurring:<id>` and includes the original occurrence deadline.
 
 ## Game-specific input
 

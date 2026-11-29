@@ -165,15 +165,14 @@ function prepareSubmission(
     : undefined
 
   if (hasQuest && (!quest?.isCurrent() || move)) throw new Error(text('form.quest'))
-  const allWrites = [...writes, ...storyEffects.filter((effect) => effect.type === 'set-state')]
-  const logs = storyEffects.filter((effect) => effect.type === 'append-log')
 
-  const batch = state.prepareFormWrites(
+  const batch = state.prepareStateEffects(
     quest
       ? writes.filter((write) => quest.values.get(JSON.stringify(write.path)) === write.value)
-      : allWrites,
-    quest ? [] : logs,
+      : [...writes, ...storyEffects],
   )
+
+  if (!batch) throw new Error(text('form.arithmetic'))
 
   const proposedState = (path: readonly string[]) => {
     const key = JSON.stringify(path)
@@ -185,11 +184,15 @@ function prepareSubmission(
     return result?.status === 'resolved' ? result.value : undefined
   }
 
-  const cost = destination
+  const entranceCost = destination
     ? sceneEntranceCost(game.data, destination, game.mapMovement, proposedState)
     : 0
 
-  if (cost === undefined) throw new Error(text('form.destination'))
+  if (entranceCost === undefined) throw new Error(text('form.destination'))
+  const cost = entranceCost + (branch?.worldTimeCostMs ?? 0)
+
+  if (!Number.isSafeInteger(runtime.actions.progression.worldTimeMs + cost))
+    throw new Error(text('form.destination'))
 
   const action = component.action
     ? runtime.actions.prepareFormAction(component.action, cost, branch?.spendsPlayerTurn)

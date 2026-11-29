@@ -1054,18 +1054,67 @@ function settlementFields(
 ) {
   const { t } = controls
   const handIns = controls.group(t('story.handIns'))
+  const itemTypes = Object.keys(view.inventory?.itemTypes ?? {})
   draft.handIns.forEach((entry, index) => {
     const row = controls.group(t('story.handIn', { number: index + 1 }))
+    const entryPath = [...path, 'handIns', index]
     row.append(
-      fieldPath(
-        controls.input(t('story.handInItem'), entry.item, (value) => {
-          entry.item = value
-        }),
-        ...path,
-        'handIns',
-        index,
-        'item',
+      controls.select(
+        t('story.handInMatch'),
+        entry.item === undefined ? 'type' : 'exact',
+        [
+          ['exact', t('story.exactItem')],
+          ['type', t('story.matchType')],
+        ] as const,
+        (mode) => {
+          const { owner, operation, recipient } = entry
+          draft.handIns[index] =
+            mode === 'exact'
+              ? {
+                  owner,
+                  operation,
+                  recipient,
+                  item: Object.keys(view.inventory?.items ?? {})[0] ?? '',
+                }
+              : { owner, operation, recipient, itemType: itemTypes[0] ?? '', quantity: 1 }
+          render()
+        },
       ),
+    )
+
+    if (entry.item !== undefined)
+      row.append(
+        fieldPath(
+          controls.input(t('story.handInItem'), entry.item, (value) => {
+            entry.item = value
+          }),
+          ...entryPath,
+          'item',
+        ),
+      )
+    else
+      row.append(
+        fieldPath(
+          controls.select(t('story.matchType'), entry.itemType, itemTypes, (value) => {
+            entry.itemType = value
+          }),
+          ...entryPath,
+          'itemType',
+        ),
+        fieldPath(
+          controls.input(
+            t('story.handInQuantity'),
+            String(entry.quantity),
+            (value) => {
+              entry.quantity = Number(value)
+            },
+            'number',
+          ),
+          ...entryPath,
+          'quantity',
+        ),
+      )
+    row.append(
       controls.select(
         t('story.requiredOwner'),
         entry.owner,

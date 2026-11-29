@@ -84,11 +84,18 @@
   "screen": {
     "type": "grid",
     "grid": {
-      "rows": 17,
+      "rows": 21,
       "columns": 1
     }
   },
   "components": [
+    {
+      "id": "journal",
+      "type": "quest-log",
+      "label": "Quest journal",
+      "quests": ["ranger-berries"],
+      "placement": { "row": 18, "column": 1, "rowSpan": 4 }
+    },
     {
       "id": "backpack",
       "type": "inventory",
@@ -104,7 +111,8 @@
         "row": 1,
         "column": 1
       },
-      "text": "Coast Road and Pine Village",
+      "text": "Coast Road and Pine Village · {{clock}}",
+      "bindings": { "clock": { "source": "game.state", "path": ["villageClock"] } },
       "presentation": {
         "variant": "heading",
         "align": "center"
@@ -178,6 +186,10 @@
       },
       "slots": {
         "10": { "label": "Wait", "action": { "type": "request-action", "action": "wait" } },
+        "11": {
+          "label": "Rest six hours",
+          "action": { "type": "request-action", "action": "rest-six-hours" }
+        },
         "2": {
           "label": "North",
           "action": {

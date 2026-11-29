@@ -35,10 +35,26 @@ try changes before saving.
 
 To try the disappearing pickup, move three tiles east from the village entrance
 to `(4, 4)`. Press **E** beside the purple **Berry basket** south at `(4, 5)`.
-You collect **3 Wild berry inventory items**; the basket disappears and its tile
+You collect **four wild berries** and the basket disappears and its tile
 becomes passable. The **Backpack** panel below the movement controls shows the items.
 Repeated interaction gives no further reward. The basket stays gone across visits
 and saves, including when saving while standing on its tile. A new game restores it.
+
+Stand beside the green ranger on the southeast patrol route and press **E** to
+accept **Berries for the ranger**. Select the quest in the journal to see how
+many wild berries you can hand in. Speak to the ranger again with the basket's
+four berries in your backpack. The ranger takes three and you keep one.
+Returning after saving and loading shows the completed quest.
+
+### Visit the morning market
+
+Pine Village opens its market from **06:00 to noon on Days 3, 6, 9** and every
+third day thereafter. The clock above the map starts at Day 1, 06:00. Choose
+**Rest six hours** eight times to reach the first opening. Time advances on
+either map. Approach the stall at `(2, 6)` from `(1, 6)` and interact to read
+its sign while closed or buy an enamel pine pin for **5 coins** while open.
+The chest near the west gate holds enough coins. Saving preserves the pin,
+the current market state, and the next opening and closing.
 
 Coordinates start at zero. Arriving at an entrance does not activate a tile-entry
 trigger. The exits run only when the player finishes a step onto their tiles, so
@@ -124,8 +140,9 @@ the chest. Interaction is also unavailable while a step is pending.
 
 `rules/interactions.json` demonstrates source-scene and `payload-is-target`
 conditions. Reading the sign sets `signRead` and an instruction message. The
-chest's first branch checks `chestOpened: false`, sets it to true, sets `coins`
-to 25, and displays the reward message. Subsequent interactions use an empty-chest
+chest's first branch checks `chestOpened: false`, sets it to true, and uses
+`adjust-state` to add 25 to the current coin balance. It then displays the reward
+message. Subsequent interactions use an empty-chest
 branch that changes only the message. The `interaction-result` text component
 displays the shared message and coin balance through state bindings.
 The chest's `open` object state matches `chestOpened: true`, switches its label
@@ -138,17 +155,21 @@ right. `maps/village.json` selects these tiles and defines the chest's state ove
 The basket's `collected` state matches `berriesCollected: true` and sets only
 `visible: false`. Hidden objects are absent from collision and interaction even
 though their base `blocking` flag is true. `collect-berries` checks the scene,
-object ID, and uncollected flag, then transfers the three berry instances to the
+object ID, and uncollected flag, then transfers the four berry instances to the
 player, sets the collected flag, and records a feedback message.
 The editor exposes **Object visible** and **State visible** alongside the other
 object settings. It keeps hidden objects editable on the grid; play the preview
 to see the live visibility change.
 
 `inventory/supplies.json` defines a village-owned `berry-basket` container with
-`berry-1`, `berry-2`, and `berry-3` inside. The pickup uses:
+`berry-1` through `berry-4` inside. The pickup uses:
 
 ```json
-{ "type": "collect-items", "items": ["berry-1", "berry-2", "berry-3"], "owner": "player" }
+{
+  "type": "collect-items",
+  "items": ["berry-1", "berry-2", "berry-3", "berry-4"],
+  "owner": "player"
+}
 ```
 
 The transfer and state change complete together before inventory observers run.

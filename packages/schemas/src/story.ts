@@ -177,16 +177,30 @@ export const questTextSchema = z.object({
   reward: z.string().default('Rewards'),
 })
 
+const handInFields = {
+  owner: id,
+  operation: z.enum(['consume', 'transfer']),
+  recipient: id.optional(),
+}
+
 const settlementFields = {
   handIns: z
     .array(
       z
-        .object({
-          item: id,
-          owner: id,
-          operation: z.enum(['consume', 'transfer']),
-          recipient: id.optional(),
-        })
+        .union([
+          z.object({
+            ...handInFields,
+            item: id,
+            itemType: z.never().optional(),
+            quantity: z.never().optional(),
+          }),
+          z.object({
+            ...handInFields,
+            item: z.never().optional(),
+            itemType: id,
+            quantity: z.number().int().positive().safe(),
+          }),
+        ])
         .superRefine((handIn, context) => {
           if ((handIn.operation === 'transfer') !== Boolean(handIn.recipient))
             context.addIssue({
@@ -242,7 +256,7 @@ export const questSchema = z
         z.object({
           id,
           ...presentation,
-          objectives: z.array(questObjectiveSchema).min(1).max(100),
+          objectives: z.array(questObjectiveSchema).max(100).default([]),
         }),
       )
       .min(1)
@@ -267,6 +281,15 @@ export const questSchema = z
         context.addIssue({ code: 'custom', path, message: 'IDs must be unique within a quest' })
     }
 
+    quest.stages.forEach((stage, index) => {
+      if (!stage.objectives.length && !(index === quest.stages.length - 1 && quest.handIns.length))
+        context.addIssue({
+          code: 'custom',
+          path: ['stages', index, 'objectives'],
+          message: 'Add a stage objective or use quest-wide hand-ins for the final stage',
+        })
+    })
+
     unique(
       quest.stages.map(({ id }) => id),
       ['stages'],
@@ -285,7 +308,7 @@ export const questSchema = z
       path: (string | number)[],
     ) => {
       unique(
-        part.handIns.map((h) => h.item),
+        part.handIns.flatMap((entry) => (entry.item === undefined ? [] : [entry.item])),
         [...path, 'handIns'],
       )
       unique(
@@ -309,7 +332,11 @@ export const questSchema = z
     quest.outcomes.forEach((outcome, index) => {
       validateSettlement(outcome, ['outcomes', index])
 
-      if (outcome.handIns.some(({ item }) => quest.handIns.some((shared) => shared.item === item)))
+      if (
+        outcome.handIns.some(
+          ({ item }) => item !== undefined && quest.handIns.some((shared) => shared.item === item),
+        )
+      )
         context.addIssue({
           code: 'custom',
           path: ['outcomes', index, 'handIns'],

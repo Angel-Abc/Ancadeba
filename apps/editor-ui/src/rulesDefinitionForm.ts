@@ -1,4 +1,5 @@
 import {
+  arithmeticOperations,
   isMapEncounterGuard,
   ruleStateType,
   type GameRulesDefinition,
@@ -10,6 +11,7 @@ import {
 import { entryEditor, fieldPath, type EntrySelections } from './specialistEntries.js'
 import type { ProjectView } from '@ancadeba/editor-core'
 import { sceneEntranceFields } from './sceneEntranceFields.js'
+import { ruleScheduleForm } from './ruleScheduleForm.js'
 import {
   parseStatePath,
   type RuleFormControls,
@@ -79,6 +81,18 @@ export function rulesDefinitionForm(
 
   const availableFields = [...rules.state, ...otherFields]
   const fields = availableFields.map(({ path }) => statePath(path))
+
+  const managed = new Set(
+    Object.values(view.leveling ?? {}).flatMap(({ xp, level }) => [
+      statePath(xp.path),
+      statePath(level.path),
+    ]),
+  )
+
+  const numericFields = availableFields
+    .filter((field) => ruleStateType(field) === 'number' && !managed.has(statePath(field.path)))
+    .map(({ path }) => statePath(path))
+
   const firstPath = () => availableFields[0]?.path.slice() ?? ['']
   const firstValue = () => (availableFields[0] ? defaultValue(availableFields[0]) : '')
 
@@ -142,6 +156,8 @@ export function rulesDefinitionForm(
 
       case 'set-state':
         return { type, path: firstPath(), value: firstValue() }
+      case 'adjust-state':
+        return { type, path: parseStatePath(numericFields[0] ?? ''), operation: 'add', value: 1 }
       case 'move-item':
         return { type, item: items[0] ?? '', owner: owners[0] ?? '' }
       case 'move-map-object': {
@@ -326,12 +342,21 @@ export function rulesDefinitionForm(
 
   const clock = rules.clock
   const log = rules.log
+  const showDay = create('input')
+  showDay.type = 'checkbox'
+  showDay.checked = clock?.showDay === true
+  showDay.addEventListener('change', () =>
+    change(() => {
+      if (clock) clock.showDay = showDay.checked
+    }),
+  )
 
   const display = group(
     t('rules.clockAndLog'),
     clock
       ? group(
           t('rules.clock'),
+          controls.label(t('rules.showDay'), showDay),
           fieldPath(
             input(t('form.bindingPath'), statePath(clock.path), (next) => {
               clock.path = parseStatePath(next)
@@ -672,6 +697,7 @@ export function rulesDefinitionForm(
             labelled(
               [
                 'set-state',
+                'adjust-state',
                 'move-item',
                 'move-map-object',
                 'warn-patrol',
@@ -692,6 +718,31 @@ export function rulesDefinitionForm(
         )
 
         if (entry.type === 'set-state') field.append(...stateField(entry))
+
+        if (entry.type === 'adjust-state')
+          field.append(
+            select(t('form.stateField'), statePath(entry.path), numericFields, (value) => {
+              entry.path = parseStatePath(value)
+            }),
+            select(
+              t('rules.operation'),
+              entry.operation,
+              arithmeticOperations.map(
+                (operation) => [operation, t(`rules.${operation}`)] as const,
+              ),
+              (value) => {
+                entry.operation = value
+              },
+            ),
+            input(
+              t('rules.operand'),
+              Number.isNaN(entry.value) ? '' : String(entry.value),
+              (value) => {
+                entry.value = value === '' ? NaN : Number(value)
+              },
+              'number',
+            ),
+          )
 
         if (entry.type === 'warn-patrol')
           field.append(
@@ -844,7 +895,25 @@ export function rulesDefinitionForm(
           branch.spendsPlayerTurn = spendsTurn.checked
         }),
       )
-      row.append(controls.label(t('rules.spendsPlayerTurn'), spendsTurn), conditions, effects)
+      row.append(
+        controls.label(t('rules.spendsPlayerTurn'), spendsTurn),
+        fieldPath(
+          input(
+            t('rules.worldTimeCost'),
+            String(branch.worldTimeCostMs ?? 0),
+            (next) => {
+              branch.worldTimeCostMs = Number(next)
+            },
+            'number',
+          ),
+          'actions',
+          selected,
+          index,
+          'worldTimeCostMs',
+        ),
+        conditions,
+        effects,
+      )
 
       return fieldPath(row, 'actions', selected, index)
     }
@@ -879,5 +948,12 @@ export function rulesDefinitionForm(
 
   actions.append(add)
 
-  return [fieldPath(actions, 'actions'), fieldPath(state, 'state'), display]
+  const scheduledActions = [...new Set([...Object.keys(view.rules?.actions ?? {}), ...actionIds])]
+
+  return [
+    fieldPath(actions, 'actions'),
+    fieldPath(state, 'state'),
+    display,
+    ruleScheduleForm(controls, rules, scheduledActions, change),
+  ]
 }

@@ -508,6 +508,37 @@ describe('leveling project configuration', () => {
     },
   })
 
+  it.each([
+    ['xp', 'add', 1, 'path'],
+    ['level', 'multiply', 2, 'path'],
+    ['ready', 'add', 1, 'path'],
+    ['missing', 'subtract', 1, 'path'],
+    ['gold', 'divide', 0, 'value'],
+  ])('locates invalid arithmetic on %s in its rule file', (field, operation, value, key) => {
+    const documents = project().documents
+    const file = 'rules/adjustments.json'
+
+    const issues = validateProject({
+      ...documents,
+      'game.json': { ...manifest, rules: ['rules', 'adjustments'] },
+      [file]: {
+        state: [{ path: ['ready'], value: false }],
+        actions: {
+          change: [
+            { when: [], effects: [{ type: 'adjust-state', path: [field], operation, value }] },
+          ],
+        },
+      },
+    })
+
+    expect(issues).toContainEqual(
+      expect.objectContaining({
+        file,
+        path: ['actions', 'change', 0, 'effects', 0, key],
+      }),
+    )
+  })
+
   it('checks thresholds, starting state, protected fields, move requirements and view references', () => {
     const p = project()
     expect(validateProject(p.documents)).toEqual([])

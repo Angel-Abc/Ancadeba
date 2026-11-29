@@ -1,0 +1,16 @@
+{
+  "schema-version": "1.0.0",
+  "id": "ranger-berries",
+  "label": "Berries for the ranger",
+  "description": "Bring three wild berries to the ranger in Pine Village.",
+  "stages": [{ "id": "gather", "label": "Gather wild berries" }],
+  "handIns": [
+    {
+      "itemType": "berry",
+      "quantity": 3,
+      "owner": "player",
+      "operation": "transfer",
+      "recipient": "ranger"
+    }
+  ]
+}

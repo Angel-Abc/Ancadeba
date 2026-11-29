@@ -1,14 +1,20 @@
 {
   "schema-version": "1.0.0",
   "itemTypes": {
+    "pin": {
+      "label": "Enamel pine pin",
+      "description": "A green pine tree from the village market."
+    },
     "berry": { "label": "Wild berry", "description": "A freshly picked Pine Village berry." },
     "basket": { "label": "Village berry basket", "container": true }
   },
   "owners": {
     "player": { "label": "Player" },
+    "ranger": { "label": "Ranger" },
     "village": { "label": "Village supplies" }
   },
   "items": {
+    "pine-pin": { "itemType": "pin", "placement": { "type": "carried", "owner": "village" } },
     "berry-basket": {
       "itemType": "basket",
       "placement": { "type": "carried", "owner": "village" }
@@ -22,6 +28,10 @@
       "placement": { "type": "inside", "container": "berry-basket" }
     },
     "berry-3": {
+      "itemType": "berry",
+      "placement": { "type": "inside", "container": "berry-basket" }
+    },
+    "berry-4": {
       "itemType": "berry",
       "placement": { "type": "inside", "container": "berry-basket" }
     }

@@ -98,6 +98,7 @@ export { ActionProcessor } from './actionProcessor.js'
 export type {
   ActionRequestId,
   WorldScheduleId,
+  RecurringWorldSchedule,
   ActionRequest,
   ActionOrigin,
   ActionContext,

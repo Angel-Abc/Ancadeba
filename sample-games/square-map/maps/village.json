@@ -43,6 +43,8 @@
     "courier": { "color": "#a24531" },
     "ranger": { "color": "#24544a" },
     "watchman": { "color": "#354e88" },
+    "stall-shuttered": { "color": "#736452" },
+    "stall-open": { "color": "#e6ad48" },
     "berries": {
       "color": "#97437b"
     },
@@ -178,6 +180,23 @@
     }
   ],
   "objects": [
+    {
+      "id": "market-stall",
+      "label": "Market hours: 06:00 to noon every third day",
+      "x": 2,
+      "y": 6,
+      "terrain": "stall-shuttered",
+      "blocking": true,
+      "action": "visit-market",
+      "states": [
+        {
+          "id": "trading",
+          "when": { "path": ["marketOpen"], "value": true },
+          "label": "Market stall · Pine pin for 5 coins",
+          "terrain": "stall-open"
+        }
+      ]
+    },
     {
       "id": "caravan",
       "label": "Trade caravan",

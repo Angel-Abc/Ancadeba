@@ -1,5 +1,4 @@
 import {
-  inventoryOwner,
   questRewardItemId,
   ruleStateType,
   type QuestDefinition,
@@ -19,6 +18,10 @@ import type { ActionOrigin } from './actions.js'
 import { matchesConditions, notifyStory } from './storyConditions.js'
 import type { GameSave } from '@ancadeba/schemas'
 import { runtimeText } from './runtimeText.js'
+import { matchQuestHandIns } from './questHandIns.js'
+import { adjustStateValue, type AdjustStateEffect } from './ruleArithmetic.js'
+
+type QuestTransactionEffect = StoryEffect | AdjustStateEffect
 
 export interface QuestSnapshot {
   readonly id: string
@@ -88,7 +91,7 @@ export interface IGameQuests {
   ): void
   prepareEffects(
     scene: SceneInstance,
-    effects: readonly StoryEffect[],
+    effects: readonly QuestTransactionEffect[],
     proposal?: ProposedFormState,
   ): PreparedStory | undefined
   text(id: string): string
@@ -268,7 +271,7 @@ export class GameQuests implements IGameQuests {
         this.objectives(definition, record, scene, records, values, items).every(
           (entry) => entry.complete,
         ) &&
-        definition.handIns.every((entry) => inventoryOwner(items, entry.item) === entry.owner)
+        this.handIns(definition.handIns, items).every((match) => match.complete)
         ? 'ready'
         : 'active'
     } finally {
@@ -373,21 +376,13 @@ export class GameQuests implements IGameQuests {
     })
   }
 
-  private canHandIn(
-    items: ReadonlyMap<string, InventoryItem>,
-    entry: QuestDefinition['handIns'][number],
-  ): boolean {
-    const item = items.get(entry.item)
-
-    return Boolean(
-      item &&
-      inventoryOwner(items, entry.item) === entry.owner &&
-      item.placement.type !== 'equipped' &&
-      !this.game.inventory?.isReserved?.(entry.item) &&
-      ![...items.values()].some(
-        (child) => child.placement.type === 'inside' && child.placement.container === entry.item,
-      ),
-    )
+  private handIns(
+    entries: QuestDefinition['handIns'],
+    items: ReadonlyMap<string, InventoryItem> = new Map(
+      this.game.inventory?.snapshot.map((item) => [item.id, item]),
+    ),
+  ) {
+    return matchQuestHandIns(entries, items, (id) => this.game.inventory?.isReserved?.(id) === true)
   }
 
   reason(
@@ -429,11 +424,10 @@ export class GameQuests implements IGameQuests {
       return ending.unavailableText
         ? this.resolveText(ending.unavailableText)
         : definition.messages.requirements
-    const items = new Map(this.game.inventory?.snapshot.map((item) => [item.id, item]))
 
     if (
-      [...definition.handIns, ...(ending?.handIns ?? [])].some(
-        (entry) => !this.canHandIn(items, entry),
+      this.handIns([...definition.handIns, ...(ending?.handIns ?? [])]).some(
+        (match) => !match.complete,
       )
     )
       return definition.messages.inventory
@@ -501,7 +495,7 @@ export class GameQuests implements IGameQuests {
 
   prepareEffects(
     scene: SceneInstance,
-    effects: readonly StoryEffect[],
+    effects: readonly QuestTransactionEffect[],
     proposal?: ProposedFormState,
   ): PreparedStory | undefined {
     const currentScene = () =>
@@ -527,6 +521,15 @@ export class GameQuests implements IGameQuests {
 
     const isCounter = (value: BindingValue | undefined): value is number =>
       typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+    const currentValue = (path: readonly string[]) => {
+      const pending = values.get(JSON.stringify(path))
+
+      if (pending !== undefined) return pending
+      const current = this.bindings.read({ source: 'game.state', path })
+
+      return current.status === 'resolved' ? current.value : undefined
+    }
 
     const assign = (
       path: readonly string[],
@@ -570,6 +573,10 @@ export class GameQuests implements IGameQuests {
           )
         )
           return
+      } else if (effect.type === 'adjust-state') {
+        const value = adjustStateValue(currentValue(effect.path), effect)
+
+        if (value === undefined || !assign(effect.path, value, 'set-state')) return
       } else if (effect.type === 'append-log') logs.push(this.resolveText(effect.text))
       else {
         const quest = this.definition(effect.quest)
@@ -607,29 +614,29 @@ export class GameQuests implements IGameQuests {
 
         const parts = ending ? [quest, ending] : [quest]
 
-        for (const entry of parts.flatMap((part) => part.handIns)) {
-          if (!this.canHandIn(items, entry)) return
-          const item = items.get(entry.item)!
+        const matches = this.handIns(
+          parts.flatMap((part) => part.handIns),
+          items,
+        )
 
-          if (entry.operation === 'consume') {
-            remove.push(item.id)
-            items.delete(item.id)
-          } else if (entry.recipient) {
-            transfers.push({
-              item: item.id,
-              destination: { type: 'carried', owner: entry.recipient },
-            })
-            items.set(item.id, { ...item, placement: { type: 'carried', owner: entry.recipient } })
+        if (matches.some((match) => !match.complete)) return
+
+        for (const { entry, ids } of matches) {
+          for (const id of ids) {
+            if (entry.operation === 'consume') {
+              remove.push(id)
+              items.delete(id)
+            } else if (entry.recipient) {
+              const destination = { type: 'carried' as const, owner: entry.recipient }
+              transfers.push({ item: id, destination })
+              items.set(id, { ...items.get(id)!, placement: destination })
+            }
           }
         }
 
         for (const part of parts) {
           for (const reward of part.rewards.numeric) {
-            const key = JSON.stringify(reward.field.path)
-            const before = this.bindings.read(reward.field)
-
-            const current =
-              values.get(key) ?? (before.status === 'resolved' ? before.value : undefined)
+            const current = currentValue(reward.field.path)
 
             if (
               reward.field.source !== 'game.state' ||
@@ -808,21 +815,34 @@ export class GameQuests implements IGameQuests {
       .join('\n')
   }
   settlementText(quest: QuestDefinition, outcome?: QuestDefinition['outcomes'][number]): string {
-    return (outcome ? [quest, outcome] : [quest])
-      .flatMap((part) => [
-        ...(part.handIns.length
-          ? [
-              quest.messages.handIn,
-              ...part.handIns.map((entry) => {
-                const type =
-                  this.game.inventory?.snapshot.find((item) => item.id === entry.item)?.itemType ??
-                  this.game.data.inventory?.items[entry.item]?.itemType
+    const parts = outcome ? [quest, outcome] : [quest]
+    const items = new Map(this.game.inventory?.snapshot.map((item) => [item.id, item]))
+    const record = this.records.get(quest.id)
 
-                return (type && this.game.data.inventory?.itemTypes[type]?.label) || entry.item
-              }),
-            ]
-          : []),
-        ...(part.rewards.items.length || part.rewards.numeric.length
+    const matches = this.handIns(
+      parts.flatMap((part) => part.handIns),
+      items,
+    )
+
+    const costs = matches.map(({ entry, ids }) => {
+      if (entry.itemType !== undefined) {
+        const label = this.game.data.inventory?.itemTypes[entry.itemType]?.label || entry.itemType
+
+        return record && !record.completed
+          ? `${label} · ${ids.length}/${entry.quantity}`
+          : `${label} × ${entry.quantity}`
+      }
+
+      const type =
+        items.get(entry.item)?.itemType ?? this.game.data.inventory?.items[entry.item]?.itemType
+
+      return (type && this.game.data.inventory?.itemTypes[type]?.label) || entry.item
+    })
+
+    return [
+      ...(costs.length ? [quest.messages.handIn, ...costs] : []),
+      ...parts.flatMap((part) =>
+        part.rewards.items.length || part.rewards.numeric.length
           ? [
               quest.messages.reward,
               ...part.rewards.numeric.map((entry) => `${entry.label}: ${entry.amount}`),
@@ -831,9 +851,9 @@ export class GameQuests implements IGameQuests {
                   this.game.data.inventory?.itemTypes[entry.itemType]?.label ?? entry.itemType,
               ),
             ]
-          : []),
-      ])
-      .join('\n')
+          : [],
+      ),
+    ].join('\n')
   }
   onChooseOutcome(listener: (scene: SceneInstance, quest: string) => void): () => void {
     this.choosers.add(listener)

@@ -6,12 +6,14 @@ import {
   type EngineMessages,
   type GameActionHandler,
   type GameData,
+  type RecurringWorldSchedule,
   type IEngineHost,
   type IGameActions,
   type WorldScheduleId,
   type WorldTimePolicy,
 } from '@ancadeba/game-runtime'
 import { MessageBus, type ILogger } from '@ancadeba/utilities'
+import { gameRulesSchema, validateRuleSources } from '@ancadeba/schemas'
 
 class TestTiming {
   now = 0
@@ -72,6 +74,7 @@ function setup(
     handlers?: Record<string, GameActionHandler>
     host?: IEngineHost
     timing?: TestTiming
+    worldSchedules?: readonly RecurringWorldSchedule[]
   } = {},
 ) {
   const timing = options.timing ?? new TestTiming()
@@ -111,6 +114,7 @@ function setup(
           ...Object.entries(options.handlers ?? {}),
         ]),
         worldTime: options.policy ?? { mode: 'action-driven' },
+        worldSchedules: options.worldSchedules ?? [],
       }),
     },
   )
@@ -130,6 +134,83 @@ function stop(instance: Awaited<ReturnType<typeof start>>): void {
   instance.engine.stop()
   instance.timing.drain()
 }
+
+describe('recurring world schedules', () => {
+  it('requires a valid calendar and resolves unique schedules and actions across Rules files', () => {
+    const schedule = { id: 'market', firstDay: 1, at: '06:00', everyDays: 3, action: 'open' }
+    const calendar = { state: [], actions: {}, schedules: [schedule] }
+
+    for (const invalid of [
+      { at: '24:00' },
+      { at: '06:60' },
+      { firstDay: 0 },
+      { everyDays: 0 },
+      { everyDays: 1.5 },
+    ])
+      expect(
+        gameRulesSchema.safeParse({ ...calendar, schedules: [{ ...schedule, ...invalid }] })
+          .success,
+      ).toBe(false)
+
+    const sources = [
+      { file: 'calendar', rules: calendar },
+      { file: 'actions', rules: { state: [], actions: { open: [{ when: [], effects: [] }] } } },
+    ]
+
+    const validate = (files: typeof sources) =>
+      validateRuleSources(files, new Map(), new Map(), undefined, undefined).issues
+
+    expect(validate(sources)).toEqual([])
+    expect(validate([sources[0]!, sources[0]!]).map(({ path }) => path)).toEqual([
+      ['schedules', 0, 'id'],
+      ['schedules', 0, 'action'],
+      ['schedules', 0, 'action'],
+    ])
+  })
+
+  it.each(['action-driven', 'elapsed', 'hybrid'] as const)(
+    'delivers each crossed occurrence in order across batches in %s time',
+    async (mode) => {
+      const instance = await start({
+        policy: { mode },
+        worldSchedules: [
+          { id: 'open', action: 'capture', firstAtWorldMs: 0, intervalWorldMs: 10 },
+          { id: 'close', action: 'capture', firstAtWorldMs: 5, intervalWorldMs: 10 },
+        ],
+      })
+
+      const { timing, capture, engine } = instance
+      const once = engine.actions!.scheduleWorldAt('capture', 10)
+
+      if (mode === 'action-driven') engine.actions!.request('cost', 680)
+      else timing.now = 680
+      timing.drain()
+
+      const expected = Array.from({ length: 137 }, (_, i) => ({
+        dueAtWorldMs: i * 5,
+        scheduleId: i % 2 ? 'recurring:close' : 'recurring:open',
+      }))
+
+      expected.splice(3, 0, { dueAtWorldMs: 10, scheduleId: once! })
+      expect(
+        capture.mock.calls.map(
+          ([{ origin }]) =>
+            origin.type === 'world-time' && {
+              dueAtWorldMs: origin.dueAtWorldMs,
+              scheduleId: origin.scheduleId,
+            },
+        ),
+      ).toEqual(expected)
+
+      if (mode === 'elapsed') timing.now += 5
+      else engine.actions!.request('cost', 5)
+      timing.drain()
+      expect(capture.mock.calls.at(-1)![0].origin).toMatchObject({ dueAtWorldMs: 685 })
+      expect(capture).toHaveBeenCalledTimes(expected.length + 1)
+      stop(instance)
+    },
+  )
+})
 
 describe('one-shot world schedules', () => {
   it('queues zero and past deadlines asynchronously without changing time or turns', async () => {

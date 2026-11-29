@@ -666,14 +666,14 @@ describe('standalone game export', () => {
             item.placement.owner === 'player',
         )
 
-      expect(berries()).toHaveLength(3)
+      expect(berries()).toHaveLength(4)
       expect(game.mapObjects!.getAppearance(village, 'world-map', 'village-berries')?.visible).toBe(
         false,
       )
       expect(game.mapObjects!.getTarget(village, 'world-map')).toBeUndefined()
       expect(movement.canMove(village, 'world-map', 'south')).toBe(true)
       interact()
-      expect(berries()).toHaveLength(3)
+      expect(berries()).toHaveLength(4)
       const map = movement.getMap(village, 'world-map')!
       const caravan = game.mapObjects!.getAppearance(village, 'world-map', 'caravan')!
       movement.place(village, 'world-map', { x: 8, y: 5 })

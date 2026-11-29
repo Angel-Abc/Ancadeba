@@ -456,6 +456,37 @@ describe('branching dialogue and quest transactions', () => {
     command('choose')
     expect(value('gold')).toMatchObject({ value: 5 })
   })
+  it('counts usable instances of the requested type as equipment and container contents change', async () => {
+    const source = questSchema.parse({
+      ...quest,
+      stages: [{ id: 'deliver' }],
+      handIns: [
+        { itemType: 'bag', quantity: 1, owner: 'player', operation: 'consume' },
+        { itemType: 'letter', quantity: 1, owner: 'player', operation: 'consume' },
+      ],
+    })
+
+    const { game, active, flush } = await setup({ quest: source })
+    const quests = game().quests!
+    const items = game().inventory!
+    quests.request(active(), 'delivery', 'start')
+    flush()
+    expect(quests.text('delivery')).toContain('Bag · 0/1')
+    items.equip('letter', 'player', 'hand')
+    items.move('otherLetter', { type: 'carried', owner: 'giver' })
+    expect(quests.text('delivery')).toContain('Bag · 1/1')
+    expect(quests.text('delivery')).toContain('Letter · 0/1')
+    expect(quests.snapshot('delivery')?.status).toBe('active')
+    items.move('otherLetter', { type: 'carried', owner: 'player' })
+    expect(quests.snapshot('delivery')?.status).toBe('ready')
+    quests.request(active(), 'delivery', 'turn-in')
+    flush()
+    expect(quests.snapshot('delivery')?.status).toBe('completed')
+    expect(items.snapshot.map(({ id }) => id)).toContain('letter')
+    expect(items.snapshot.map(({ id }) => id)).not.toContain('otherLetter')
+    expect(items.snapshot.map(({ id }) => id)).not.toContain('bag')
+  })
+
   it.each(['equipped', 'reserved', 'nonempty', 'missing', 'overflow'] as const)(
     'rejects %s hand-ins or rewards without partial writes',
     async (mode) => {
@@ -829,6 +860,36 @@ describe('story project integration', () => {
         outcomes: [{ ...branched.outcomes[0], handIns: quest.handIns }],
       }).success,
     ).toBe(false)
+  })
+
+  it('validates type-based quantities and requires objectives except on a final stage with hand-ins', () => {
+    const handIn = { itemType: 'letter', owner: 'player', operation: 'consume', quantity: 3 }
+    const delivery = { ...quest, handIns: [handIn], stages: [{ id: 'deliver' }] }
+    expect(questSchema.safeParse(delivery).success).toBe(true)
+
+    for (const quantity of [0, -1, 1.5, undefined, Number.MAX_SAFE_INTEGER + 1])
+      expect(
+        questSchema.safeParse({ ...delivery, handIns: [{ ...handIn, quantity }] }).success,
+      ).toBe(false)
+    expect(
+      questSchema.safeParse({ ...delivery, handIns: [{ ...handIn, item: 'letter' }] }).success,
+    ).toBe(false)
+    expect(questSchema.safeParse({ ...delivery, handIns: [] }).success).toBe(false)
+    expect(
+      questSchema.safeParse({ ...delivery, stages: [{ id: 'first' }, ...delivery.stages] }).success,
+    ).toBe(false)
+    expect(
+      validateProject({
+        ...project().documents,
+        'quests/delivery.json': { ...delivery, handIns: [{ ...handIn, itemType: 'missing' }] },
+      }),
+    ).toContainEqual(
+      expect.objectContaining({
+        file: 'quests/delivery.json',
+        code: 'invalid_story',
+        path: ['handIns', 0, 'itemType'],
+      }),
+    )
   })
 
   it('inspects definitions and protects references, input reachability and declared fields', () => {

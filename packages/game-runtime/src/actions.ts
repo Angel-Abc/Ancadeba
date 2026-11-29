@@ -16,6 +16,13 @@ export type ActionRequestId = number
 
 export type WorldScheduleId = `world:${number}`
 
+export interface RecurringWorldSchedule {
+  readonly id: string
+  readonly action: string
+  readonly firstAtWorldMs: number
+  readonly intervalWorldMs: number
+}
+
 export interface ProgressionSnapshot {
   readonly turn: number
   readonly worldTimeMs: number
@@ -33,7 +40,7 @@ export type ActionOrigin =
   | { readonly type: 'timer'; readonly event: TimerWakeup }
   | {
       readonly type: 'world-time'
-      readonly scheduleId: WorldScheduleId
+      readonly scheduleId: WorldScheduleId | `recurring:${string}`
       readonly dueAtWorldMs: number
       readonly observedWorldMs: number
     }
@@ -115,6 +122,7 @@ export interface GameRules {
   readonly handlers: ReadonlyMap<string, GameActionHandler>
   readonly inputBindings?: readonly InputActionBinding[]
   readonly worldTime?: WorldTimePolicy
+  readonly worldSchedules?: readonly RecurringWorldSchedule[]
 }
 
 /** Called for each new playthrough; return handlers with fresh, game-owned domain state. */

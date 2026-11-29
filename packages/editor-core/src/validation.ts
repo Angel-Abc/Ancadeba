@@ -482,6 +482,7 @@ export function validateProject(
     scenes,
     inventory,
     assets?.data,
+    sources,
   ))
     diagnostics.push({ code: 'invalid_leveling', ...issue })
 

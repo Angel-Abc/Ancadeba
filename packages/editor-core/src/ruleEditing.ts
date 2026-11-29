@@ -88,6 +88,8 @@ export function editRules(
       if (binding) checkBinding(next, gameBindingSchema.parse(binding), booleanOnly)
     }
 
+    for (const schedule of next.schedules ?? []) checkLink(schedule.action, undefined, false)
+
     for (const id of game.maps ?? []) {
       const triggers = object(documents[`maps/${id}.json`]).entryTriggers
 

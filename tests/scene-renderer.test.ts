@@ -928,9 +928,12 @@ describe('character creation and stat discovery', () => {
                   { type: 'state-is', path: ['ready'], value: true },
                   { type: 'scene-is', scene: 'start' },
                 ],
-                effects: withQuest
-                  ? [{ type: 'start-quest', quest: 'welcome' }]
-                  : [{ type: 'enter-scene', scene: 'play' }],
+                effects: [
+                  { type: 'adjust-state', path: ['pace'], operation: 'multiply', value: 2 },
+                  withQuest
+                    ? { type: 'start-quest', quest: 'welcome' }
+                    : { type: 'enter-scene', scene: 'play' },
+                ],
               },
               {
                 when: [{ type: 'state-is', path: ['name'], value: '' }],
@@ -1009,7 +1012,7 @@ describe('character creation and stat discovery', () => {
       const binding = (id: string) =>
         engine.lifecycle!.currentGame!.bindings!.read({ source: 'game.state', path: [id] })
 
-      expect(binding('pace')).toEqual({ status: 'resolved', value: 3.5 })
+      expect(binding('pace')).toEqual({ status: 'resolved', value: 7 })
       expect(control('route').value).toBe('long')
       change('ready', false)
       change('name', 'Ada Lovelace')
@@ -4834,7 +4837,7 @@ describe('scene renderer', () => {
       flush(engine)
       expect(basket.hidden).toBe(true)
       expect(basket.unavailable).toBe(true)
-      expect(backpack().textContent.match(/Wild berry/g)).toHaveLength(3)
+      expect(backpack().textContent.match(/Wild berry/g)).toHaveLength(4)
       expect(document.activeElement).toBe(mapView)
       expect(target.find((element) => element.dataset.actionBarSlot === '12')!.unavailable).toBe(
         true,
@@ -4855,7 +4858,7 @@ describe('scene renderer', () => {
       expect(
         target.find((element) => element.dataset.mapObject === 'village-berries')!.hidden,
       ).toBe(true)
-      expect(backpack().textContent.match(/Wild berry/g)).toHaveLength(3)
+      expect(backpack().textContent.match(/Wild berry/g)).toHaveLength(4)
       lifecycle.startGame()
       lifecycle.enterScene('exploration', {
         map: 'village',

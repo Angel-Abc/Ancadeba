@@ -10,7 +10,7 @@ import {
   questRewardItemId,
   type DialogueDefinition,
   type LevelingProfile,
-  type StoryEffect,
+  type RuleEffect,
   type WorldCondition,
 } from '@ancadeba/schemas'
 import { Engine, assembleGameData, type EngineMessages } from '@ancadeba/game-runtime'
@@ -233,12 +233,85 @@ function conditions(definitions: Definitions, when: WorldCondition[]) {
   })
 }
 
-function custom(definitions: Definitions, effects: StoryEffect[]) {
+function custom(definitions: Definitions, effects: RuleEffect[]) {
   definitions.rules = gameRulesSchema.parse({
     ...definitions.rules,
     actions: { ...definitions.rules.actions, custom: [{ when: [], effects }] },
   })
 }
+
+it.each([false, true])(
+  'applies numeric effects in order with a quest in the branch: %s',
+  async (withQuest) => {
+    const { game, action } = await setup('none', false, (definitions) => {
+      definitions.rules.state.push({ path: ['score'], type: 'number' })
+      const path = ['score']
+      custom(definitions, [
+        { type: 'set-state', path, value: 10 },
+        { type: 'adjust-state', path, operation: 'add', value: 5 },
+        { type: 'adjust-state', path, operation: 'multiply', value: 2 },
+        ...(withQuest ? [{ type: 'start-quest' as const, quest: 'a' }] : []),
+        { type: 'adjust-state', path, operation: 'subtract', value: 35 },
+        { type: 'adjust-state', path, operation: 'divide', value: 2 },
+      ])
+    })
+
+    action('custom')
+    expect(game.bindings!.read({ source: 'game.state', path: ['score'] })).toEqual({
+      status: 'resolved',
+      value: -2.5,
+    })
+
+    if (withQuest) expect(game.quests!.snapshot('a')?.status).toBe('ready')
+  },
+)
+
+it.each([false, true])(
+  'rejects unset and overflowing arithmetic atomically with quest effects: %s',
+  async (withQuest) => {
+    const { game, action } = await setup('consume', false, (definitions) => {
+      definitions.rules.state.push({ path: ['score'], type: 'number' })
+
+      const effects: RuleEffect[] = withQuest
+        ? [{ type: 'complete-quest', quest: 'a' }]
+        : [{ type: 'move-item', item: 'letter', owner: 'giver' }]
+
+      for (const id of ['unset', 'overflow']) {
+        const path = ['score']
+        definitions.rules.actions[id] = [
+          {
+            when: [],
+            effects: [
+              ...effects,
+              { type: 'set-state', path: ['gold'], value: 15 },
+              ...(id === 'overflow'
+                ? [{ type: 'set-state' as const, path, value: Number.MAX_VALUE }]
+                : []),
+              { type: 'adjust-state', path, operation: 'multiply', value: 2 },
+            ],
+          },
+        ]
+      }
+    })
+
+    action('startA')
+
+    for (const id of ['unset', 'overflow']) {
+      action(id)
+      expect(game.quests!.snapshot('a')?.status).toBe('ready')
+      expect(game.inventory!.snapshot.find((item) => item.id === 'letter')?.placement).toEqual({
+        type: 'carried',
+        owner: 'player',
+      })
+      expect(game.bindings!.read({ source: 'game.state', path: ['gold'] })).toMatchObject({
+        value: 0,
+      })
+      expect(game.bindings!.read({ source: 'game.state', path: ['score'] }).status).not.toBe(
+        'resolved',
+      )
+    }
+  },
+)
 
 function dialogue(definitions: Definitions, action: string) {
   definitions.manifest.dialogues = ['transaction']
@@ -621,6 +694,60 @@ it.each([1, 2])(
     ])
   },
 )
+
+it('reserves exact outcome items before allocating type-based costs and rejects a stale selection', async () => {
+  const { game, action, active } = await setup('none', false, (definitions) => {
+    definitions.rules.actions.finishA = [
+      { when: [], effects: [{ type: 'complete-quest', quest: 'a', outcome: 'deliver' }] },
+    ]
+    definitions.a = questSchema.parse({
+      ...definitions.a,
+      stages: [{ id: 'deliver' }],
+      handIns: [{ itemType: 'letter', quantity: 2, owner: 'player', operation: 'consume' }],
+      outcomes: [
+        {
+          id: 'deliver',
+          label: 'Deliver',
+          handIns: [{ item: 'letter', owner: 'player', operation: 'transfer', recipient: 'giver' }],
+        },
+      ],
+    })
+  })
+
+  const inventory = game.inventory!
+
+  const generated = ['spare-z', 'spare-b', 'spare-a'].map((id) => ({
+    id,
+    itemType: 'letter',
+    colors: {},
+    placement: { type: 'carried' as const, owner: 'player' },
+  }))
+
+  const creation = inventory.prepareCreate!(generated)!
+  creation.commit()
+  creation.notify()
+  action('startA')
+  const effects = [{ type: 'complete-quest', quest: 'a', outcome: 'deliver' }] as const
+  const quests = game.quests!
+  const prepared = quests.prepareEffects(active(), effects)!
+  const token = { encounter: 'pending' }
+  inventory.reserveItem!('spare-a', token)
+  expect(prepared.isCurrent()).toBe(false)
+  prepared.commit()
+  expect(inventory.snapshot).toHaveLength(4)
+  inventory.reserveItem!('spare-b', token)
+  expect(quests.prepareEffects(active(), effects)).toBeUndefined()
+  const definition = quests.definition('a')!
+  expect(quests.settlementText(definition, definition.outcomes[0])).toContain('Letter · 1/2')
+  inventory.releaseItems!(token)
+  const delivery = quests.prepareEffects(active(), effects)!
+  delivery.commit()
+  delivery.notify()
+  expect(inventory.snapshot.map(({ id, placement }) => [id, placement])).toEqual([
+    ['letter', { type: 'carried', owner: 'giver' }],
+    ['spare-z', { type: 'carried', owner: 'player' }],
+  ])
+})
 
 it('settles shared and chosen rewards atomically and exposes the provisional outcome to later effects', async () => {
   const { game, action, active, flush } = await setup('none', false, (definitions) => {

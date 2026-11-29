@@ -384,6 +384,7 @@ export function assembleGameData(
     sceneDefinitions,
     inventory,
     assets,
+    sources,
   )[0]
 
   if (levelingIssue) throw new Error(`${levelingIssue.file}: ${levelingIssue.message}`)

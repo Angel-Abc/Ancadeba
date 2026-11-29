@@ -39,6 +39,7 @@ export interface EngineMessages {
   'action.failed': ActionFailed
   'turn.advanced': ProgressionAdvanced
   'world-time.advanced': ProgressionAdvanced
+  'world-schedules.continue': Record<string, never>
   'input.virtual': VirtualInput
   'timer.wakeup': TimerWakeup
   'engine.starting': undefined

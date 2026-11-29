@@ -8,7 +8,13 @@ import {
   type GameSaveSlotId,
   type GameSaveStore,
 } from '@ancadeba/game-runtime'
-import { gameSaveSchema, gameSchema, sceneSchema, mapDefinitionSchema } from '@ancadeba/schemas'
+import {
+  gameSaveSchema,
+  gameSchema,
+  sceneSchema,
+  mapDefinitionSchema,
+  gameRulesSchema,
+} from '@ancadeba/schemas'
 import { JsonResourceLoader, MessageBus, type ILogger } from '@ancadeba/utilities'
 import { BrowserGameSaveStore } from '@ancadeba/ui-components'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
@@ -108,6 +114,130 @@ async function launch(
 }
 
 describe('persistent player progress', () => {
+  it('saves every market opening and closing exactly once before, on and across deadlines', async () => {
+    const day = 86_400_000
+    const minute = 60_000
+
+    const market = gameRulesSchema.parse(
+      JSON.parse(
+        await readFile(
+          new URL('../sample-games/square-map/rules/market.json', import.meta.url),
+          'utf8',
+        ),
+      ),
+    )
+
+    const timedAction = (worldTimeCostMs: number) => [{ when: [], effects: [], worldTimeCostMs }]
+
+    const overrides = {
+      'rules/market.json': {
+        ...market,
+        actions: {
+          ...market.actions,
+          'almost-first-opening': timedAction(2 * day - minute),
+          'almost-six-hours': timedAction(day / 4 - minute),
+          'one-minute': timedAction(minute),
+          'six-days': timedAction(6 * day),
+        },
+      },
+    }
+
+    const store = new MemorySaves()
+    const events: [string, number][] = []
+
+    const boot = async () => {
+      const run = await launch(store, overrides, 'square-map')
+      run.engine.messages!.subscribe('action.applied', ({ request }) => {
+        if (request.origin.type === 'world-time')
+          events.push([request.action, request.origin.dueAtWorldMs])
+      })
+
+      return run
+    }
+
+    let run = await boot()
+
+    const checkpoint = (action: string) => {
+      run.engine.actions!.request(action)
+      // Save immediately, while even the action advancing the clock is still queued.
+      expect(run.engine.saves!.save()).toBe(true)
+
+      return gameSaveSchema.parse(JSON.parse(store.read('square-map')!))
+    }
+
+    const reload = async () => {
+      const before = events.length
+      run.engine.stop()
+      run = await boot()
+      expect(run.engine.saves!.load()).toBe(true)
+      run.advance()
+      expect(events).toHaveLength(before)
+    }
+
+    const isOpen = (value: boolean) =>
+      expect(
+        run.engine.lifecycle!.currentGame!.bindings!.read({
+          source: 'game.state',
+          path: ['marketOpen'],
+        }),
+      ).toMatchObject({ value })
+
+    checkpoint('almost-first-opening')
+    await reload()
+    isOpen(false)
+    expect(events).toEqual([])
+    const opening = 2 * day
+    const closing = opening + day / 4
+    const atOpening = checkpoint('one-minute')
+    expect(events).toEqual([['open-market', opening]])
+    expect(atOpening.worldSchedules).toEqual({
+      'market-opens': opening + 3 * day,
+      'market-closes': closing,
+    })
+    await reload()
+    isOpen(true)
+    checkpoint('almost-six-hours')
+    await reload()
+    isOpen(true)
+    const atClosing = checkpoint('one-minute')
+    expect(events).toEqual([
+      ['open-market', opening],
+      ['close-market', closing],
+    ])
+    expect(atClosing.worldSchedules).toEqual({
+      'market-opens': opening + 3 * day,
+      'market-closes': closing + 3 * day,
+    })
+    await reload()
+    isOpen(false)
+    checkpoint('six-days')
+    await reload()
+    isOpen(false)
+    expect(events).toEqual([
+      ['open-market', opening],
+      ['close-market', closing],
+      ['open-market', opening + 3 * day],
+      ['close-market', closing + 3 * day],
+      ['open-market', opening + 6 * day],
+      ['close-market', closing + 6 * day],
+    ])
+
+    const original = store.read('square-map')!
+
+    for (const worldSchedules of [
+      {},
+      { ...atClosing.worldSchedules, extra: closing },
+      { ...atClosing.worldSchedules, 'market-closes': closing },
+      { ...atClosing.worldSchedules, 'market-opens': opening + 6 * day },
+      { ...atClosing.worldSchedules, 'market-closes': closing + 3 * day + minute },
+    ]) {
+      expect(run.engine.saves!.importFile(JSON.stringify({ ...atClosing, worldSchedules }))).toBe(
+        false,
+      )
+      expect(store.read('square-map')).toBe(original)
+    }
+  })
+
   async function savingFixtures(
     manual: 'anywhere' | 'save-points' | 'disabled',
     autosave: 'automatic' | 'save-points' | 'disabled',

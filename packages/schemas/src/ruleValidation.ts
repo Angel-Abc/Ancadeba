@@ -33,6 +33,8 @@ export function mergeRuleSources(sources: readonly RuleSource[]): MergedRules {
   const issues: RuleIssue[] = []
   const state: GameRulesDefinition['state'] = []
   const actions = new Map<string, GameRulesDefinition['actions'][string]>()
+  const schedules: NonNullable<GameRulesDefinition['schedules']> = []
+  const scheduleIds = new Set<string>()
   const declared = new Set<string>()
   let clock: GameRulesDefinition['clock']
   let log: GameRulesDefinition['log']
@@ -65,6 +67,19 @@ export function mergeRuleSources(sources: readonly RuleSource[]): MergedRules {
       else actions.set(id, branches)
     }
 
+    rules.schedules?.forEach((schedule, index) => {
+      if (scheduleIds.has(schedule.id))
+        issues.push({
+          file,
+          path: ['schedules', index, 'id'],
+          message: `Duplicate schedule: ${schedule.id}`,
+        })
+      else {
+        scheduleIds.add(schedule.id)
+        schedules.push(schedule)
+      }
+    })
+
     if (rules.clock) {
       addPath(file, rules.clock.path, ['clock', 'path'])
 
@@ -90,7 +105,16 @@ export function mergeRuleSources(sources: readonly RuleSource[]): MergedRules {
     }
   }
 
-  return { rules: { state, actions: Object.fromEntries(actions), clock, log }, issues }
+  return {
+    rules: {
+      state,
+      actions: Object.fromEntries(actions),
+      ...(schedules.length && { schedules }),
+      clock,
+      log,
+    },
+    issues,
+  }
 }
 
 /** A scripted object can vacate an authored entrance or tile-entry trigger. */
@@ -246,6 +270,11 @@ export function validateRuleSources(
     const report = (path: RuleIssue['path'], message: string) =>
       merged.issues.push({ file, path, message })
 
+    rules.schedules?.forEach(({ action }, index) => {
+      if (!Object.hasOwn(merged.rules.actions, action))
+        report(['schedules', index, 'action'], `Unknown scheduled action: ${action}`)
+    })
+
     const checkText = (value: RuleValue, source: (string | number)[]) => {
       if (
         typeof value === 'object' &&
@@ -322,6 +351,10 @@ export function validateRuleSources(
             case 'set-state':
               checkField(effect.path, effect.value, source)
               checkText(effect.value, [...source, 'value'])
+              break
+            case 'adjust-state':
+              if (fields.get(effect.path.join('.')) !== 'number')
+                report([...source, 'path'], 'Choose a declared numeric state field')
               break
             case 'move-map-object': {
               const map = maps.get(effect.map)

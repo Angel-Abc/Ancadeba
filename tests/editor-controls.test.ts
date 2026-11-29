@@ -127,6 +127,24 @@ function project(withInput = true): ProjectSnapshot {
   }
 }
 
+async function sampleDocuments(name: string) {
+  const root = new URL('../sample-games/' + name + '/', import.meta.url)
+
+  const files = (await readdir(root, { recursive: true }))
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => file.endsWith('.json') || file.endsWith('.css'))
+
+  return Object.fromEntries(
+    await Promise.all(
+      files.map(async (file) => {
+        const value = await readFile(new URL(file, root), 'utf8')
+
+        return [file, file.endsWith('.json') ? JSON.parse(value) : value]
+      }),
+    ),
+  )
+}
+
 describe('editor control commands', () => {
   it('creates and inspects input, updates its referenced file, and preserves project metadata', () => {
     const original = project(false)
@@ -2876,6 +2894,44 @@ describe('editor draft workflows', () => {
       read: () => inspectProject(source),
     }
   }
+
+  it('authors and reopens arithmetic against numeric fields from another rule file', async () => {
+    const base = applyCommand(project(), {
+      type: 'game.updateRules',
+      ruleId: 'fields',
+      rules: {
+        state: [
+          { path: ['flag'], value: true },
+          { path: ['score'], type: 'number' },
+        ],
+        actions: {},
+      },
+    }).project
+
+    const source = applyCommand(base, {
+      type: 'game.updateRules',
+      ruleId: 'actions',
+      rules: { state: [], actions: { scale: [{ when: [], effects: [] }] } },
+    }).project
+
+    const ui = await connected(bindRulesPanel, source)
+    ui.editor.navigate('actions')
+    ui.click('Add effect')
+    ui.edit('Effect', 'adjust-state')
+    expect(ui.field('State field').value).toBe('score')
+    expect(ui.field('State field').children.map((option) => option.value)).not.toContain('flag')
+    ui.edit('Operation', 'multiply')
+    ui.edit('Operand', '-1.5')
+    ui.submit('Save rules')
+    await ui.flush()
+    expect(ui.read().ruleFiles?.actions?.actions.scale![0]!.effects).toEqual([
+      { type: 'adjust-state', path: ['score'], operation: 'multiply', value: -1.5 },
+    ])
+    ui.editor.navigate('fields')
+    ui.editor.navigate('actions')
+    expect(ui.field('Operation').value).toBe('multiply')
+    expect(ui.field('Operand').value).toBe('-1.5')
+  })
 
   it('authors, recovers and saves a multi-item pickup with its destination owner', async () => {
     const base = project()
@@ -7059,6 +7115,63 @@ describe('editor draft workflows', () => {
     },
   )
 
+  it('edits the Pine Village market calendar through the Rules panel', async () => {
+    const ui = await connected(bindRulesPanel, {
+      revision: 'one',
+      documents: await sampleDocuments('square-map'),
+    })
+
+    ui.edit('Rule file', 'market')
+    ui.edit('View', 'schedules')
+    expect(ui.field('Time of day', 'market-opens').value).toBe('06:00')
+    ui.edit('Time of day', '07:15', 'market-opens')
+    ui.edit('Repeat every (days)', '4', 'market-closes')
+    ui.submit('Save rules')
+    await ui.flush()
+    expect(ui.read().ruleFiles?.market?.schedules).toEqual([
+      { id: 'market-opens', firstDay: 3, at: '07:15', everyDays: 3, action: 'open-market' },
+      { id: 'market-closes', firstDay: 3, at: '12:00', everyDays: 4, action: 'close-market' },
+    ])
+  })
+
+  it('edits a hand-in by type and switches back to an exact item through a saved quest', async () => {
+    const ui = await connected(bindStoryEditor, {
+      revision: 'one',
+      documents: await sampleDocuments('square-map'),
+    })
+
+    ui.edit('Dialogue or quest', 'quest:ranger-berries')
+    expect(ui.field('Match by').value).toBe('type')
+    expect(ui.field('Item type').value).toBe('berry')
+    ui.edit('Required quantity', '4')
+    ui.submit('Save quest')
+    await ui.flush()
+    const saved = () => ui.read().quests?.['ranger-berries']?.handIns[0]
+    expect(saved()).toMatchObject({ itemType: 'berry', quantity: 4, recipient: 'ranger' })
+    ui.edit('Match by', 'exact')
+    ui.edit('Hand-in item instance', 'berry-3')
+    ui.submit('Save quest')
+    await ui.flush()
+    expect(saved()).toEqual({
+      item: 'berry-3',
+      owner: 'player',
+      operation: 'transfer',
+      recipient: 'ranger',
+    })
+    ui.edit('Match by', 'type')
+    ui.edit('Item type', 'berry')
+    ui.edit('Required quantity', '3')
+    ui.submit('Save quest')
+    await ui.flush()
+    expect(saved()).toEqual({
+      itemType: 'berry',
+      quantity: 3,
+      owner: 'player',
+      operation: 'transfer',
+      recipient: 'ranger',
+    })
+  })
+
   it('retains a failed story draft through an unrelated save of the same command type, then clears it on retry', async () => {
     const ui = await connected(bindStoryEditor)
     ui.click('Add dialogue')
@@ -7575,21 +7688,7 @@ describe('dialogue and quest editor controls', () => {
 
 describe('scene inspector registry', () => {
   async function sample(name: string): Promise<ProjectSnapshot> {
-    const root = new URL('../sample-games/' + name + '/', import.meta.url)
-
-    const files = (await readdir(root, { recursive: true }))
-      .map((file) => file.replaceAll('\\', '/'))
-      .filter((file) => file.endsWith('.json') || file.endsWith('.css'))
-
-    const documents = Object.fromEntries(
-      await Promise.all(
-        files.map(async (file) => {
-          const value = await readFile(new URL(file, root), 'utf8')
-
-          return [file, file.endsWith('.json') ? JSON.parse(value) : value]
-        }),
-      ),
-    )
+    const documents = await sampleDocuments(name)
 
     const manifest = documents['game.json']
 

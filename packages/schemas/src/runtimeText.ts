@@ -1,6 +1,7 @@
 import type { GameTranslation } from './localization.js'
 
 const en = {
+  'clock.dayTime': 'Day {day} · {time}',
   'map.chooseDestination': 'Choose destination',
   'map.walkHere': 'Walk here',
   'map.stopWalking': 'Stop walking',
@@ -75,6 +76,7 @@ const en = {
   'form.rejected': 'These answers do not meet the requirements. Change your answers and try again.',
   'form.destination': 'The destination is unavailable.',
   'form.items': 'The required items are unavailable.',
+  'form.arithmetic': 'Arithmetic requires a numeric value and a finite result.',
   'form.quest': 'The quest requirements have not been met.',
   'form.changed': 'The game changed. Submit again.',
   'form.busy': 'A submission is already in progress.',
@@ -139,6 +141,7 @@ export type RuntimeTextValues = Readonly<Record<string, string | number>>
 export type RuntimeTranslator = (key: RuntimeTextKey, values?: RuntimeTextValues) => string
 
 const nl: Record<RuntimeTextKey, string> = {
+  'clock.dayTime': 'Dag {day} · {time}',
   'map.chooseDestination': 'Kies bestemming',
   'map.walkHere': 'Loop hierheen',
   'map.stopWalking': 'Stop met lopen',
@@ -213,6 +216,7 @@ const nl: Record<RuntimeTextKey, string> = {
     'Deze antwoorden voldoen niet aan de voorwaarden. Pas je antwoorden aan en probeer het opnieuw.',
   'form.destination': 'De bestemming is niet bereikbaar.',
   'form.items': 'De vereiste voorwerpen zijn niet beschikbaar.',
+  'form.arithmetic': 'Voor deze berekening zijn een getal en een eindige uitkomst vereist.',
   'form.quest': 'Er is niet aan de voorwaarden van de missie voldaan.',
   'form.changed': 'Het spel is gewijzigd. Verstuur het formulier opnieuw.',
   'form.busy': 'Het formulier wordt al verstuurd.',

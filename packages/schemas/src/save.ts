@@ -181,6 +181,7 @@ export const gameSaveSchema = z.strictObject({
   inventory: inventorySchema.shape.items,
   craftingSequence: counter.optional(),
   progression: z.strictObject({ turn: counter, worldTimeMs: z.number().finite().nonnegative() }),
+  worldSchedules: record(z.number().finite().nonnegative()).optional(),
   combat: record(savedCombatSchema),
   rewards: record(savedRewardsSchema),
   leveling: record(

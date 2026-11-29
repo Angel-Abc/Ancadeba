@@ -17,6 +17,8 @@ export const ruleTextSchema = z.union([
 
 export const ruleValueSchema = z.union([ruleTextSchema, z.number(), z.boolean()])
 
+export const arithmeticOperations = ['add', 'subtract', 'multiply', 'divide'] as const
+
 export const ruleConditionSchema = z.discriminatedUnion('type', [
   ...worldConditionSchema.options,
   z.strictObject({ type: z.literal('payload-is-item'), item: id }),
@@ -26,6 +28,17 @@ export const ruleConditionSchema = z.discriminatedUnion('type', [
 export const ruleEffectSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('warn-patrol'), map: id, patrol: id }),
   z.strictObject({ type: z.literal('set-state'), path: pathSchema, value: ruleValueSchema }),
+  z
+    .strictObject({
+      type: z.literal('adjust-state'),
+      path: pathSchema,
+      operation: z.enum(arithmeticOperations),
+      value: z.number().finite(),
+    })
+    .refine((effect) => effect.operation !== 'divide' || effect.value !== 0, {
+      path: ['value'],
+      message: 'Cannot divide by zero',
+    }),
   z.strictObject({ type: z.literal('move-item'), item: id, owner: id }),
   z.strictObject({
     type: z.literal('collect-items'),
@@ -52,6 +65,7 @@ const branchSchema = z
   .strictObject({
     when: z.array(ruleConditionSchema),
     spendsPlayerTurn: z.boolean().optional(),
+    worldTimeCostMs: z.number().int().nonnegative().optional(),
     effects: z.array(ruleEffectSchema),
   })
   .superRefine((branch, context) => {
@@ -81,11 +95,31 @@ const ruleStateSchema = z.union([
   }),
 ])
 
+// Keep authored calendar dates and periods representable in whole world milliseconds.
+const calendarDays = z
+  .number()
+  .int()
+  .min(1)
+  .max(Math.floor(Number.MAX_SAFE_INTEGER / 86_400_000))
+
+const recurringScheduleSchema = z.strictObject({
+  id: id.refine((value) => !['__proto__', 'prototype', 'constructor'].includes(value)),
+  firstDay: calendarDays,
+  at: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time (HH:MM)'),
+  everyDays: calendarDays,
+  action: id,
+})
+
 export const gameRulesSchema = z.strictObject({
   state: z.array(ruleStateSchema),
   actions: z.record(id, z.array(branchSchema).min(1)),
+  schedules: z.array(recurringScheduleSchema).optional(),
   clock: z
-    .strictObject({ path: pathSchema, startMinute: z.number().int().min(0).max(1439) })
+    .strictObject({
+      path: pathSchema,
+      startMinute: z.number().int().min(0).max(1439),
+      showDay: z.boolean().optional(),
+    })
     .optional(),
   log: z
     .strictObject({

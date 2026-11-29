@@ -45,7 +45,7 @@ export function bindRulesPanel(
   let submitted: EditorCommand | undefined
   let selected = ''
   let entries: EntrySelections = {}
-  const ruleViews = ['actions', 'state', 'display'] as const
+  const ruleViews = ['actions', 'state', 'display', 'schedules'] as const
   let ruleView: (typeof ruleViews)[number] = 'actions'
   let triggerView: RuleTriggerSection = 'buttons'
   let rulesDirty = false
@@ -68,7 +68,9 @@ export function bindRulesPanel(
         ? 'state'
         : path[0] === 'clock' || path[0] === 'log'
           ? 'display'
-          : 'actions'
+          : path[0] === 'schedules'
+            ? 'schedules'
+            : 'actions'
 
     if (path[0] === 'actions' && typeof path[1] === 'string') selected = path[1]
     renderRules()
@@ -209,6 +211,7 @@ export function bindRulesPanel(
         ['actions', t('rules.actions')],
         ['state', t('rules.initialState')],
         ['display', t('rules.clockAndLog')],
+        ['schedules', t('rules.schedules')],
       ],
       (value) => {
         ruleView = value

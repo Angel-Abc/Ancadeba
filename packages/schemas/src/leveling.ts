@@ -4,6 +4,7 @@ import { gameBindingSchema } from './bindings.js'
 import { translationKeySchema } from './languages.js'
 import type { GameTranslation } from './localization.js'
 import type { GameRulesDefinition } from './rules.js'
+import type { RuleSource } from './ruleValidation.js'
 import type { CombatDefinition } from './combat.js'
 import type { InventoryDefinition } from './inventory.js'
 import type { AssetCatalog } from './assets.js'
@@ -166,6 +167,7 @@ export function levelingIssues(
   scenes: ReadonlyMap<string, SceneDefinition>,
   inventory?: InventoryDefinition,
   assets?: AssetCatalog,
+  ruleSources: readonly RuleSource[] = [],
 ) {
   const issues: { file: string; path: (string | number)[]; message: string }[] = []
   const key = (field: { path: readonly string[] }) => JSON.stringify(field.path)
@@ -342,15 +344,20 @@ export function levelingIssues(
           message: 'Unknown leveling profile',
         })
 
-  for (const branches of Object.values(rules?.actions ?? {}))
-    for (const branch of branches)
-      for (const effect of branch.effects)
-        if (effect.type === 'set-state' && controlled.has(JSON.stringify(effect.path)))
+  for (const [action, branches] of Object.entries(rules?.actions ?? {}))
+    for (const [index, branch] of branches.entries())
+      for (const [position, effect] of branch.effects.entries())
+        if (
+          (effect.type === 'set-state' || effect.type === 'adjust-state') &&
+          controlled.has(JSON.stringify(effect.path))
+        ) {
+          const source = ruleSources.find(({ rules }) => Object.hasOwn(rules.actions, action))
           issues.push({
-            file: 'game.json',
-            path: ['rules'],
+            file: source?.file ?? 'game.json',
+            path: source ? ['actions', action, index, 'effects', position, 'path'] : ['rules'],
             message: 'Managed XP and level fields must use the XP grant transaction path',
           })
+        }
 
   const inspect = (value: unknown, file: string, path: (string | number)[]) => {
     if (!value || typeof value !== 'object') return

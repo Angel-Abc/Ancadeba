@@ -1,5 +1,10 @@
 import type { IMessageBus, Unsubscribe } from '@ancadeba/utilities'
-import type { ActionOrigin, ProgressionSnapshot, WorldScheduleId } from './actions.js'
+import type {
+  ActionOrigin,
+  ProgressionSnapshot,
+  RecurringWorldSchedule,
+  WorldScheduleId,
+} from './actions.js'
 import type { EngineMessages } from './messages.js'
 import type { ITimerService, TimerId } from './timers.js'
 
@@ -10,25 +15,31 @@ interface WorldProgression {
 }
 
 interface WorldSchedule<Context> {
-  readonly id: WorldScheduleId
+  readonly id: WorldScheduleId | `recurring:${string}`
   readonly order: number
   readonly action: string
-  readonly dueAtWorldMs: number
+  dueAtWorldMs: number
+  readonly recurrence?: RecurringWorldSchedule
   readonly payload: unknown
   readonly context: Context | undefined
 }
 
-/** Selects one-shot world deadlines and projects a single host alarm; never executes handlers. */
+function compareDeadlines<Context>(a: WorldSchedule<Context>, b: WorldSchedule<Context>): number {
+  return a.dueAtWorldMs - b.dueAtWorldMs || a.order - b.order
+}
+
+/** Queues actions in world deadline order and projects a single host alarm. */
 export class WorldActionScheduler<Context = undefined> {
-  private readonly pending = new Map<WorldScheduleId, WorldSchedule<Context>>()
+  private readonly pending = new Map<WorldSchedule<Context>['id'], WorldSchedule<Context>>()
   private readonly subscriptions: Unsubscribe[]
   private nextId = 0
   private alarm: TimerId | undefined
   private started = false
   private disposed = false
+  private continuing = false
 
   constructor(
-    messages: IMessageBus<EngineMessages>,
+    private readonly messages: IMessageBus<EngineMessages>,
     private readonly timers: ITimerService,
     private readonly progression: WorldProgression,
     private readonly enqueue: (
@@ -38,9 +49,37 @@ export class WorldActionScheduler<Context = undefined> {
       context: Context | undefined,
     ) => void,
     private readonly isRunning: () => boolean,
+    recurring: readonly RecurringWorldSchedule[] = [],
   ) {
+    for (const entry of recurring) {
+      const id = `recurring:${entry.id}` as const
+
+      if (
+        !entry.id.trim() ||
+        this.pending.has(id) ||
+        !Number.isSafeInteger(entry.firstAtWorldMs) ||
+        entry.firstAtWorldMs < 0 ||
+        !Number.isSafeInteger(entry.intervalWorldMs) ||
+        entry.intervalWorldMs <= 0
+      )
+        throw new RangeError('Invalid recurring world schedule')
+      this.pending.set(id, {
+        id,
+        order: ++this.nextId,
+        action: entry.action,
+        dueAtWorldMs: entry.firstAtWorldMs,
+        recurrence: entry,
+        payload: undefined,
+        context: undefined,
+      })
+    }
+
     this.subscriptions = [
       messages.subscribe('world-time.advanced', () => this.selectDue()),
+      messages.subscribe('world-schedules.continue', () => {
+        this.continuing = false
+        this.selectDue()
+      }),
       messages.subscribe('timer.wakeup', (event) => {
         if (!this.ready || event.timerId !== this.alarm) return
         this.alarm = undefined
@@ -48,6 +87,40 @@ export class WorldActionScheduler<Context = undefined> {
         this.selectDue()
       }),
     ]
+  }
+
+  save(): Record<string, number> | undefined {
+    const deadlines = [...this.pending.values()].flatMap(({ recurrence, dueAtWorldMs }) =>
+      recurrence ? [[recurrence.id, dueAtWorldMs] as const] : [],
+    )
+
+    return deadlines.length ? Object.fromEntries(deadlines) : undefined
+  }
+
+  restore(saved: Readonly<Record<string, number>> | undefined, worldTimeMs: number): void {
+    if (this.started || this.disposed) throw new Error('Schedules require a fresh playthrough')
+    const deadlines = new Map(Object.entries(saved ?? {}))
+
+    for (const schedule of this.pending.values()) {
+      const entry = schedule.recurrence
+
+      if (!entry) continue
+      const next = deadlines.get(entry.id)
+      const { firstAtWorldMs, intervalWorldMs } = entry
+
+      if (
+        next === undefined ||
+        next < firstAtWorldMs ||
+        next <= worldTimeMs ||
+        (next - firstAtWorldMs) % intervalWorldMs !== 0 ||
+        (next !== firstAtWorldMs && next - intervalWorldMs > worldTimeMs)
+      )
+        throw new Error(`Invalid saved deadline for world schedule: ${entry.id}`)
+      schedule.dueAtWorldMs = next
+      deadlines.delete(entry.id)
+    }
+
+    if (deadlines.size) throw new Error('Unknown saved world schedule')
   }
 
   start(): void {
@@ -85,7 +158,7 @@ export class WorldActionScheduler<Context = undefined> {
   }
 
   cancel(id: WorldScheduleId): boolean {
-    if (this.disposed || !this.pending.delete(id)) return false
+    if (this.disposed || this.pending.get(id)?.recurrence || !this.pending.delete(id)) return false
     this.rearm()
 
     return true
@@ -125,30 +198,51 @@ export class WorldActionScheduler<Context = undefined> {
   }
 
   private selectDue(): void {
-    if (!this.ready) return
+    if (!this.ready || this.continuing) return
     // Queued progression events can be older than the latest committed snapshot.
     const observedWorldMs = this.progression.current.worldTimeMs
 
     const due = [...this.pending.values()]
       .filter((schedule) => schedule.dueAtWorldMs <= observedWorldMs)
-      .sort((a, b) => a.dueAtWorldMs - b.dueAtWorldMs || a.order - b.order)
+      .sort((a, b) => compareDeadlines(b, a))
 
-    for (const schedule of due) {
-      this.pending.delete(schedule.id)
+    // Yield large catch-ups to the bus so actions can settle in bounded batches.
+    let recurringBudget = 128
+
+    while (due.length && recurringBudget > 0) {
+      const schedule = due.pop()!
+      const dueAtWorldMs = schedule.dueAtWorldMs
+
+      if (schedule.recurrence) {
+        recurringBudget--
+        schedule.dueAtWorldMs += schedule.recurrence.intervalWorldMs
+
+        if (schedule.dueAtWorldMs <= dueAtWorldMs)
+          throw new RangeError('World deadline exceeds clock precision')
+
+        if (schedule.dueAtWorldMs <= observedWorldMs) {
+          const index = due.findIndex((other) => compareDeadlines(schedule, other) > 0)
+          due.splice(index < 0 ? due.length : index, 0, schedule)
+        }
+      } else this.pending.delete(schedule.id)
       this.enqueue(
         schedule.action,
         schedule.payload,
         Object.freeze({
           type: 'world-time',
           scheduleId: schedule.id,
-          dueAtWorldMs: schedule.dueAtWorldMs,
+          dueAtWorldMs,
           observedWorldMs,
         }),
         schedule.context,
       )
     }
 
-    this.rearm()
+    if (due.length) {
+      this.clearAlarm()
+      this.continuing = true
+      this.messages.publish('world-schedules.continue', {})
+    } else this.rearm()
   }
 
   private clearAlarm(): void {

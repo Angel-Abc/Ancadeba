@@ -2,6 +2,7 @@ import {
   sceneEntrance,
   ruleStateType,
   type GameRulesDefinition,
+  type RuleEffect,
   type RuleText,
   type RuleValue,
 } from '@ancadeba/schemas'
@@ -16,6 +17,8 @@ import { MapStoryState } from './storyState.js'
 import { preparePatrolWarnings } from './mapMovement.js'
 import { MapStateTransactions } from './stateTransactions.js'
 import { prepareInventoryCollection } from './inventoryCollection.js'
+import { adjustStateValue } from './ruleArithmetic.js'
+import { calendarClockText, calendarSchedules } from './worldCalendar.js'
 import type { GameSave } from '@ancadeba/schemas'
 import type { GameMessageHistory } from './messageHistory.js'
 
@@ -47,14 +50,6 @@ function read(state: State, path: string[]): State | Scalar | undefined {
   for (const segment of path) value = value instanceof Map ? value.get(segment) : undefined
 
   return value
-}
-
-function clockText(startMinute: number, worldTimeMs: number): string {
-  const minute = (startMinute + Math.floor(worldTimeMs / 60_000)) % 1440
-
-  return [Math.floor(minute / 60), minute % 60]
-    .map((part) => String(part).padStart(2, '0'))
-    .join(':')
 }
 
 function rejected(reason: string): ActionOutcome {
@@ -199,17 +194,31 @@ export class AuthoredPlaythrough {
       )
   }
 
-  prepareFormWrites(
-    writes: readonly { path: string[]; value: RuleValue }[],
-    logs: readonly { text: RuleText }[],
-  ) {
-    const resolved = writes.map((write) => ({ path: write.path, value: this.resolve(write.value) }))
-    const entries = logs.map((entry) => this.resolve(entry.text))
+  prepareStateEffects(effects: readonly RuleEffect[]) {
+    const values = new Map<string, Scalar>()
+    const writes: { path: string[]; value: Scalar }[] = []
+    const entries: string[] = []
+
+    for (const effect of effects) {
+      if (effect.type === 'append-log') entries.push(this.resolve(effect.text))
+
+      if (effect.type !== 'set-state' && effect.type !== 'adjust-state') continue
+      const key = JSON.stringify(effect.path)
+
+      const value =
+        effect.type === 'set-state'
+          ? this.resolve(effect.value)
+          : adjustStateValue(values.get(key) ?? read(this.state, effect.path), effect)
+
+      if (value === undefined) return
+      values.set(key, value)
+      writes.push({ path: effect.path, value })
+    }
 
     return {
-      values: new Map(resolved.map((write) => [JSON.stringify(write.path), write.value])),
+      values,
       commit: (time: number) => {
-        for (const write of resolved) set(this.state, write.path, write.value)
+        for (const write of writes) set(this.state, write.path, write.value)
 
         if (entries.length) this.append(entries, time)
       },
@@ -234,12 +243,12 @@ export class AuthoredPlaythrough {
   updateClock(worldTimeMs: number): void {
     const clock = this.rules.clock
 
-    if (clock) set(this.state, clock.path, clockText(clock.startMinute, worldTimeMs))
+    if (clock) set(this.state, clock.path, calendarClockText(clock, worldTimeMs, this.data))
   }
 
   private append(texts: string[], worldTimeMs: number): void {
     const clock = this.rules.clock
-    const prefix = clock ? `${clockText(clock.startMinute, worldTimeMs)}  ` : ''
+    const prefix = clock ? `${calendarClockText(clock, worldTimeMs, this.data)}  ` : ''
 
     this.appendMessages(texts.map((text) => prefix + text))
   }
@@ -260,6 +269,7 @@ export class AuthoredPlaythrough {
     logger: ILogger,
   ): GameRules {
     return {
+      worldSchedules: calendarSchedules(this.rules),
       handlers: new Map(
         Object.entries(this.rules.actions).map(([id, branches]) => [
           id,
@@ -292,6 +302,10 @@ export class AuthoredPlaythrough {
 
             if (!branch) return rejected(`No matching branch for action ${id}`)
 
+            let cost = branch.worldTimeCostMs ?? 0
+
+            if (!Number.isSafeInteger(progression.worldTimeMs + cost))
+              return rejected('World time would exceed its supported range')
             const warnPatrols = preparePatrolWarnings(branch.effects, game.mapMovement)
 
             if (
@@ -326,6 +340,7 @@ export class AuthoredPlaythrough {
 
               if (!prepared?.isCurrent()) return rejected('Quest transaction is unavailable')
               prepared.commit()
+              this.updateClock(progression.worldTimeMs + cost)
               warnPatrols()
               completeCommittedEffect(
                 () => prepared.notify(),
@@ -335,12 +350,10 @@ export class AuthoredPlaythrough {
 
               return {
                 status: 'applied',
-                worldTimeCostMs: 0,
+                worldTimeCostMs: cost,
                 spendsPlayerTurn: branch.spendsPlayerTurn === true,
               }
             }
-
-            let cost = 0
 
             const external = branch.effects.find(
               (effect) =>
@@ -371,7 +384,7 @@ export class AuthoredPlaythrough {
                 const tileCost = sceneEntranceCost(data, external, game.mapMovement)
 
                 if (tileCost === undefined) return rejected('The destination is not reachable')
-                cost = tileCost
+                cost += tileCost
               }
             }
 
@@ -380,15 +393,9 @@ export class AuthoredPlaythrough {
             if (!Number.isSafeInteger(nextTime))
               return rejected('World time would exceed its supported range')
 
-            const writes: { path: string[]; value: Scalar }[] = []
-            const entries: string[] = []
+            const batch = this.prepareStateEffects(branch.effects)
 
-            for (const effect of branch.effects) {
-              if (effect.type === 'set-state')
-                writes.push({ path: effect.path, value: this.resolve(effect.value) })
-
-              if (effect.type === 'append-log') entries.push(this.resolve(effect.text))
-            }
+            if (!batch) return rejected('Arithmetic requires a numeric value and a finite result')
 
             if (external?.type === 'move-item') {
               if (!inventory || carriedOwner(inventory, external.item) === undefined)
@@ -433,10 +440,7 @@ export class AuthoredPlaythrough {
             collection?.commit()
             warnPatrols()
 
-            for (const { path, value } of writes) set(this.state, path, value)
-
-            if (entries.length) this.append(entries, nextTime)
-
+            batch.commit(nextTime)
             this.updateClock(nextTime)
 
             if (step)

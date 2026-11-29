@@ -1,0 +1,89 @@
+{
+  "state": [{ "path": ["marketOpen"], "value": false }],
+  "clock": { "path": ["villageClock"], "startMinute": 360, "showDay": true },
+  "schedules": [
+    { "id": "market-opens", "firstDay": 3, "at": "06:00", "everyDays": 3, "action": "open-market" },
+    {
+      "id": "market-closes",
+      "firstDay": 3,
+      "at": "12:00",
+      "everyDays": 3,
+      "action": "close-market"
+    }
+  ],
+  "actions": {
+    "open-market": [
+      { "when": [], "effects": [{ "type": "set-state", "path": ["marketOpen"], "value": true }] }
+    ],
+    "close-market": [
+      { "when": [], "effects": [{ "type": "set-state", "path": ["marketOpen"], "value": false }] }
+    ],
+    "rest-six-hours": [
+      {
+        "when": [],
+        "worldTimeCostMs": 21600000,
+        "effects": [
+          {
+            "type": "set-state",
+            "path": ["interactionMessage"],
+            "value": "You rest for six hours."
+          }
+        ]
+      }
+    ],
+    "visit-market": [
+      {
+        "when": [
+          { "type": "payload-is-target", "target": "market-stall" },
+          { "type": "state-is", "path": ["marketOpen"], "value": false }
+        ],
+        "effects": [
+          {
+            "type": "set-state",
+            "path": ["interactionMessage"],
+            "value": "The stall is closed. Market hours are 06:00 to noon on Days 3, 6, 9 and every third day after."
+          }
+        ]
+      },
+      {
+        "when": [
+          { "type": "payload-is-target", "target": "market-stall" },
+          { "type": "item-carried-by", "item": "pine-pin", "owner": "player" }
+        ],
+        "effects": [
+          {
+            "type": "set-state",
+            "path": ["interactionMessage"],
+            "value": "The trader recognizes the pine pin on your coat and waves."
+          }
+        ]
+      },
+      {
+        "when": [
+          { "type": "payload-is-target", "target": "market-stall" },
+          { "type": "item-carried-by", "item": "pine-pin", "owner": "village" },
+          { "type": "state-compare", "path": ["coins"], "operator": "gte", "value": 5 }
+        ],
+        "effects": [
+          { "type": "move-item", "item": "pine-pin", "owner": "player" },
+          { "type": "adjust-state", "path": ["coins"], "operation": "subtract", "value": 5 },
+          {
+            "type": "set-state",
+            "path": ["interactionMessage"],
+            "value": "You buy the trader's enamel pine pin for 5 coins."
+          }
+        ]
+      },
+      {
+        "when": [{ "type": "payload-is-target", "target": "market-stall" }],
+        "effects": [
+          {
+            "type": "set-state",
+            "path": ["interactionMessage"],
+            "value": "The trader shows you an enamel pine pin. It costs 5 coins."
+          }
+        ]
+      }
+    ]
+  }
+}

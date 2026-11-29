@@ -73,8 +73,10 @@ export class GameActionRuntime implements IGameRuntime {
     | 'playerLocation'
     | 'leveling'
     | 'messageHistory'
+    | 'worldSchedules'
   > {
     return {
+      worldSchedules: this.actions.saveWorldSchedules(),
       combat: this.combat?.save() ?? {},
       rewards: this.combatRewards?.save() ?? {},
       quests: this.quests?.save() ?? { records: {} },
@@ -106,7 +108,7 @@ export class GameActionRuntime implements IGameRuntime {
       (!this.dialogue && Object.keys(save.dialogue).length)
     )
       throw new Error('Incompatible saved story')
-    this.actions.restoreProgression(save.progression)
+    this.actions.restoreProgression(save.progression, save.worldSchedules)
     this.leveling.restore(save.leveling)
     this.quests?.restore(save.quests)
     this.dialogue?.restore(save.dialogue)

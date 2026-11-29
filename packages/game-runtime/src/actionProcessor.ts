@@ -141,6 +141,10 @@ export class ActionProcessor implements IGameActions {
     this.turns = rules.turns ? new TurnCoordinator(rules.turns, this.handlers.keys()) : undefined
 
     for (const binding of rules.inputBindings ?? []) this.addBinding(binding)
+
+    for (const schedule of rules.worldSchedules ?? [])
+      if (!this.handlers.has(schedule.action))
+        throw new Error(`Unknown scheduled action: ${schedule.action}`)
     this.progressionState = new GameProgression(rules.worldTime, messages, timers, clock)
     this.worldSchedules = new WorldActionScheduler<ActorAttribution>(
       messages,
@@ -150,6 +154,7 @@ export class ActionProcessor implements IGameActions {
         this.enqueue(action, payload, origin, actor)
       },
       isRunning,
+      rules.worldSchedules,
     )
     this.subscriptions = [
       messages.subscribe('input.virtual', (event) => this.onInput(event)),
@@ -162,9 +167,14 @@ export class ActionProcessor implements IGameActions {
     return this.progressionState.current
   }
 
-  restoreProgression(snapshot: ProgressionSnapshot): void {
+  saveWorldSchedules(): Record<string, number> | undefined {
+    return this.worldSchedules.save()
+  }
+
+  restoreProgression(snapshot: ProgressionSnapshot, worldSchedules?: Record<string, number>): void {
     if (this.turns || this.scheduled.size)
       throw new Error('Custom action state requires a persistence adapter')
+    this.worldSchedules.restore(worldSchedules, snapshot.worldTimeMs)
     this.progressionState.restore(snapshot)
   }
 

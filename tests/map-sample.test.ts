@@ -121,6 +121,68 @@ async function launch(store: GameSaveStore = new SampleSaves(), customRules?: Ga
   return { engine, advance, press, walk, read, visitVillage, applied, appearance, place }
 }
 
+describe('Pine Village morning market', () => {
+  it('opens from the Coast Road every third morning and trades only during market hours', async () => {
+    const store = new SampleSaves()
+    let run = await launch(store)
+
+    const rest = () => {
+      const life = run.engine.lifecycle!
+      life.currentGame!.actionBar!.activate(life.activeScene!, 'movement-bar', '11')
+      run.advance()
+    }
+
+    const clock = (time: string) => expect(run.read('villageClock')).toMatchObject({ value: time })
+    clock('Day 1 · 06:00')
+    run.place('village', 2, 4)
+    run.press('KeyE')
+    run.place('village', 1, 6)
+    run.press('KeyE')
+    expect(run.read('interactionMessage')).toMatchObject({
+      value: expect.stringContaining('closed'),
+    })
+    expect(run.read('coins')).toMatchObject({ value: 25 })
+    run.place('coast', 9, 4)
+
+    for (let i = 0; i < 8; i++) rest()
+    clock('Day 3 · 06:00')
+    expect(run.applied.filter((action) => action === 'open-market')).toHaveLength(1)
+    run.place('village', 1, 6)
+    expect(run.appearance('market-stall')?.label).toContain('5 coins')
+    run.press('KeyE')
+    expect(run.read('coins')).toMatchObject({ value: 20 })
+    expect(run.engine.saves!.save()).toBe(true)
+    run.engine.stop()
+    run = await launch(store)
+    expect(run.engine.saves!.load()).toBe(true)
+    run.press('KeyE')
+    expect(run.read('interactionMessage')).toMatchObject({
+      value: expect.stringContaining('recognizes'),
+    })
+    expect(run.read('coins')).toMatchObject({ value: 20 })
+    rest()
+    clock('Day 3 · 12:00')
+    run.press('KeyE')
+    expect(run.read('interactionMessage')).toMatchObject({
+      value: expect.stringContaining('closed'),
+    })
+    run.place('coast', 9, 4)
+
+    for (let i = 0; i < 10; i++) {
+      rest()
+      expect(run.read('marketOpen')).toMatchObject({ value: false })
+    }
+
+    rest()
+    clock('Day 6 · 06:00')
+    run.place('village', 1, 6)
+    expect(run.appearance('market-stall')?.label).toContain('5 coins')
+    expect(
+      run.applied.filter((action) => ['open-market', 'close-market'].includes(action)),
+    ).toEqual(['close-market', 'open-market'])
+  })
+})
+
 describe('Square Map destination walking', () => {
   const view = 'world-map'
   const gate = { x: 8, y: 2 }
@@ -536,6 +598,81 @@ describe('Coast Road and Pine Village interactions', () => {
     expect(movement.isMoving(scene, 'world-map')).toBe(false)
   })
 
+  it('hands three of four wild berries to the ranger once across save and load', async () => {
+    const store = new SampleSaves()
+    const first = await launch(store)
+    const game = first.engine.lifecycle!.currentGame!
+    const inventory = game.inventory!
+    const quest = 'ranger-berries'
+    first.place('village', 4, 4)
+    first.press('KeyE')
+    expect(playerBerries(first.engine)).toHaveLength(4)
+
+    // Two berries are already owned when the ranger first asks, including one in a basket.
+    inventory.move('berry-basket', { type: 'carried', owner: 'player' })
+    inventory.move('berry-1', { type: 'inside', container: 'berry-basket' })
+
+    for (const id of ['berry-3', 'berry-4'])
+      inventory.move(id, { type: 'carried', owner: 'village' })
+    first.place('village', 7, 4)
+    first.press('KeyE')
+    expect(game.quests!.snapshot(quest)?.status).toBe('active')
+    expect(game.quests!.text(quest)).toContain('Wild berry · 2/3')
+    const before = inventory.snapshot
+    first.press('KeyE')
+    expect(inventory.snapshot).toEqual(before)
+
+    inventory.move('berry-3', { type: 'carried', owner: 'player' })
+    expect(game.quests!.snapshot(quest)?.status).toBe('ready')
+    inventory.move('berry-3', { type: 'carried', owner: 'village' })
+    expect(game.quests!.snapshot(quest)?.status).toBe('active')
+
+    for (const id of ['berry-4', 'berry-3'])
+      inventory.move(id, { type: 'carried', owner: 'player' })
+    first.press('KeyE')
+
+    const checkDelivery = (engine: Engine) => {
+      const current = engine.lifecycle!.currentGame!
+      expect(current.quests!.snapshot(quest)?.status).toBe('completed')
+      expect(playerBerries(engine).map(({ id }) => id)).toEqual(['berry-4'])
+      expect(
+        current
+          .inventory!.snapshot.filter(
+            ({ itemType, placement }) =>
+              itemType === 'berry' && placement.type === 'carried' && placement.owner === 'ranger',
+          )
+          .map(({ id }) => id)
+          .sort(),
+      ).toEqual(['berry-1', 'berry-2', 'berry-3'])
+    }
+
+    checkDelivery(first.engine)
+    expect(first.engine.saves!.save()).toBe(true)
+    first.engine.stop()
+
+    const restored = await launch(store)
+    expect(restored.engine.saves!.load()).toBe(true)
+    restored.advance()
+    checkDelivery(restored.engine)
+    restored.press('KeyE')
+    expect(restored.read('interactionMessage')).toMatchObject({
+      value: expect.stringContaining('already brought'),
+    })
+    checkDelivery(restored.engine)
+
+    // A completed quest also refuses a second delivery when enough berries are available again.
+    const loaded = restored.engine.lifecycle!.currentGame!
+
+    for (const id of ['berry-1', 'berry-2'])
+      loaded.inventory!.move(id, { type: 'carried', owner: 'player' })
+    expect(playerBerries(restored.engine)).toHaveLength(3)
+    const replenished = loaded.inventory!.snapshot
+    loaded.quests!.request(restored.engine.lifecycle!.activeScene!, quest, 'turn-in')
+    restored.press('KeyE')
+    expect(loaded.inventory!.snapshot).toEqual(replenished)
+    expect(loaded.quests!.snapshot(quest)?.status).toBe('completed')
+  })
+
   it('collects the berry basket once, keeps it hidden across visits and save/load on its tile, and resets for a new game', async () => {
     const store = new SampleSaves()
     const first = await launch(store)
@@ -553,11 +690,12 @@ describe('Coast Road and Pine Village interactions', () => {
       'berry-1',
       'berry-2',
       'berry-3',
+      'berry-4',
     ])
     expect(first.read('berriesCollected')).toEqual({ status: 'resolved', value: true })
     expect(first.read('interactionMessage')).toEqual({
       status: 'resolved',
-      value: 'You collect 3 berries. The basket is gone.',
+      value: 'You collect 4 berries. The basket is gone.',
     })
     expect(game.mapObjects!.getAppearance(scene, 'world-map', 'village-berries')?.visible).toBe(
       false,
@@ -604,7 +742,7 @@ describe('Coast Road and Pine Village interactions', () => {
     ).toBe(false)
     restored.walk('KeyW')
     restored.press('KeyE')
-    expect(playerBerries(restored.engine)).toHaveLength(3)
+    expect(playerBerries(restored.engine)).toHaveLength(4)
     expect(restored.applied).not.toContain('collect-berries')
     loadedLifecycle.startGame()
     loadedLifecycle.enterScene('exploration', {
@@ -683,7 +821,7 @@ describe('Coast Road and Pine Village interactions', () => {
       if (mode === 'reserved') {
         inventory.releaseItems!(token)
         run.press('KeyE')
-        expect(playerBerries(run.engine)).toHaveLength(3)
+        expect(playerBerries(run.engine)).toHaveLength(4)
         expect(run.read('berriesCollected')).toEqual({ status: 'resolved', value: true })
       }
     },
@@ -701,7 +839,7 @@ describe('Coast Road and Pine Village interactions', () => {
 
     const unsubscribe = lifecycle.currentGame!.inventory!.subscribeChanges(() => {
       notifications++
-      expect(playerBerries(run.engine)).toHaveLength(3)
+      expect(playerBerries(run.engine)).toHaveLength(4)
       expect(run.read('berriesCollected')).toEqual({ status: 'resolved', value: true })
       throw new Error('Inventory observer failed after commit')
     })
@@ -709,11 +847,11 @@ describe('Coast Road and Pine Village interactions', () => {
     run.press('KeyE')
     expect(notifications).toBe(1)
     expect(run.applied).toContain('collect-berries')
-    expect(playerBerries(run.engine)).toHaveLength(3)
+    expect(playerBerries(run.engine)).toHaveLength(4)
     run.engine.actions!.request('collect-berries', 'village-berries')
     run.advance()
     expect(notifications).toBe(1)
-    expect(playerBerries(run.engine)).toHaveLength(3)
+    expect(playerBerries(run.engine)).toHaveLength(4)
     unsubscribe()
   })
 
@@ -818,10 +956,16 @@ describe('Coast Road and Pine Village interactions', () => {
   it('restores the chest reward, sign state and adjacent player position in a new engine without paying twice', async () => {
     const store = new SampleSaves()
     const first = await launch(store)
+    const state = first.engine.lifecycle!.currentGame!.state
+
+    if (!(state instanceof Map)) throw new Error('Expected authored gameplay state')
+    state.set('coins', 40)
     first.press('KeyE')
     first.visitVillage()
     first.walk('KeyD')
+    expect(first.read('coins')).toEqual({ status: 'resolved', value: 40 })
     first.press('KeyE')
+    expect(first.read('coins')).toEqual({ status: 'resolved', value: 65 })
     expect(first.engine.saves!.save()).toBe(true)
     first.engine.stop()
     const restored = await launch(store)
@@ -841,8 +985,9 @@ describe('Coast Road and Pine Village interactions', () => {
         'village-chest',
       ),
     ).toMatchObject({ terrain: 'chest-open', label: 'Open chest', blocking: false })
+    expect(restored.read('coins')).toEqual({ status: 'resolved', value: 65 })
     restored.press('KeyE')
-    expect(restored.read('coins')).toEqual({ status: 'resolved', value: 25 })
+    expect(restored.read('coins')).toEqual({ status: 'resolved', value: 65 })
     expect(restored.read('interactionMessage')).toEqual({
       status: 'resolved',
       value: 'The chest is empty. You already collected its coins.',

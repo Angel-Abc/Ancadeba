@@ -34,6 +34,7 @@ export const conditionTypeLabels = new Map<string, string>([
 
 export const effectTypeLabels = new Map<string, string>([
   ['set-state', 'choices.setState'],
+  ['adjust-state', 'choices.adjustState'],
   ['move-map-object', 'rules.moveMapObject'],
   ['warn-patrol', 'rules.warnPatrol'],
   ['move-item', 'choices.moveItem'],

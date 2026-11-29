@@ -67,12 +67,56 @@
     ],
     "greet-ranger": [
       {
-        "when": [],
+        "when": [
+          { "type": "payload-is-target", "target": "ranger" },
+          { "type": "quest-state", "quest": "ranger-berries", "status": "not-started" }
+        ],
+        "effects": [
+          { "type": "start-quest", "quest": "ranger-berries" },
+          {
+            "type": "set-state",
+            "path": ["interactionMessage"],
+            "value": "Ranger: Could you bring me three wild berries for the evening patrol?"
+          }
+        ]
+      },
+      {
+        "when": [
+          { "type": "payload-is-target", "target": "ranger" },
+          { "type": "quest-state", "quest": "ranger-berries", "status": "ready" }
+        ],
+        "effects": [
+          { "type": "complete-quest", "quest": "ranger-berries" },
+          {
+            "type": "set-state",
+            "path": ["interactionMessage"],
+            "value": "Ranger: That's three wild berries. Thanks for gathering them!"
+          }
+        ]
+      },
+      {
+        "when": [
+          { "type": "payload-is-target", "target": "ranger" },
+          { "type": "quest-state", "quest": "ranger-berries", "status": "active" }
+        ],
         "effects": [
           {
             "type": "set-state",
             "path": ["interactionMessage"],
-            "value": "Ranger: I walk when you walk."
+            "value": "Ranger: Come back when you have three wild berries. There's a basket near the west gate."
+          }
+        ]
+      },
+      {
+        "when": [
+          { "type": "payload-is-target", "target": "ranger" },
+          { "type": "quest-state", "quest": "ranger-berries", "status": "completed" }
+        ],
+        "effects": [
+          {
+            "type": "set-state",
+            "path": ["interactionMessage"],
+            "value": "Ranger: You've already brought my berries. Keep the rest for the road."
           }
         ]
       }
@@ -135,14 +179,14 @@
         "effects": [
           {
             "type": "collect-items",
-            "items": ["berry-1", "berry-2", "berry-3"],
+            "items": ["berry-1", "berry-2", "berry-3", "berry-4"],
             "owner": "player"
           },
           { "type": "set-state", "path": ["berriesCollected"], "value": true },
           {
             "type": "set-state",
             "path": ["interactionMessage"],
-            "value": "You collect 3 berries. The basket is gone."
+            "value": "You collect 4 berries. The basket is gone."
           }
         ]
       }
@@ -197,8 +241,9 @@
             "value": true
           },
           {
-            "type": "set-state",
+            "type": "adjust-state",
             "path": ["coins"],
+            "operation": "add",
             "value": 25
           },
           {
