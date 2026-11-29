@@ -696,7 +696,6 @@ describe('Coast Road and Pine Village interactions', () => {
     expect(playerBerries(first.engine)).toHaveLength(4)
 
     // Two berries are already owned when the ranger first asks, including one in a basket.
-    inventory.move('berry-basket', { type: 'carried', owner: 'player' })
     inventory.move('berry-1', { type: 'inside', container: 'berry-basket' })
 
     for (const id of ['berry-3', 'berry-4'])
@@ -782,7 +781,7 @@ describe('Coast Road and Pine Village interactions', () => {
     expect(first.read('berriesCollected')).toEqual({ status: 'resolved', value: true })
     expect(first.read('interactionMessage')).toEqual({
       status: 'resolved',
-      value: 'You collect 4 berries. The basket is gone.',
+      value: 'You pick up the basket and four loose wild berries.',
     })
     expect(game.mapObjects!.getAppearance(scene, 'world-map', 'village-berries')?.visible).toBe(
       false,

@@ -4840,8 +4840,8 @@ describe('scene renderer', () => {
       expect(
         backpack()
           .querySelector('.ancadeba-inventory-items')!
-          .children.map((row) => row.textContent),
-      ).toEqual(['Wild berry ×4'])
+          .children.map((row) => row.querySelector('button')?.textContent),
+      ).toEqual(['Village berry basket', 'Wild berry ×4'])
       expect(document.activeElement).toBe(mapView)
       expect(target.find((element) => element.dataset.actionBarSlot === '12')!.unavailable).toBe(
         true,
@@ -4865,8 +4865,8 @@ describe('scene renderer', () => {
       expect(
         backpack()
           .querySelector('.ancadeba-inventory-items')!
-          .children.map((row) => row.textContent),
-      ).toEqual(['Wild berry ×4'])
+          .children.map((row) => row.querySelector('button')?.textContent),
+      ).toEqual(['Village berry basket', 'Wild berry ×4'])
       lifecycle.startGame()
       lifecycle.enterScene('exploration', {
         map: 'village',
@@ -4880,7 +4880,7 @@ describe('scene renderer', () => {
     },
   )
 
-  it('restores the four-berry stack and keeps the remaining berry and a single ranger reward after a cold load', async () => {
+  it('splits and merges berries through the Backpack, restores the split, and rewards the nested hand-in once', async () => {
     const loader = new GameLoader(new JsonResourceLoader(squareMapSource, logger))
     const storage = new Map<string, string>()
 
@@ -4913,10 +4913,58 @@ describe('scene renderer', () => {
     const berryRows = () =>
       backpack()
         .querySelector('.ancadeba-inventory-items')!
-        .children.map((row) => row.textContent)
+        .children.map((row) => row.querySelector('button')!.textContent)
         .filter((text) => text.startsWith('Wild berry'))
 
     const stackButton = () => backpack().find((node) => node.dataset.stackKey !== undefined)!
+
+    const basketContents = () =>
+      backpack().find((node) => node.getAttribute('aria-label') === 'Inside Village berry basket')
+
+    const planMove = (amount: number, destination: string) => {
+      backpack()
+        .find((node) => node.dataset.moveStack !== undefined)!
+        .click()
+      const controls = backpack().querySelector('.ancadeba-inventory-controls')!
+      const quantity = controls.querySelector('input')!
+      expect(quantity.value).toBe('1')
+      quantity.value = String(amount)
+      quantity.dispatchEvent(new Event('input'))
+      const destinations = controls.querySelector('select')!
+      expect(destinations.children.slice(1).map((option) => option.textContent)).toEqual([
+        destination,
+      ])
+      destinations.value = destinations.children[1]!.value
+      destinations.dispatchEvent(new Event('change'))
+
+      const confirm = controls.find(
+        (node) => node.tagName === 'BUTTON' && node.textContent === 'Move',
+      )!
+
+      expect(confirm.disabled).toBe(false)
+
+      return confirm
+    }
+
+    const checkSplit = () => {
+      expect(berryRows()).toEqual(['Wild berry'])
+      expect(basketContents()!.querySelector('button')!.textContent).toBe('Wild berry ×3')
+      const berries = game().inventory!.snapshot.filter((item) => item.itemType === 'berry')
+      expect(
+        berries
+          .filter(
+            (item) =>
+              item.placement.type === 'inside' && item.placement.container === 'berry-basket',
+          )
+          .map(({ id }) => id)
+          .sort(),
+      ).toEqual(['berry-1', 'berry-2', 'berry-3'])
+      expect(
+        berries
+          .filter((item) => item.placement.type === 'carried' && item.placement.owner === 'player')
+          .map(({ id }) => id),
+      ).toEqual(['berry-4'])
+    }
 
     const place = (x: number) =>
       run.engine.lifecycle!.enterScene('exploration', {
@@ -4946,7 +4994,7 @@ describe('scene renderer', () => {
     expect(berryRows()).toEqual(['Wild berry ×4'])
     expect(stackButton().getAttribute('aria-expanded')).toBe('false')
 
-    // Open the stack and select one exact copy. Moving it splits the displayed counts.
+    // Selecting one exact copy and choosing a quantity are separate player actions.
     stackButton().focus()
     stackButton().click()
     expect(stackButton().getAttribute('aria-expanded')).toBe('true')
@@ -4955,23 +5003,33 @@ describe('scene renderer', () => {
     expect(
       game().inventorySelection!.get(run.engine.lifecycle!.activeScene!, 'backpack')?.item,
     ).toBe('berry-1')
-    game().inventory!.move('berry-basket', { type: 'carried', owner: 'player' })
-    game().inventory!.move('berry-1', { type: 'inside', container: 'berry-basket' })
-    expect(stackButton().getAttribute('aria-expanded')).toBe('true')
     stackButton().click()
-    expect(berryRows()).toEqual(['Wild berry ×3'])
-    expect(
-      backpack().find((node) => node.getAttribute('aria-label') === 'Inside Village berry basket')!
-        .textContent,
-    ).toBe('Wild berry')
+    const insideBasket = 'Inside Player / Village berry basket'
+    const pending = planMove(4, insideBasket)
+    const reservation = { encounter: 'test' }
+    const before = game().inventory!.snapshot
+    game().inventory!.reserveItem!('berry-1', reservation, 'defer')
+    pending.click()
+    expect(backpack().textContent).toContain('Available to move: 3.')
+    expect(game().inventory!.snapshot).toEqual(before)
+    game().inventory!.releaseItems!(reservation)
+    planMove(3, insideBasket).click()
+    checkSplit()
+    await reload()
+    checkSplit()
+    planMove(3, 'Carried by Player').click()
+    expect(berryRows()).toEqual(['Wild berry ×4'])
+    expect(basketContents()).toBeUndefined()
+    planMove(3, insideBasket).click()
+    await reload()
+    checkSplit()
 
     place(7)
     interact()
     expect(game().quests!.snapshot('ranger-berries')?.status).toBe('ready')
-    game().inventory!.move('berry-1', { type: 'carried', owner: 'player' })
-    expect(berryRows()).toEqual(['Wild berry ×4'])
     interact()
     expect(berryRows()).toEqual(['Wild berry'])
+    expect(basketContents()).toBeUndefined()
     expect(backpack().find((node) => node.dataset.itemId === 'berry-4')).toBeDefined()
     const settled = game().inventory!.snapshot
     expect(

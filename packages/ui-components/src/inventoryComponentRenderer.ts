@@ -1,14 +1,13 @@
 import { CharacterViewRenderer } from './characterViewRenderer.js'
-import type { InventoryComponentData, InventoryItemSnapshot } from '@ancadeba/game-runtime'
 import {
-  inventoryColors,
-  inventoryIcon,
-  type GameBindingDefinition,
-  type InventoryPlacement,
-} from '@ancadeba/schemas'
+  inventoryStacks,
+  type InventoryComponentData,
+  type InventoryItemSnapshot,
+} from '@ancadeba/game-runtime'
+import { inventoryColors, inventoryIcon, type GameBindingDefinition } from '@ancadeba/schemas'
 import { GraphicComponentRenderer, type RenderedGraphic } from './graphicComponentRenderer.js'
 import { componentRuntimeText } from './runtimeText.js'
-import { inventoryStacks } from './inventoryStacks.js'
+import { inventoryMoveControls, type InventoryDestination } from './inventoryMoveControls.js'
 import type {
   ComponentRenderContext,
   IComponentRenderer,
@@ -16,11 +15,6 @@ import type {
 } from './componentRendering.js'
 
 const appearance = { visible: true, colors: {}, slots: {} }
-
-interface Destination {
-  readonly label: string
-  readonly placement: InventoryPlacement
-}
 
 function appendGroup(parent: HTMLElement, heading: string): HTMLUListElement {
   const document = parent.ownerDocument
@@ -105,21 +99,7 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
 
     const owners = document.createElement('div')
     owners.className = 'ancadeba-inventory-owners'
-    const controls = document.createElement('div')
-    controls.className = 'ancadeba-inventory-controls'
-    const label = document.createElement('label')
-    label.textContent = `${t('inventory.destination')} `
-    const select = document.createElement('select')
-    label.append(select)
-    const move = document.createElement('button')
-    move.type = 'button'
-    move.textContent = t('inventory.move')
-    const status = document.createElement('p')
-    status.setAttribute('role', 'status')
-    controls.append(label, move, status)
     root.append(owners)
-
-    if (!component.readOnly) root.append(controls)
 
     const icons = new Map<string, RenderedGraphic>()
     const previews = new Map<string, RenderedComponent>()
@@ -141,7 +121,7 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
     }
 
     let selected: string | undefined
-    let selectionChoices: Destination[] = []
+    let selectionChoices: InventoryDestination[] = []
     const clearSelection = document.createElement('button')
     clearSelection.type = 'button'
     clearSelection.textContent = t('inventory.clear')
@@ -152,12 +132,25 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
       }
     })
 
-    if (contextual) root.append(clearSelection)
-    let destinations: Destination[] = []
     const buttons = new Map<string, HTMLButtonElement>()
     const expandedStacks = new Set<string>()
     const stackButtons = new Map<string, HTMLButtonElement>()
     const memberStack = new Map<string, HTMLButtonElement>()
+    const visibleStacks = new Map<string, readonly InventoryItemSnapshot[]>()
+    const moveFocus = new Map<string, HTMLButtonElement>()
+
+    const controls = component.readOnly
+      ? undefined
+      : inventoryMoveControls(document, inventory, t, (key) => {
+          const target = moveFocus.get(key) ?? buttons.get(key) ?? memberStack.get(key)
+
+          if (target) target.focus()
+          else context.onActionBarFocusLost?.()
+        })
+
+    if (controls) root.append(controls.element)
+
+    if (contextual) root.append(clearSelection)
     const inspectionDetails = new Map<HTMLElement, GameBindingDefinition>()
     const priceBadges = new Map<HTMLElement, string>()
 
@@ -192,7 +185,7 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
       }
     }
 
-    const syncSelection = (choices: readonly Destination[]) => {
+    const syncSelection = (choices: readonly InventoryDestination[]) => {
       if (contextual && scene)
         selected = selection
           ? selection.get(scene, component.id)?.item
@@ -205,30 +198,7 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
       for (const [id, button] of buttons)
         button.setAttribute('aria-pressed', String(id === selected))
 
-      destinations =
-        selected === undefined
-          ? []
-          : choices.filter(
-              ({ placement }) => inventory.checkMove(selected!, placement) === undefined,
-            )
-      const placeholder = document.createElement('option')
-      placeholder.value = ''
-      placeholder.textContent = t(selected ? 'inventory.chooseDestination' : 'inventory.selectItem')
-      select.replaceChildren(placeholder)
-      const names = new Map<string, number>()
-
-      for (const { label } of destinations) names.set(label, (names.get(label) ?? 0) + 1)
-      destinations.forEach(({ label, placement }, index) => {
-        const option = document.createElement('option')
-        option.value = String(index)
-        option.textContent =
-          placement.type === 'inside' && (names.get(label) ?? 0) > 1
-            ? `${label} (${placement.container})`
-            : label
-        select.append(option)
-      })
-      select.disabled = destinations.length === 0
-      move.disabled = true
+      controls?.update(selected, choices, visibleStacks)
     }
 
     const update = () => {
@@ -246,17 +216,20 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
         else group.set(key, [item])
       }
 
-      const choices: Destination[] = []
+      const choices: InventoryDestination[] = []
       const visibleIcons = new Set<string>()
       const sections: HTMLElement[] = []
 
       const focused = owners.contains(document.activeElement) ? document.activeElement : undefined
       const focusedItem = focused?.getAttribute('data-item-id')
       const focusedStack = focused?.getAttribute('data-stack-key')
+      const focusedMove = focused?.getAttribute('data-move-stack')
 
       buttons.clear()
       memberStack.clear()
       stackButtons.clear()
+      moveFocus.clear()
+      visibleStacks.clear()
       inspectionDetails.clear()
       priceBadges.clear()
 
@@ -308,7 +281,6 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
               if (selection) selection.select(scene, component.id, item.id)
               else actionBar?.selectInventoryItem(scene, component.id, item.id)
             } else selected = item.id
-            status.textContent = ''
             syncSelection(choices)
           })
           buttons.set(item.id, button)
@@ -376,8 +348,13 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
         for (const [key, members] of inventoryStacks(items, definition.itemTypes)) {
           const first = members[0]!
 
+          if (controls && key !== first.id) visibleStacks.set(key, members)
+
           if (members.length === 1) {
             list.append(itemRow(first, path))
+            const single = buttons.get(first.id)
+
+            if (controls && single && key !== first.id) moveFocus.set(key, single)
             continue
           }
 
@@ -408,6 +385,25 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
 
             for (const member of members) memberStack.set(member.id, toggle)
             row.append(toggle)
+
+            if (controls) {
+              const split = document.createElement('button')
+              split.type = 'button'
+              split.textContent = t('inventory.moveQuantity')
+              split.dataset.moveStack = key
+              split.setAttribute('aria-label', t('inventory.moveStackLabel', { item: label }))
+              split.addEventListener('click', () => {
+                if (moveFocus.get(key) !== split) return
+
+                if (selection && scene) selection.select(scene, component.id)
+                else if (actionBar && scene) actionBar.selectInventoryItem(scene, component.id)
+                selected = undefined
+                syncSelection(choices)
+                controls.openStack(key, type.label)
+              })
+              moveFocus.set(key, split)
+              row.append(split)
+            }
 
             if (expanded) {
               const contents = document.createElement('ul')
@@ -522,29 +518,15 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
         selected = undefined
       syncSelection(choices)
 
-      const restore = focusedItem
-        ? (buttons.get(focusedItem) ?? memberStack.get(focusedItem))
-        : focusedStack && stackButtons.get(focusedStack)
+      const restore = focusedMove
+        ? moveFocus.get(focusedMove)
+        : focusedItem
+          ? (buttons.get(focusedItem) ?? memberStack.get(focusedItem))
+          : focusedStack && stackButtons.get(focusedStack)
 
       if (restore) restore.focus()
       else if (focused?.tagName === 'BUTTON') context.onActionBarFocusLost?.()
     }
-
-    select.addEventListener('change', () => {
-      move.disabled = select.value === ''
-    })
-    move.addEventListener('click', () => {
-      const destination = select.value === '' ? undefined : destinations[Number(select.value)]
-
-      if (!selected || !destination) return
-      const result = inventory.move(selected, destination.placement)
-      status.textContent =
-        result.status === 'rejected'
-          ? result.reason
-          : t('inventory.moved', { destination: destination.label })
-
-      if (result.status === 'applied') (buttons.get(selected) ?? memberStack.get(selected))?.focus()
-    })
 
     update()
     const unsubscribe = inventory.subscribeChanges(update)
@@ -570,6 +552,8 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
         unsubscribeInspections?.()
         inspectionDetails.clear()
         stackButtons.clear()
+        moveFocus.clear()
+        controls?.dispose()
 
         for (const graphic of [...icons.values(), ...previews.values()]) graphic.dispose()
         root.remove()

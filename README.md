@@ -783,7 +783,7 @@ Pickups can transfer real items into the player's inventory with an authored
 ```json
 {
   "type": "collect-items",
-  "items": ["berry-1", "berry-2", "berry-3", "berry-4"],
+  "items": ["berry-basket", "berry-1", "berry-2", "berry-3", "berry-4"],
   "owner": "player"
 }
 ```
@@ -798,8 +798,9 @@ items reject the whole pickup without applying the collected flag. A branch can
 contain one inventory operation or scene transition, plus state/log effects.
 
 The sample defines four berry instances in `inventory/supplies.json`, initially
-inside a village-owned basket. Collection moves them into the player's **Backpack**,
-shown on both maps. Inventory ownership and pickup visibility survive save/load.
+inside a village-owned basket. Collection gives the player the basket and four loose
+berries. In the **Backpack**, use **Move quantity** to pack three berries into the
+basket and keep one loose. Both placements and pickup visibility survive save/load.
 
 Both browser hosts use `mountGameView` and `SceneRenderer` from
 `@ancadeba/ui-components`. The engine opens the scene selected by `initial-scene`

@@ -947,10 +947,10 @@ empty-chest branch, and `input/movement.json` for the shared E binding. The ches
 **Object states** entry uses `chestOpened` to select an open sprite and allow
 walking onto its tile. Closed/open artwork comes from `assets/chests.svg`.
 The purple berry basket at `(4, 5)` uses a visibility-only state. Move three tiles
-east from the village entrance to `(4, 4)` and press **E** to collect four berries.
-The basket disappears, and its tile becomes passable. `berriesCollected` and
-the four berry inventory items persist across scene visits and saves; a new game
-restores the pickup and returns the items to their starting container.
+east from the village entrance to `(4, 4)` and press **E** to pick up the basket
+and four loose berries. The tile becomes passable. The Backpack lets the player
+move berries into the basket by quantity. Both their placements and the
+`berriesCollected` flag persist across scene visits and saves.
 
 To author an inventory pickup, define its item instances and destination owner in
 Inventory first. Keep uncollected items with a world owner or inside a world
@@ -1718,6 +1718,10 @@ with identical color overrides in one inventory row. Copies must be carried
 by the same owner or sit directly inside the same container. Containers and
 equipped items have individual rows. In interactive panels, expand a stack to
 select a particular copy. Each copy keeps its own ID for actions and quest hand-ins.
+Editable inventory panels also offer **Move quantity** on each stack. Enter a
+whole number, choose a destination and press **Move**. Reserved copies stay in
+place. The engine moves the requested number together in item-ID order and groups
+them with matching items at the destination. Saves record each item's placement.
 
 Choose **Starting items**, enter a unique instance ID, and choose **Add starting
 item**. Select its type and a **Starting placement**: carried by an owner,

@@ -10,6 +10,7 @@ import {
   type RuntimeTranslator,
 } from '@ancadeba/schemas'
 import type { Unsubscribe } from '@ancadeba/utilities'
+import { inventoryStackKey } from './inventoryStacks.js'
 
 export interface InventoryItemSnapshot extends InventoryItem {
   readonly id: string
@@ -51,6 +52,12 @@ export interface IGameInventory {
   readonly snapshot: readonly InventoryItemSnapshot[]
   checkMove(itemId: string, destination: InventoryPlacement): string | undefined
   move(itemId: string, destination: InventoryPlacement): InventoryMoveResult
+  checkStackMove(
+    stack: string,
+    quantity: number,
+    destination: InventoryPlacement,
+  ): string | undefined
+  moveStack(stack: string, quantity: number, destination: InventoryPlacement): InventoryMoveResult
   checkEquip(itemId: string, owner: string, slot: string): string | undefined
   equip(itemId: string, owner: string, slot: string): InventoryMoveResult
   subscribeChanges(handler: () => void): Unsubscribe
@@ -194,6 +201,57 @@ export class GameInventory implements IGameInventory {
 
     if (!staged?.isCurrent())
       return { status: 'rejected', reason: this.t('inventory.transactionUnavailable') }
+    staged.commit()
+    staged.notify()
+
+    return { status: 'applied', changed: true }
+  }
+
+  private prepareStackMove(
+    stack: string,
+    quantity: number,
+    destination: InventoryPlacement,
+  ): PreparedInventoryTransfer | string {
+    if (this.disposed) return this.t('inventory.inactive')
+
+    if (!stack) return this.t('inventory.itemUnavailable')
+
+    if (!Number.isSafeInteger(quantity) || quantity < 1) return this.t('inventory.invalidQuantity')
+    const members: string[] = []
+
+    for (const item of this.items.values()) {
+      if (inventoryStackKey(item, this.definition.itemTypes) === stack && !this.isReserved(item.id))
+        members.push(item.id)
+    }
+
+    if (quantity > members.length)
+      return this.t('inventory.stackAvailable', { count: members.length })
+    const placement = inventoryPlacementSchema.safeParse(destination)
+
+    if (!placement.success || samePlacement(this.items.get(members[0]!)!.placement, placement.data))
+      return this.t('inventory.invalidDestination')
+
+    const transfers = members
+      .sort()
+      .slice(0, quantity)
+      .map((item) => ({ item, destination: placement.data }))
+
+    return this.prepareTransfers(transfers) ?? this.t('inventory.stackMoveUnavailable')
+  }
+
+  checkStackMove(stack: string, quantity: number, destination: InventoryPlacement) {
+    const staged = this.prepareStackMove(stack, quantity, destination)
+
+    return typeof staged === 'string' ? staged : undefined
+  }
+
+  moveStack(stack: string, quantity: number, destination: InventoryPlacement): InventoryMoveResult {
+    const staged = this.prepareStackMove(stack, quantity, destination)
+
+    if (typeof staged === 'string') return { status: 'rejected', reason: staged }
+
+    if (!staged.isCurrent())
+      return { status: 'rejected', reason: this.t('inventory.stackMoveUnavailable') }
     staged.commit()
     staged.notify()
 

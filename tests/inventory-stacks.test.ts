@@ -1,7 +1,11 @@
-import { expect, it } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import type { InventoryItemSnapshot } from '@ancadeba/game-runtime'
-import { inventoryItemTypeSchema } from '@ancadeba/schemas'
-import { inventoryStacks } from '../packages/ui-components/src/inventoryStacks.js'
+import {
+  inventoryItemTypeSchema,
+  inventorySchema,
+  type InventoryPlacement,
+} from '@ancadeba/schemas'
+import { GameInventory, inventoryStacks } from '@ancadeba/game-runtime'
 
 it('groups matching instances in first-seen order and keeps distinct placements, dyes, and containers separate', () => {
   const types = {
@@ -52,4 +56,63 @@ it('groups matching instances in first-seen order and keeps distinct placements,
     ['other-owner'],
     ['worn'],
   ])
+})
+
+it('moves the requested number in ID order, skipping reserved copies and committing one batch', () => {
+  const carried: InventoryPlacement = { type: 'carried', owner: 'player' }
+  const inside: InventoryPlacement = { type: 'inside', container: 'basket' }
+
+  const definition = inventorySchema.parse({
+    'schema-version': '1.0.0',
+    itemTypes: {
+      berry: { label: 'Berry', stackable: true },
+      basket: { label: 'Basket', container: true },
+    },
+    owners: { player: { label: 'Player' } },
+    items: {
+      basket: { itemType: 'basket', placement: carried },
+      ...Object.fromEntries(
+        ['d', 'c', 'a', 'b'].map((id) => [id, { itemType: 'berry', placement: carried }]),
+      ),
+      stored: { itemType: 'berry', placement: inside },
+    },
+  })
+
+  const inventory = new GameInventory(definition)
+  const stacks = inventoryStacks(inventory.snapshot, definition.itemTypes)
+  const key = [...stacks].find(([, members]) => members.length === 4)![0]
+  const token = { encounter: 'fight' }
+  const changed = vi.fn()
+  inventory.subscribeChanges(changed)
+  expect(inventory.checkStackMove(key, 3, inside)).toBeUndefined()
+  inventory.reserveItem('a', token)
+  inventory.reserveItem('c', token)
+  const before = inventory.snapshot
+  changed.mockClear()
+
+  for (const quantity of [0, -1, 1.5, NaN, Infinity, 3, 5]) {
+    expect(inventory.moveStack(key, quantity, inside).status).toBe('rejected')
+  }
+
+  expect(inventory.moveStack(key, 1, carried).status).toBe('rejected')
+  expect(inventory.moveStack(key, 1, { type: 'inside', container: 'missing' }).status).toBe(
+    'rejected',
+  )
+  expect(inventory.moveStack('basket', 1, inside).status).toBe('rejected')
+  expect(changed).not.toHaveBeenCalled()
+  expect(inventory.snapshot).toEqual(before)
+
+  inventory.releaseItems(token, 'c')
+  changed.mockClear()
+  expect(inventory.moveStack(key, 2, inside)).toEqual({ status: 'applied', changed: true })
+  expect(changed).toHaveBeenCalledTimes(1)
+  expect(
+    inventory.snapshot
+      .filter((item) => item.placement.type === 'inside')
+      .map(({ id }) => id)
+      .sort(),
+  ).toEqual(['b', 'c', 'stored'])
+  expect(inventory.isReserved('a')).toBe(true)
+  expect(inventory.moveStack(key, 2, inside).status).toBe('rejected')
+  expect(changed).toHaveBeenCalledTimes(1)
 })

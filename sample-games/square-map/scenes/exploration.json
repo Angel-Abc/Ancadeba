@@ -84,7 +84,7 @@
   "screen": {
     "type": "grid",
     "grid": {
-      "rows": 21,
+      "rows": 24,
       "columns": 1
     }
   },
@@ -94,15 +94,15 @@
       "type": "quest-log",
       "label": "Quest journal",
       "quests": ["ranger-berries"],
-      "placement": { "row": 18, "column": 1, "rowSpan": 4 }
+      "placement": { "row": 21, "column": 1, "rowSpan": 4 }
     },
     {
       "id": "backpack",
       "type": "inventory",
       "label": "Backpack",
       "owners": ["player"],
-      "readOnly": true,
-      "placement": { "row": 14, "column": 1, "rowSpan": 4 }
+      "readOnly": false,
+      "placement": { "row": 14, "column": 1, "rowSpan": 7 }
     },
     {
       "id": "heading",

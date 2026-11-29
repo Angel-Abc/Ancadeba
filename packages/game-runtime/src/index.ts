@@ -60,6 +60,8 @@ export type { PreparedInventoryTransfer } from './inventory.js'
 
 export { GameInventory } from './inventory.js'
 
+export { inventoryStackKey, inventoryStacks } from './inventoryStacks.js'
+
 export { GameCrafting, type IGameCrafting, type CraftingRecipe } from './crafting.js'
 
 export {

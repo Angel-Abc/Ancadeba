@@ -179,14 +179,14 @@
         "effects": [
           {
             "type": "collect-items",
-            "items": ["berry-1", "berry-2", "berry-3", "berry-4"],
+            "items": ["berry-basket", "berry-1", "berry-2", "berry-3", "berry-4"],
             "owner": "player"
           },
           { "type": "set-state", "path": ["berriesCollected"], "value": true },
           {
             "type": "set-state",
             "path": ["interactionMessage"],
-            "value": "You collect 4 berries. The basket is gone."
+            "value": "You pick up the basket and four loose wild berries."
           }
         ]
       }

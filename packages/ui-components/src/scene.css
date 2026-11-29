@@ -292,7 +292,7 @@
 
 .ancadeba-inventory {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(4.5em, 1fr) auto;
   overflow: auto;
   overflow-wrap: anywhere;
   padding: var(--ge-scene-text-padding);
@@ -430,6 +430,15 @@
 .ancadeba-inventory-controls {
   align-items: baseline;
   margin-block-start: 0.75em;
+}
+
+.ancadeba-inventory button[data-move-stack] {
+  margin-inline-start: 0.4em;
+}
+
+.ancadeba-inventory-controls input[type='number'] {
+  width: 5em;
+  font: inherit;
 }
 
 .ancadeba-inventory-controls [role='status'] {

@@ -35,9 +35,11 @@ try changes before saving.
 
 To try the disappearing pickup, move three tiles east from the village entrance
 to `(4, 4)`. Press **E** beside the purple **Berry basket** south at `(4, 5)`.
-You collect **four wild berries** and the basket disappears and its tile
-becomes passable. The **Backpack** panel below the movement controls shows one
-**Wild berry ×4** stack.
+You pick up the basket and its tile becomes passable. The **Backpack** panel
+shows the empty **Village berry basket** and one loose **Wild berry ×4** stack.
+Choose **Move quantity** beside the stack, enter **3**, choose **Inside Player /
+Village berry basket**, and press **Move**. The basket now contains **Wild berry ×3**
+and one **Wild berry** stays loose. Saving and loading preserves both placements.
 Repeated interaction gives no further reward. The basket stays gone across visits
 and saves, including when saving while standing on its tile. A new game restores it.
 
@@ -45,7 +47,8 @@ Stand beside the green ranger on the southeast patrol route and press **E** to
 accept **Berries for the ranger**. Select the quest in the journal to see how
 many wild berries you can hand in. Speak to the ranger again with the basket's
 four berries in your backpack. The ranger takes three and gives you a supply
-parcel. The backpack now shows a single **Wild berry**. Each parcel contains
+parcel. If you packed three berries, the ranger takes those three from the basket
+and the loose berry stays in the backpack. Each parcel contains
 two trail biscuits (60%), one beeswax candle (30%), or one carved fox charm (10%).
 Both parcels use `pine-supplies` in `inventory/supplies.json`. Saving before
 either reward preserves its draw. Saving afterward preserves the items and the
@@ -161,7 +164,7 @@ right. `maps/village.json` selects these tiles and defines the chest's state ove
 The basket's `collected` state matches `berriesCollected: true` and sets only
 `visible: false`. Hidden objects are absent from collision and interaction even
 though their base `blocking` flag is true. `collect-berries` checks the scene,
-object ID, and uncollected flag, then transfers the four berry instances to the
+object ID, and uncollected flag, then transfers the basket and four berry instances to the
 player, sets the collected flag, and records a feedback message.
 The editor exposes **Object visible** and **State visible** alongside the other
 object settings. It keeps hidden objects editable on the grid; play the preview
@@ -173,7 +176,7 @@ to see the live visibility change.
 ```json
 {
   "type": "collect-items",
-  "items": ["berry-1", "berry-2", "berry-3", "berry-4"],
+  "items": ["berry-basket", "berry-1", "berry-2", "berry-3", "berry-4"],
   "owner": "player"
 }
 ```
