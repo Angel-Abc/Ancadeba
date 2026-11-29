@@ -1,4 +1,6 @@
 import {
+  inventoryCapacityIssues,
+  inventoryContentCounts,
   inventoryPlacementIssue,
   inventoryPlacementSchema,
   inventoryOwner,
@@ -128,6 +130,10 @@ export class GameInventory implements IGameInventory {
         }),
       )
     }
+
+    const overflow = inventoryCapacityIssues(definition, this.items)[0]
+
+    if (overflow) throw new Error(overflow.message)
   }
 
   /** Restore only into a fresh playthrough, before equipment policies or reservations exist. */
@@ -156,6 +162,9 @@ export class GameInventory implements IGameInventory {
         throw new Error('Invalid saved inventory')
     }
 
+    const overflow = inventoryCapacityIssues(candidate, staged)[0]
+
+    if (overflow) throw new Error(overflow.message)
     this.items.clear()
 
     for (const [id, item] of staged) this.items.set(id, item)
@@ -165,6 +174,23 @@ export class GameInventory implements IGameInventory {
     return Object.freeze([...this.items.values()])
   }
 
+  private roomIssue(destination: InventoryPlacement, quantity: number) {
+    if (destination.type !== 'inside') return
+    const container = this.items.get(destination.container)
+    const type = container && this.definition.itemTypes[container.itemType]
+
+    if (type?.capacity === undefined) return
+    const used = inventoryContentCounts(this.items.values()).get(destination.container) ?? 0
+    const remaining = type.capacity - used
+
+    if (quantity <= remaining) return
+
+    return this.t(remaining === 0 ? 'inventory.containerFull' : 'inventory.containerRoom', {
+      container: type.label || destination.container,
+      remaining,
+    })
+  }
+
   private validate(itemId: string, destination: InventoryPlacement) {
     if (this.disposed) return { reason: this.t('inventory.inactive') }
     const parsed = inventoryPlacementSchema.safeParse(destination)
@@ -172,7 +198,15 @@ export class GameInventory implements IGameInventory {
     if (!parsed.success) return { reason: this.t('inventory.invalidDestination') }
     const reason = inventoryPlacementIssue(this.definition, this.items, itemId, parsed.data, this.t)
 
-    return reason === undefined ? { destination: parsed.data } : { reason }
+    if (reason) return { reason }
+
+    if (!samePlacement(this.items.get(itemId)!.placement, parsed.data)) {
+      const room = this.roomIssue(parsed.data, 1)
+
+      if (room) return { reason: room }
+    }
+
+    return { destination: parsed.data }
   }
 
   checkMove(itemId: string, destination: InventoryPlacement): string | undefined {
@@ -230,6 +264,9 @@ export class GameInventory implements IGameInventory {
 
     if (!placement.success || samePlacement(this.items.get(members[0]!)!.placement, placement.data))
       return this.t('inventory.invalidDestination')
+    const room = this.roomIssue(placement.data, quantity)
+
+    if (room) return room
 
     const transfers = members
       .sort()
@@ -567,7 +604,11 @@ export class GameInventory implements IGameInventory {
     staged: ReadonlyMap<string, InventoryItemSnapshot>,
     token?: InventoryReservation,
   ): PreparedInventoryTransfer | undefined {
-    if (this.reservationIssue(staged, token)) return
+    if (
+      inventoryCapacityIssues(this.definition, staged).length ||
+      this.reservationIssue(staged, token)
+    )
+      return
     const policy = this.equipmentPolicy?.prepare(this.items, staged)
 
     if (policy?.reason) return

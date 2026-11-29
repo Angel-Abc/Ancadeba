@@ -36,19 +36,20 @@ try changes before saving.
 To try the disappearing pickup, move three tiles east from the village entrance
 to `(4, 4)`. Press **E** beside the purple **Berry basket** south at `(4, 5)`.
 You pick up the basket and its tile becomes passable. The **Backpack** panel
-shows the empty **Village berry basket** and one loose **Wild berry ×4** stack.
-Choose **Move quantity** beside the stack, enter **3**, choose **Inside Player /
-Village berry basket**, and press **Move**. The basket now contains **Wild berry ×3**
-and one **Wild berry** stays loose. Saving and loading preserves both placements.
+shows **Village berry basket (0/3)** and one loose **Wild berry ×4** stack.
+Choose **Move quantity** and enter **4** to see how much room the basket has.
+Enter **3**, choose **Inside Player / Village berry basket**, and press **Move**.
+The basket shows **3/3** with **Wild berry ×3** inside. One **Wild berry** stays
+in the backpack. Saving and loading preserves both placements.
 Repeated interaction gives no further reward. The basket stays gone across visits
 and saves, including when saving while standing on its tile. A new game restores it.
 
 Stand beside the green ranger on the southeast patrol route and press **E** to
 accept **Berries for the ranger**. Select the quest in the journal to see how
-many wild berries you can hand in. Speak to the ranger again with the basket's
-four berries in your backpack. The ranger takes three and gives you a supply
-parcel. If you packed three berries, the ranger takes those three from the basket
-and the loose berry stays in the backpack. Each parcel contains
+many wild berries you can hand in. Speak to the ranger again after collecting
+the berries. The ranger takes three and gives you a supply parcel. If you packed
+three berries, the ranger takes those three from the basket and the loose berry
+stays in the backpack. Each parcel contains
 two trail biscuits (60%), one beeswax candle (30%), or one carved fox charm (10%).
 Both parcels use `pine-supplies` in `inventory/supplies.json`. Saving before
 either reward preserves its draw. Saving afterward preserves the items and the
@@ -171,7 +172,8 @@ object settings. It keeps hidden objects editable on the grid; play the preview
 to see the live visibility change.
 
 `inventory/supplies.json` defines a village-owned `berry-basket` container with
-`berry-1` through `berry-4` inside. The pickup uses:
+`capacity: 3`. It holds `berry-1` through `berry-3`, and the village carries
+`berry-4` separately. The pickup uses:
 
 ```json
 {

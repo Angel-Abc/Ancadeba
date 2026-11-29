@@ -4841,7 +4841,7 @@ describe('scene renderer', () => {
         backpack()
           .querySelector('.ancadeba-inventory-items')!
           .children.map((row) => row.querySelector('button')?.textContent),
-      ).toEqual(['Village berry basket', 'Wild berry ×4'])
+      ).toEqual(['Village berry basket (0/3)', 'Wild berry ×4'])
       expect(document.activeElement).toBe(mapView)
       expect(target.find((element) => element.dataset.actionBarSlot === '12')!.unavailable).toBe(
         true,
@@ -4866,7 +4866,7 @@ describe('scene renderer', () => {
         backpack()
           .querySelector('.ancadeba-inventory-items')!
           .children.map((row) => row.querySelector('button')?.textContent),
-      ).toEqual(['Village berry basket', 'Wild berry ×4'])
+      ).toEqual(['Village berry basket (0/3)', 'Wild berry ×4'])
       lifecycle.startGame()
       lifecycle.enterScene('exploration', {
         map: 'village',
@@ -4880,7 +4880,7 @@ describe('scene renderer', () => {
     },
   )
 
-  it('splits and merges berries through the Backpack, restores the split, and rewards the nested hand-in once', async () => {
+  it('limits the Pine Village basket to three berries across reloads and rewards the ranger hand-in once', async () => {
     const loader = new GameLoader(new JsonResourceLoader(squareMapSource, logger))
     const storage = new Map<string, string>()
 
@@ -4921,7 +4921,7 @@ describe('scene renderer', () => {
     const basketContents = () =>
       backpack().find((node) => node.getAttribute('aria-label') === 'Inside Village berry basket')
 
-    const planMove = (amount: number, destination: string) => {
+    const planMove = (amount: number, destination?: string) => {
       backpack()
         .find((node) => node.dataset.moveStack !== undefined)!
         .click()
@@ -4931,22 +4931,26 @@ describe('scene renderer', () => {
       quantity.value = String(amount)
       quantity.dispatchEvent(new Event('input'))
       const destinations = controls.querySelector('select')!
-      expect(destinations.children.slice(1).map((option) => option.textContent)).toEqual([
-        destination,
-      ])
-      destinations.value = destinations.children[1]!.value
-      destinations.dispatchEvent(new Event('change'))
+      expect(destinations.children.slice(1).map((option) => option.textContent)).toEqual(
+        destination ? [destination] : [],
+      )
+
+      if (destination) {
+        destinations.value = destinations.children[1]!.value
+        destinations.dispatchEvent(new Event('change'))
+      }
 
       const confirm = controls.find(
         (node) => node.tagName === 'BUTTON' && node.textContent === 'Move',
       )!
 
-      expect(confirm.disabled).toBe(false)
+      expect(confirm.disabled).toBe(!destination)
 
       return confirm
     }
 
     const checkSplit = () => {
+      expect(backpack().textContent).toContain('Village berry basket (3/3)')
       expect(berryRows()).toEqual(['Wild berry'])
       expect(basketContents()!.querySelector('button')!.textContent).toBe('Wild berry ×3')
       const berries = game().inventory!.snapshot.filter((item) => item.itemType === 'berry')
@@ -5005,18 +5009,35 @@ describe('scene renderer', () => {
     ).toBe('berry-1')
     stackButton().click()
     const insideBasket = 'Inside Player / Village berry basket'
-    const pending = planMove(4, insideBasket)
-    const reservation = { encounter: 'test' }
     const before = game().inventory!.snapshot
+    planMove(4).click()
+    expect(backpack().textContent).toContain('Village berry basket has room for 3.')
+    expect(game().inventory!.snapshot).toEqual(before)
+    const pending = planMove(3, insideBasket)
+    const reservation = { encounter: 'test' }
     game().inventory!.reserveItem!('berry-1', reservation, 'defer')
+    game().inventory!.reserveItem!('berry-2', reservation, 'defer')
     pending.click()
-    expect(backpack().textContent).toContain('Available to move: 3.')
+    expect(backpack().textContent).toContain('Available to move: 2.')
     expect(game().inventory!.snapshot).toEqual(before)
     game().inventory!.releaseItems!(reservation)
     planMove(3, insideBasket).click()
     checkSplit()
     await reload()
     checkSplit()
+    backpack()
+      .find((node) => node.dataset.itemId === 'berry-4')!
+      .click()
+    expect(backpack().textContent).toContain('Village berry basket is full.')
+    const saved = storage.get('square-map')!
+    const overfilled = gameSaveSchema.parse(JSON.parse(saved))
+    overfilled.inventory['berry-4']!.placement = { type: 'inside', container: 'berry-basket' }
+    storage.set('square-map', JSON.stringify(overfilled))
+    const current = game()
+    expect(run.engine.saves!.load()).toBe(false)
+    expect(game()).toBe(current)
+    checkSplit()
+    storage.set('square-map', saved)
     planMove(3, 'Carried by Player').click()
     expect(berryRows()).toEqual(['Wild berry ×4'])
     expect(basketContents()).toBeUndefined()
@@ -5030,6 +5051,7 @@ describe('scene renderer', () => {
     interact()
     expect(berryRows()).toEqual(['Wild berry'])
     expect(basketContents()).toBeUndefined()
+    expect(backpack().textContent).toContain('Village berry basket (0/3)')
     expect(backpack().find((node) => node.dataset.itemId === 'berry-4')).toBeDefined()
     const settled = game().inventory!.snapshot
     expect(

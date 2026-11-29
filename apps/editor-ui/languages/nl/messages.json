@@ -973,6 +973,7 @@
   "items.behavior": "Gedrag van voorwerp",
   "items.canContain": "Kan voorwerpen bevatten",
   "items.stackable": "Gelijke voorwerpen stapelen",
+  "items.containerCapacity": "Aantal plaatsen (leeg voor onbeperkt)",
   "items.icon": "Inventarispictogram",
   "items.equippedPart": "Illustratieonderdeel bij uitrusten",
   "items.fitsSlot": "Past in slot {id}",

@@ -973,6 +973,7 @@
   "items.behavior": "Item behavior",
   "items.canContain": "Can contain items",
   "items.stackable": "Stack matching items",
+  "items.containerCapacity": "Item capacity (blank for unlimited)",
   "items.icon": "Inventory icon",
   "items.equippedPart": "Equipped graphic part",
   "items.fitsSlot": "Fits slot {id}",

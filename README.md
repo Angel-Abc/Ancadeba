@@ -797,10 +797,11 @@ the action's state/log updates. Missing, reserved, already-owned, or unavailable
 items reject the whole pickup without applying the collected flag. A branch can
 contain one inventory operation or scene transition, plus state/log effects.
 
-The sample defines four berry instances in `inventory/supplies.json`, initially
-inside a village-owned basket. Collection gives the player the basket and four loose
-berries. In the **Backpack**, use **Move quantity** to pack three berries into the
-basket and keep one loose. Both placements and pickup visibility survive save/load.
+In `inventory/supplies.json`, the village owns a three-item basket containing
+three berries and carries a fourth berry separately. Collection puts the empty
+basket and a stack of four berries in the player's **Backpack**. Use **Move quantity**
+to pack three. The basket shows **3/3** and the fourth berry stays loose across
+save/load. The ranger can accept the three packed berries for one reward.
 
 Both browser hosts use `mountGameView` and `SceneRenderer` from
 `@ancadeba/ui-components`. The engine opens the scene selected by `initial-scene`

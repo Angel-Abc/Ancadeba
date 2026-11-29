@@ -7452,6 +7452,7 @@ describe('editor draft workflows', () => {
     ui.edit('New entry ID', 'bag')
     ui.click('Add item type')
     ui.edit('Can contain items', 'true')
+    ui.edit('Item capacity (blank for unlimited)', '3')
     ui.edit('New entry ID', 'sword')
     ui.click('Add item type')
     ui.edit('Fits slot hand', 'true')
@@ -7475,7 +7476,7 @@ describe('editor draft workflows', () => {
     expect(ui.read().inventory).toMatchObject({
       owners: { player: { label: 'Hero', equipmentSlots: { hand: 'Hand' } } },
       itemTypes: {
-        bag: { container: true, stackable: false },
+        bag: { container: true, capacity: 3, stackable: false },
         sword: { label: 'Iron sword', equipmentSlots: ['hand'], stackable: true },
       },
       items: {
@@ -7487,6 +7488,13 @@ describe('editor draft workflows', () => {
     await ui.controller.load('demo')
     expect(ui.field('Starting container').value).toBe('pack')
     expect(ui.field('Inventory ID').value).toBe('items')
+    ui.edit('Inventory entry kind', 'itemTypes')
+    ui.edit('Inventory entry', 'bag')
+    expect(ui.field('Item capacity (blank for unlimited)').value).toBe('3')
+    ui.edit('Item capacity (blank for unlimited)', '')
+    ui.submit('Save inventory')
+    await ui.flush()
+    expect(ui.read().inventory?.itemTypes.bag?.capacity).toBeUndefined()
   })
 
   it('keeps invalid containment edits available and allows related fixes before a single save', async () => {

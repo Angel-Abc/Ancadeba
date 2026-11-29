@@ -259,6 +259,18 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
         memberLabel?: string,
       ): HTMLLIElement => {
         const type = definition.itemTypes[item.itemType]!
+        const contents = children.get(item.id)
+        const used = contents?.length ?? 0
+
+        const name =
+          type.capacity === undefined
+            ? (memberLabel ?? type.label)
+            : t('inventory.containerUsage', {
+                container: type.label,
+                used,
+                capacity: type.capacity,
+              })
+
         const row = document.createElement('li')
         const line = simple ? document.createElement('div') : row
 
@@ -268,14 +280,14 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
         }
 
         if (!selectable) {
-          const name = document.createElement('span')
-          name.textContent = memberLabel ?? type.label
-          line.append(name)
+          const text = document.createElement('span')
+          text.textContent = name
+          line.append(text)
         } else {
           const button = document.createElement('button')
           button.type = 'button'
           button.dataset.itemId = item.id
-          button.textContent = memberLabel ?? type.label
+          button.textContent = name
           button.addEventListener('click', () => {
             if (contextual && scene) {
               if (selection) selection.select(scene, component.id, item.id)
@@ -300,9 +312,8 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
           choices.push({
             label: t('inventory.inside', { container: `${path} / ${type.label}` }),
             placement: { type: 'inside', container: item.id },
+            ...(type.capacity !== undefined && { remaining: type.capacity - used }),
           })
-
-        const contents = children.get(item.id)
 
         if (contents?.length) {
           const list = document.createElement('ul')

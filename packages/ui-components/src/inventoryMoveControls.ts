@@ -4,6 +4,7 @@ import type { InventoryPlacement, RuntimeTranslator } from '@ancadeba/schemas'
 export interface InventoryDestination {
   readonly label: string
   readonly placement: InventoryPlacement
+  readonly remaining?: number
 }
 
 export function inventoryMoveControls(
@@ -38,6 +39,7 @@ export function inventoryMoveControls(
   let stack: { key: string; label: string } | undefined
   let choices: readonly InventoryDestination[] = []
   let visibleStacks: ReadonlyMap<string, readonly InventoryItemSnapshot[]> = new Map()
+  let feedback = ''
   const destinations = new Map<string, InventoryDestination>()
 
   function refresh() {
@@ -49,15 +51,28 @@ export function inventoryMoveControls(
     move.textContent = t(stack ? 'inventory.confirmMove' : 'inventory.move')
     const validAmount = Number.isSafeInteger(amount) && amount > 0
     destinations.clear()
+    const capacityIssues = new Set<string>()
+    const source = members?.[0] ?? (item && inventory.snapshot.find((entry) => entry.id === item))
 
     for (const choice of choices) {
-      const valid = stack
-        ? validAmount &&
-          amount <= count &&
-          inventory.checkStackMove(stack.key, amount, choice.placement) === undefined
-        : item !== undefined && inventory.checkMove(item, choice.placement) === undefined
+      if (!source || (stack && (!validAmount || amount > count))) continue
 
-      if (valid) destinations.set(JSON.stringify(choice.placement), choice)
+      const issue = stack
+        ? inventory.checkStackMove(stack.key, amount, choice.placement)
+        : inventory.checkMove(source.id, choice.placement)
+
+      if (!issue) destinations.set(JSON.stringify(choice.placement), choice)
+      else if (
+        choice.remaining !== undefined &&
+        (stack ? amount : 1) > choice.remaining &&
+        choice.placement.type === 'inside' &&
+        choice.placement.container !== source.id &&
+        !(
+          source.placement.type === 'inside' &&
+          source.placement.container === choice.placement.container
+        )
+      )
+        capacityIssues.add(issue)
     }
 
     const placeholder = document.createElement('option')
@@ -91,12 +106,12 @@ export function inventoryMoveControls(
 
       const issue = !validAmount
         ? t('inventory.invalidQuantity')
-        : amount <= count && !destinations.size
+        : amount <= count && !destinations.size && !capacityIssues.size
           ? t('inventory.noStackDestination')
           : ''
 
-      status.textContent = [availability, issue].filter(Boolean).join(' ')
-    }
+      status.textContent = [availability, ...capacityIssues, issue].filter(Boolean).join(' ')
+    } else status.textContent = [feedback, ...capacityIssues].filter(Boolean).join(' ')
   }
 
   const listeners = new AbortController()
@@ -115,7 +130,7 @@ export function inventoryMoveControls(
       if (!stack) return
       const { key } = stack
       stack = undefined
-      status.textContent = ''
+      feedback = ''
       refresh()
       restoreFocus(key)
     },
@@ -146,14 +161,14 @@ export function inventoryMoveControls(
 
       stack = undefined
       select.value = ''
-      refresh()
-      status.textContent = source
+      feedback = source
         ? t('inventory.stackMoved', {
             item: source.label,
             quantity: amount,
             destination: destination.label,
           })
         : t('inventory.moved', { destination: destination.label })
+      refresh()
       restoreFocus(key)
     },
     options,
@@ -165,6 +180,7 @@ export function inventoryMoveControls(
     openStack(key: string, label: string) {
       if (!visibleStacks.has(key)) return
       stack = { key, label }
+      feedback = ''
       quantity.value = '1'
       select.value = ''
       refresh()
@@ -177,13 +193,13 @@ export function inventoryMoveControls(
     ) {
       if (selected !== item) {
         stack = undefined
-        status.textContent = ''
+        feedback = ''
         select.value = ''
       }
 
       if (stack && !stacks.has(stack.key)) {
         stack = undefined
-        status.textContent = t('inventory.stackAvailable', { count: 0 })
+        feedback = t('inventory.stackAvailable', { count: 0 })
       }
 
       item = selected

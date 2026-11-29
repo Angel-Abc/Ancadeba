@@ -975,10 +975,11 @@ see both the complete reward and updated flags. Each branch permits one inventor
 operation or scene transition, plus state/log effects. Quest transactions cannot
 be mixed with collection effects in the same branch.
 
-The berry sample uses `inventory/supplies.json`: `berry-1` through `berry-4`
-start inside `berry-basket`, owned by the village. `collect-berries` transfers them
-to `player` and sets `berriesCollected`. Both sample scenes show the player's
-**Backpack** so the four **Wild berry** entries are visible after collection.
+In the berry sample's `inventory/supplies.json`, `berry-1` through `berry-3`
+start inside the village's three-item `berry-basket`. The village carries
+`berry-4` separately. `collect-berries` moves the basket and all four berries
+directly to `player` and sets `berriesCollected`. The **Backpack** shows an
+empty basket and one **Wild berry ×4** stack.
 
 Choose **Create map** or **Save map** to persist the draft. Pending dimensions are
 applied during saving too. Save or discard a draft before switching maps or
@@ -1708,7 +1709,11 @@ described in the README's **Built-in runtime text** section.
 
 Choose **Item types**, enter an ID, and choose **Add item type**. Set its name,
 description, properties, artwork, icon and optional equipped graphic part.
-**Can contain items** makes this type a container. **Fits slot …** selects its
+**Can contain items** makes this type a container. Set **Item capacity** to a
+positive whole number or leave it blank for unlimited space. Each item directly
+inside uses one space. Three stacked berries use three spaces. A nested basket
+uses one space and tracks its own contents. Transfers apply together when the
+result fits in every container. **Fits slot …** selects its
 compatible equipment slots. Existing equipment bonuses, shared item-use abilities,
 and translation fields are available in the same form; item actions and inspection
 links remain under Rules.

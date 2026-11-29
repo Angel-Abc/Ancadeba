@@ -19,7 +19,7 @@
       "description": "A freshly picked Pine Village berry.",
       "stackable": true
     },
-    "basket": { "label": "Village berry basket", "container": true }
+    "basket": { "label": "Village berry basket", "container": true, "capacity": 3 }
   },
   "lootTables": {
     "pine-supplies": [
@@ -53,7 +53,7 @@
     },
     "berry-4": {
       "itemType": "berry",
-      "placement": { "type": "inside", "container": "berry-basket" }
+      "placement": { "type": "carried", "owner": "village" }
     }
   }
 }

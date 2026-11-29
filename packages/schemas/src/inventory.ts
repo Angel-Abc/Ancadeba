@@ -76,34 +76,40 @@ export const itemPresentationSchema = z
     })
   })
 
-export const inventoryItemTypeSchema = itemPresentationSchema.safeExtend({
-  recipe: z
-    .object({
-      ingredients: z
-        .record(gameIdSchema, z.number().int().positive().safe())
-        .refine(
-          (ingredients) => Object.keys(ingredients).length > 0,
-          'A recipe needs an ingredient',
-        ),
-    })
-    .optional(),
-  combatBonuses: combatBonusesSchema.optional(),
-  combatEffects: equipmentCombatEffectsSchema.optional(),
-  use: itemUseSchema.optional(),
-  container: z.boolean().default(false),
-  stackable: z.boolean().default(false),
-  equipmentSlots: z.array(gameIdSchema).default([]),
-  icon: gameIdSchema.optional(),
-  wornPart: gameIdSchema.optional(),
-  inspection: z
-    .object({
-      action: gameIdSchema,
-      details: gameBindingSchema,
-      inline: z.boolean().optional(),
-    })
-    .optional(),
-  actions: z.record(gameIdSchema, inventoryItemActionSchema).optional(),
-})
+export const inventoryItemTypeSchema = itemPresentationSchema
+  .safeExtend({
+    recipe: z
+      .object({
+        ingredients: z
+          .record(gameIdSchema, z.number().int().positive().safe())
+          .refine(
+            (ingredients) => Object.keys(ingredients).length > 0,
+            'A recipe needs an ingredient',
+          ),
+      })
+      .optional(),
+    combatBonuses: combatBonusesSchema.optional(),
+    combatEffects: equipmentCombatEffectsSchema.optional(),
+    use: itemUseSchema.optional(),
+    container: z.boolean().default(false),
+    capacity: z.number().int().positive().safe().optional(),
+    stackable: z.boolean().default(false),
+    equipmentSlots: z.array(gameIdSchema).default([]),
+    icon: gameIdSchema.optional(),
+    wornPart: gameIdSchema.optional(),
+    inspection: z
+      .object({
+        action: gameIdSchema,
+        details: gameBindingSchema,
+        inline: z.boolean().optional(),
+      })
+      .optional(),
+    actions: z.record(gameIdSchema, inventoryItemActionSchema).optional(),
+  })
+  .refine((type) => type.capacity === undefined || type.container, {
+    path: ['capacity'],
+    message: 'Only containers can have a capacity',
+  })
 
 export const inventoryOwnerSchema = z.object({
   label: labelSchema,
@@ -257,6 +263,38 @@ export interface InventoryIssue {
   readonly message: string
 }
 
+/** Each immediate child occupies one space, including another container or a member of a stack. */
+export function inventoryContentCounts(items: Iterable<InventoryItem>) {
+  const counts = new Map<string, number>()
+
+  for (const { placement } of items) {
+    if (placement.type === 'inside')
+      counts.set(placement.container, (counts.get(placement.container) ?? 0) + 1)
+  }
+
+  return counts
+}
+
+export function inventoryCapacityIssues(
+  definition: InventoryDefinition,
+  items: ReadonlyMap<string, InventoryItem>,
+): InventoryIssue[] {
+  const issues: InventoryIssue[] = []
+
+  for (const [id, count] of inventoryContentCounts(items.values())) {
+    const container = items.get(id)
+    const capacity = container && inventoryEntry(definition.itemTypes, container.itemType)?.capacity
+
+    if (capacity !== undefined && count > capacity)
+      issues.push({
+        path: ['items', id],
+        message: `Container ${id} holds ${count} items but its capacity is ${capacity}.`,
+      })
+  }
+
+  return issues
+}
+
 export interface InventorySource {
   readonly file: string
   readonly inventory: InventoryDefinition
@@ -379,6 +417,7 @@ export function inventoryIssues(
   }
 
   const items = new Map(Object.entries(definition.items))
+  issues.push(...inventoryCapacityIssues(definition, items))
 
   if (definition.lootTables)
     for (const id of items.keys())

@@ -65,7 +65,30 @@ export function inventoryDefinitionForms(
       t('items.behavior'),
       select(t('items.canContain'), String(type.container), yesNoChoices(t), (value) => {
         type.container = value === 'true'
+
+        if (!type.container) delete type.capacity
+        render()
       }),
+    )
+
+    if (type.container) {
+      const capacity = input(
+        t('items.containerCapacity'),
+        String(type.capacity ?? ''),
+        (value) => {
+          if (value) type.capacity = Number(value)
+          else delete type.capacity
+        },
+        'number',
+      )
+
+      const field = capacity.querySelector('input')!
+      field.min = '1'
+      field.step = '1'
+      equipment.append(fieldPath(capacity, 'capacity'))
+    }
+
+    equipment.append(
       fieldPath(
         select(t('items.stackable'), String(type.stackable), yesNoChoices(t), (value) => {
           type.stackable = value === 'true'
