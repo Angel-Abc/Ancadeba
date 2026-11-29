@@ -222,6 +222,7 @@ const settlementFields = {
   rewards: z
     .object({
       recipient: id.optional(),
+      lootTable: id.optional(),
       numeric: z.array(numericRewardSchema).max(100).default([]),
       items: z
         .array(z.object({ id, itemType: id, colors: z.record(id, colorSchema).default({}) }))
@@ -320,7 +321,7 @@ export const questSchema = z
         [...path, 'rewards', 'numeric'],
       )
 
-      if (part.rewards.items.length && !part.rewards.recipient)
+      if ((part.rewards.items.length || part.rewards.lootTable) && !part.rewards.recipient)
         context.addIssue({
           code: 'custom',
           path: [...path, 'rewards', 'recipient'],

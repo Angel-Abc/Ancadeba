@@ -1,6 +1,7 @@
 import type { GameTranslation } from './localization.js'
 
 const en = {
+  'loot.oneOf': 'One of the following: {items}',
   'clock.dayTime': 'Day {day} · {time}',
   'map.chooseDestination': 'Choose destination',
   'map.walkHere': 'Walk here',
@@ -141,6 +142,7 @@ export type RuntimeTextValues = Readonly<Record<string, string | number>>
 export type RuntimeTranslator = (key: RuntimeTextKey, values?: RuntimeTextValues) => string
 
 const nl: Record<RuntimeTextKey, string> = {
+  'loot.oneOf': 'Een van de volgende: {items}',
   'clock.dayTime': 'Dag {day} · {time}',
   'map.chooseDestination': 'Kies bestemming',
   'map.walkHere': 'Loop hierheen',

@@ -1241,7 +1241,34 @@ describe('persistent player progress', () => {
       await readFile(new URL('../sample-games/basic/rules/combat.json', import.meta.url), 'utf8'),
     )
 
+    const training = JSON.parse(
+      await readFile(
+        new URL('../sample-games/basic/combat/training.json', import.meta.url),
+        'utf8',
+      ),
+    )
+
+    const museum = JSON.parse(
+      await readFile(
+        new URL('../sample-games/basic/inventory/museum.json', import.meta.url),
+        'utf8',
+      ),
+    )
+
     const overrides = {
+      'inventory/museum.json': {
+        ...museum,
+        lootTables: {
+          prizes: [
+            { id: 'tokens', itemType: 'training-token', weight: 2, quantity: 2 },
+            { id: 'card', itemType: 'postcard', weight: 1, quantity: 1 },
+          ],
+        },
+      },
+      'combat/training.json': {
+        ...training,
+        rewards: { ...training.rewards, lootTable: 'prizes' },
+      },
       'rules/combat.json': {
         ...rules,
         state: rules.state.map((field: { path: string[]; value: number }) => ({
@@ -1251,18 +1278,43 @@ describe('persistent player progress', () => {
       },
     }
 
-    const { engine, start, advance } = await launch(store, overrides)
-    const game = start('training')
-    const scene = engine.lifecycle!.activeScene!
+    const first = await launch(store, overrides)
+    const fighter = first.start('training')
+    const arena = first.engine.lifecycle!.activeScene!
+    vi.spyOn(fighter.inventory!, 'prepareCreate').mockReturnValue(undefined)
 
     for (const target of ['sentinel', 'keeper']) {
-      game.combat!.selectTarget(scene, 'combat', target)
-      game.combat!.request(scene, 'combat', { type: 'queue-move', move: 'heavy' })
-      advance()
-      game.combat!.request(scene, 'combat', { type: 'end-turn' })
-      advance()
+      fighter.combat!.selectTarget(arena, 'combat', target)
+      fighter.combat!.request(arena, 'combat', { type: 'queue-move', move: 'heavy' })
+      first.advance()
+      fighter.combat!.request(arena, 'combat', { type: 'end-turn' })
+      first.advance()
     }
 
+    const pending = fighter.combatRewards!.snapshot(arena, 'combat')!
+    expect(pending.delivered).toBe(false)
+    expect(pending.items.some((id) => id.startsWith('loot-draw-'))).toBe(true)
+    expect(first.engine.saves!.save()).toBe(true)
+
+    const savedBundle = gameSaveSchema.parse(JSON.parse(store.read('basic-game')!)).rewards
+      .training!
+
+    first.engine.stop()
+    const { engine, advance } = await launch(store, overrides)
+    expect(engine.saves!.load()).toBe(true)
+    const game = engine.lifecycle!.currentGame!
+    const scene = engine.lifecycle!.activeScene!
+    expect(game.combatRewards!.snapshot(scene, 'combat')!.items).toEqual(pending.items)
+    game.combat!.request(scene, 'combat', { type: 'retry-rewards' })
+    advance()
+    expect(
+      Object.fromEntries(
+        game
+          .inventory!.snapshot.filter(({ id }) => pending.items.includes(id))
+          .map(({ id, ...item }) => [id, item]),
+      ),
+    ).toEqual(savedBundle.items)
+    expect(game.loot!.save().counts).toEqual({ 'combat-training': 1 })
     expect(game.combat!.snapshot(scene, 'combat')!.outcome).toBe('victory')
     expect(game.combatRewards!.snapshot(scene, 'combat')!.delivered).toBe(true)
     game.combat!.request(scene, 'combat', { type: 'take-all-loot' })

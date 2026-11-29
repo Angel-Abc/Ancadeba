@@ -262,7 +262,7 @@ export async function runExplorationScenario(
       error: (_category, message, ...details) => (failure ??= [message, ...details].join(' ')),
     },
     () => new MessageBus(),
-    { clock, scheduler: clock },
+    { clock, scheduler: clock, createLootSeed: () => 1 },
   )
 
   let current: ExplorationStepResult | undefined

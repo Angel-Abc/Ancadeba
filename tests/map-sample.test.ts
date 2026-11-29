@@ -121,6 +121,93 @@ async function launch(store: GameSaveStore = new SampleSaves(), customRules?: Ga
   return { engine, advance, press, walk, read, visitVillage, applied, appearance, place }
 }
 
+describe('Pine Village supply rewards', () => {
+  it('restores each source before and after its draw, independently of collection order', async () => {
+    const initial = new SampleSaves()
+    const setup = await launch(initial)
+    setup.place('village', 4, 4)
+    setup.press('KeyE')
+    setup.place('village', 7, 4)
+    setup.press('KeyE')
+    expect(setup.engine.lifecycle!.currentGame!.quests!.snapshot('ranger-berries')?.status).toBe(
+      'ready',
+    )
+    expect(setup.engine.saves!.save()).toBe(true)
+    setup.engine.stop()
+
+    type Source = 'chest' | 'ranger'
+
+    const play = async (order: Source[]) => {
+      const store = new SampleSaves()
+      store.write('square-map', initial.read('square-map')!)
+      let run = await launch(store)
+      expect(run.engine.saves!.load()).toBe(true)
+      const game = () => run.engine.lifecycle!.currentGame!
+
+      const awarded = () =>
+        game().inventory!.snapshot.filter(({ id }) => id.startsWith('loot-draw-'))
+
+      const grants = new Map<Source, ReturnType<typeof awarded>>()
+
+      for (const source of order) {
+        run.place('village', source === 'chest' ? 2 : 7, 4)
+        const before = awarded()
+        const lootState = game().loot!.save()
+
+        // A rejected creation or hand-in must leave the draw, payment and quest eligible for retry.
+        const blocked = vi
+          .spyOn(game().inventory!, source === 'chest' ? 'prepareCreate' : 'prepareTransaction')
+          .mockReturnValue(undefined)
+
+        run.press('KeyE')
+        expect(awarded()).toEqual(before)
+        expect(game().loot!.save()).toEqual(lootState)
+
+        if (source === 'chest') expect(run.read('coins')).toMatchObject({ value: 0 })
+        else expect(playerBerries(run.engine)).toHaveLength(4)
+        blocked.mockRestore()
+        run.press('KeyE')
+        const items = awarded().filter((item) => !before.some((old) => old.id === item.id))
+        const type = items[0]?.itemType
+        expect(['trail-biscuit', 'beeswax-candle', 'fox-charm']).toContain(type)
+        expect(items).toHaveLength(type === 'trail-biscuit' ? 2 : 1)
+        expect(
+          items.every(
+            (item) =>
+              item.itemType === type &&
+              item.placement.type === 'carried' &&
+              item.placement.owner === 'player',
+          ),
+        ).toBe(true)
+        grants.set(source, items)
+
+        const after = awarded()
+        const savedDraws = game().loot!.save()
+        expect(run.engine.saves!.save()).toBe(true)
+        run.engine.stop()
+        run = await launch(store)
+        expect(run.engine.saves!.load()).toBe(true)
+        run.press('KeyE')
+        expect(awarded()).toEqual(after)
+        expect(game().loot!.save()).toEqual(savedDraws)
+      }
+
+      expect(run.read('coins')).toMatchObject({ value: 25 })
+      expect(playerBerries(run.engine).map((item) => item.id)).toEqual(['berry-4'])
+      expect(game().quests!.snapshot('ranger-berries')?.status).toBe('completed')
+      expect(Object.values(game().loot!.save().counts)).toEqual([1, 1])
+      run.engine.stop()
+
+      return grants
+    }
+
+    const chestFirst = await play(['chest', 'ranger'])
+    const rangerFirst = await play(['ranger', 'chest'])
+    expect(rangerFirst.get('chest')).toEqual(chestFirst.get('chest'))
+    expect(rangerFirst.get('ranger')).toEqual(chestFirst.get('ranger'))
+  })
+})
+
 describe('Pine Village morning market', () => {
   it('opens from the Coast Road every third morning and trades only during market hours', async () => {
     const store = new SampleSaves()
@@ -920,7 +1007,7 @@ describe('Coast Road and Pine Village interactions', () => {
     expect(read('coins')).toEqual({ status: 'resolved', value: 25 })
     expect(read('interactionMessage')).toEqual({
       status: 'resolved',
-      value: 'You open the chest and find 25 coins.',
+      value: 'You open the chest and find 25 coins and a parcel of village supplies.',
     })
     press('KeyE')
     expect(read('interactionMessage')).toEqual({

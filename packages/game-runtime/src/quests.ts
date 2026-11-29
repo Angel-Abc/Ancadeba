@@ -19,6 +19,7 @@ import { matchesConditions, notifyStory } from './storyConditions.js'
 import type { GameSave } from '@ancadeba/schemas'
 import { runtimeText } from './runtimeText.js'
 import { matchQuestHandIns } from './questHandIns.js'
+import type { PreparedLootDraw } from './lootTables.js'
 import { adjustStateValue, type AdjustStateEffect } from './ruleArithmetic.js'
 
 type QuestTransactionEffect = StoryEffect | AdjustStateEffect
@@ -515,6 +516,7 @@ export class GameQuests implements IGameQuests {
     const originals = new Map<string, BindingValue | undefined>()
     const stats = new Set<string>()
     const create: InventoryItemSnapshot[] = []
+    const draws: PreparedLootDraw[] = []
     const remove: string[] = []
     const transfers: { item: string; destination: { type: 'carried'; owner: string } }[] = []
     const logs: string[] = []
@@ -635,6 +637,26 @@ export class GameQuests implements IGameQuests {
         }
 
         for (const part of parts) {
+          if (part.rewards.lootTable) {
+            const source = `quest-${quest.id.length}-${quest.id}${part === quest ? '' : '-' + part.id}`
+
+            const draw = this.game.loot?.prepare(
+              part.rewards.lootTable,
+              source,
+              part.rewards.recipient!,
+            )
+
+            if (!draw) return
+
+            for (const item of draw.items) {
+              if (items.has(item.id)) return
+              create.push(item)
+              items.set(item.id, item)
+            }
+
+            draws.push(draw)
+          }
+
           for (const reward of part.rewards.numeric) {
             const current = currentValue(reward.field.path)
 
@@ -714,6 +736,7 @@ export class GameQuests implements IGameQuests {
       this.capture(scene).signature === signature &&
       (state?.isCurrent() ?? true) &&
       (scalar?.isCurrent() ?? true) &&
+      draws.every((draw) => draw.isCurrent()) &&
       (inventory?.isCurrent() ?? true)
 
     return {
@@ -722,6 +745,8 @@ export class GameQuests implements IGameQuests {
       commit: () => {
         if (!current()) return
         inventory?.commit()
+
+        for (const draw of draws) draw.commit()
         state?.commit()
         scalar?.commit()
         this.records = records
@@ -842,9 +867,22 @@ export class GameQuests implements IGameQuests {
     return [
       ...(costs.length ? [quest.messages.handIn, ...costs] : []),
       ...parts.flatMap((part) =>
-        part.rewards.items.length || part.rewards.numeric.length
+        part.rewards.items.length || part.rewards.numeric.length || part.rewards.lootTable
           ? [
               quest.messages.reward,
+              ...(part.rewards.lootTable
+                ? [
+                    runtimeText(this.game.data, 'loot.oneOf', {
+                      items:
+                        this.game.data.inventory?.lootTables?.[part.rewards.lootTable]
+                          ?.map(
+                            (entry) =>
+                              `${entry.quantity} × ${this.game.data.inventory?.itemTypes[entry.itemType]?.label ?? entry.itemType}`,
+                          )
+                          .join(', ') ?? '',
+                    }),
+                  ]
+                : []),
               ...part.rewards.numeric.map((entry) => `${entry.label}: ${entry.amount}`),
               ...part.rewards.items.map(
                 (entry) =>

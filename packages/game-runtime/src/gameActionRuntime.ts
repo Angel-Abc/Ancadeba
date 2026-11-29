@@ -25,9 +25,11 @@ import { TimerService, type TimerId } from './timers.js'
 import type { GameSave } from '@ancadeba/schemas'
 import type { PreparedProgression } from './progression.js'
 import { GameTiming } from './gameTiming.js'
+import { GameLoot } from './lootTables.js'
 
 /** Owns actions, bindings, and private host timers for one playthrough. */
 export class GameActionRuntime implements IGameRuntime {
+  readonly loot: GameLoot | undefined
   readonly quests: GameQuests | undefined
   readonly dialogue: GameDialogue | undefined
   readonly actions: ActionProcessor
@@ -74,9 +76,11 @@ export class GameActionRuntime implements IGameRuntime {
     | 'leveling'
     | 'messageHistory'
     | 'worldSchedules'
+    | 'loot'
   > {
     return {
       worldSchedules: this.actions.saveWorldSchedules(),
+      loot: this.loot?.save(),
       combat: this.combat?.save() ?? {},
       rewards: this.combatRewards?.save() ?? {},
       quests: this.quests?.save() ?? { records: {} },
@@ -109,6 +113,10 @@ export class GameActionRuntime implements IGameRuntime {
     )
       throw new Error('Incompatible saved story')
     this.actions.restoreProgression(save.progression, save.worldSchedules)
+
+    if (Boolean(this.loot) !== Boolean(save.loot)) throw new Error('Incompatible saved loot state')
+
+    if (save.loot) this.loot!.restore(save.loot)
     this.leveling.restore(save.leveling)
     this.quests?.restore(save.quests)
     this.dialogue?.restore(save.dialogue)
@@ -133,7 +141,11 @@ export class GameActionRuntime implements IGameRuntime {
     updateAuthoredClock?: (worldTimeMs: number) => void,
     storyState?: IStoryStateTransactions,
     private readonly history?: GameMessageHistory,
+    createLootSeed = () => Math.floor(Math.random() * 0x100000000),
   ) {
+    const tables = game.data.inventory?.lootTables
+    this.loot =
+      tables && Object.keys(tables).length ? new GameLoot(tables, createLootSeed()) : undefined
     this.timing = new GameTiming(scheduler, clock)
     scheduler = this.timing
     clock = this.timing

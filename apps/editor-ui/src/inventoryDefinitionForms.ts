@@ -16,8 +16,9 @@ import { itemPresentationForm } from './itemPresentationForm.js'
 import { itemUseForm } from './itemUseForm.js'
 import { combatStatsForm } from './combatStatsForm.js'
 import { craftingRecipeForm } from './craftingRecipeForm.js'
+import { lootTableFields } from './lootTableFields.js'
 
-export type InventoryKind = 'itemTypes' | 'owners' | 'items'
+export type InventoryKind = 'itemTypes' | 'owners' | 'items' | 'lootTables'
 
 export interface InventoryEntrySelection {
   kind: InventoryKind
@@ -43,6 +44,14 @@ export function inventoryDefinitionForms(
   const { input, select, button, group, t } = controls
   const merged = view.inventory ?? draft
   const type = draft.itemTypes[selected.id]
+
+  if (selected.kind === 'lootTables')
+    return lootTableFields(
+      controls,
+      draft.lootTables![selected.id]!,
+      Object.keys(merged.itemTypes),
+      change,
+    )
 
   if (selected.kind === 'itemTypes' && type) {
     const slots = [

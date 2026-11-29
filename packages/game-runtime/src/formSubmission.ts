@@ -125,17 +125,22 @@ function prepareSubmission(
     (component.continueScene ? { type: 'enter-scene', scene: component.continueScene } : undefined)
 
   const move = effects.find(
-    (effect) => effect.type === 'move-item' || effect.type === 'collect-items',
+    (effect) =>
+      effect.type === 'move-item' ||
+      effect.type === 'collect-items' ||
+      effect.type === 'grant-loot',
   )
 
   const transfer =
-    move?.type === 'collect-items'
-      ? prepareInventoryCollection(game.inventory, move.items, move.owner)
-      : move &&
-          game.inventory?.snapshot.find((item) => item.id === move.item)?.placement.type ===
-            'carried'
-        ? game.inventory?.prepareTransfer?.(move.item, { type: 'carried', owner: move.owner })
-        : undefined
+    move?.type === 'grant-loot'
+      ? game.loot?.prepareRule(game.inventory, move.table, component.action!, move.owner)
+      : move?.type === 'collect-items'
+        ? prepareInventoryCollection(game.inventory, move.items, move.owner)
+        : move &&
+            game.inventory?.snapshot.find((item) => item.id === move.item)?.placement.type ===
+              'carried'
+          ? game.inventory?.prepareTransfer?.(move.item, { type: 'carried', owner: move.owner })
+          : undefined
 
   if (move && !transfer?.isCurrent()) throw new Error(text('form.items'))
 
@@ -153,6 +158,7 @@ function prepareSubmission(
       effect.type !== 'warn-patrol' &&
       effect.type !== 'move-item' &&
       effect.type !== 'collect-items' &&
+      effect.type !== 'grant-loot' &&
       effect.type !== 'enter-scene',
   )
 

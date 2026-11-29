@@ -193,6 +193,7 @@ export function editCombat(
             ...object(previous.rewards),
             ...definition.rewards,
             lootOwner: definition.rewards.lootOwner,
+            lootTable: definition.rewards.lootTable,
             numeric: definition.rewards.numeric.map((entry) => {
               const old =
                 (Array.isArray(oldRewardNumeric) ? oldRewardNumeric : [])

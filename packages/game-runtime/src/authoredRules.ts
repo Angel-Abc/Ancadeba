@@ -322,6 +322,7 @@ export class AuthoredPlaythrough {
                     effect.type === 'move-map-object' ||
                     effect.type === 'move-item' ||
                     effect.type === 'collect-items' ||
+                    effect.type === 'grant-loot' ||
                     effect.type === 'enter-scene',
                 )
               )
@@ -333,6 +334,7 @@ export class AuthoredPlaythrough {
                   effect.type !== 'warn-patrol' &&
                   effect.type !== 'move-item' &&
                   effect.type !== 'collect-items' &&
+                  effect.type !== 'grant-loot' &&
                   effect.type !== 'enter-scene',
               )
 
@@ -360,6 +362,7 @@ export class AuthoredPlaythrough {
                 effect.type === 'move-map-object' ||
                 effect.type === 'move-item' ||
                 effect.type === 'collect-items' ||
+                effect.type === 'grant-loot' ||
                 effect.type === 'enter-scene',
             )
 
@@ -430,9 +433,14 @@ export class AuthoredPlaythrough {
             }
 
             const collection =
-              external?.type === 'collect-items'
-                ? prepareInventoryCollection(inventory, external.items, external.owner)
-                : undefined
+              external?.type === 'grant-loot'
+                ? game.loot?.prepareRule(inventory, external.table, id, external.owner)
+                : external?.type === 'collect-items'
+                  ? prepareInventoryCollection(inventory, external.items, external.owner)
+                  : undefined
+
+            if (external?.type === 'grant-loot' && !collection?.isCurrent())
+              return rejected('Loot could not be granted')
 
             if (external?.type === 'collect-items' && !collection?.isCurrent())
               return rejected('Inventory pickup is unavailable')

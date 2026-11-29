@@ -39,6 +39,7 @@ export const victoryRewardsSchema = z
   .object({
     recipient: id.optional(),
     lootOwner: id.optional(),
+    lootTable: id.optional(),
     numeric: z.array(numericRewardSchema).max(100).default([]),
     drops: z.array(lootDropSchema).max(100).default([]),
   })
@@ -52,7 +53,7 @@ export const victoryRewardsSchema = z
         })
 
     if (
-      rewards.drops.length &&
+      (rewards.drops.length || rewards.lootTable) &&
       (!rewards.recipient || !rewards.lootOwner || rewards.lootOwner === rewards.recipient)
     )
       context.addIssue({
@@ -84,6 +85,12 @@ export function combatRewardIssues(
   const rewards = combat.rewards
 
   if (!rewards) return issues
+
+  if (rewards.lootTable && !Object.hasOwn(inventory?.lootTables ?? {}, rewards.lootTable))
+    issues.push({
+      path: ['rewards', 'lootTable'],
+      message: 'Unknown combat loot table: ' + rewards.lootTable,
+    })
 
   for (const owner of [
     ...(rewards.recipient ? [rewards.recipient] : []),

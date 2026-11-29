@@ -25,6 +25,7 @@ const fields = new Map<string, readonly string[] | null>([
   ['itemTypes', null],
   ['owners', null],
   ['items', null],
+  ['lootTables', null],
   ['itemTypes.*', inventoryItemTypeSchema.keyof().options],
   ['owners.*', inventoryOwnerSchema.keyof().options],
   ['items.*', inventoryStartingItemSchema.keyof().options],

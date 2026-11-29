@@ -123,13 +123,13 @@ export function bindInventoryEditor(
         id = `items-${suffix++}`
     }
 
-    if (!Object.hasOwn(draft[selected.kind], selected.id)) {
-      if (!Object.keys(draft[selected.kind]).length && !files.has(selectedFile))
+    if (!Object.hasOwn(draft[selected.kind] ?? {}, selected.id)) {
+      if (!Object.keys(draft[selected.kind] ?? {}).length && !files.has(selectedFile))
         selected.kind =
-          (['itemTypes', 'owners', 'items'] as const).find(
-            (kind) => Object.keys(draft[kind]).length,
+          (['itemTypes', 'owners', 'items', 'lootTables'] as const).find(
+            (kind) => Object.keys(draft[kind] ?? {}).length,
           ) ?? selected.kind
-      selected.id = Object.keys(draft[selected.kind])[0] ?? ''
+      selected.id = Object.keys(draft[selected.kind] ?? {})[0] ?? ''
     }
 
     newId = ''
@@ -207,6 +207,7 @@ export function bindInventoryEditor(
         ['itemTypes', t('items.itemTypes')],
         ['owners', t('items.owners')],
         ['items', t('items.startingItems')],
+        ['lootTables', t('loot.tables')],
       ],
       (value) => {
         if (value === selected.kind) return
@@ -217,7 +218,7 @@ export function bindInventoryEditor(
           return
         }
 
-        selected = { kind: value, id: Object.keys(draft[value])[0] ?? '' }
+        selected = { kind: value, id: Object.keys(draft[value] ?? {})[0] ?? '' }
         render()
       },
       false,
@@ -227,6 +228,8 @@ export function bindInventoryEditor(
 
     // Entries show their names; a starting item shows its instance ID and item type.
     const entryLabel = (entryId: string) => {
+      if (selected.kind === 'lootTables') return entryId
+
       if (selected.kind === 'items') {
         const itemType = draft.items[entryId]?.itemType ?? ''
         const type = merged.itemTypes[itemType]
@@ -269,7 +272,7 @@ export function bindInventoryEditor(
           change(() => {
             if (
               !assetIdSchema.safeParse(newId).success ||
-              Object.keys(merged[selected.kind]).some(
+              Object.keys(merged[selected.kind] ?? {}).some(
                 (id) => id.toLowerCase() === newId.toLowerCase(),
               )
             )
@@ -279,7 +282,17 @@ export function bindInventoryEditor(
               draft.itemTypes[newId] = inventoryItemTypeSchema.parse({ label: newId })
             else if (selected.kind === 'owners')
               draft.owners[newId] = inventoryOwnerSchema.parse({ label: newId })
-            else {
+            else if (selected.kind === 'lootTables') {
+              const tables = (draft.lootTables ??= {})
+              tables[newId] = [
+                {
+                  id: 'entry-1',
+                  itemType: Object.keys(merged.itemTypes)[0]!,
+                  quantity: 1,
+                  weight: 1,
+                },
+              ]
+            } else {
               const itemType = Object.keys(merged.itemTypes)[0]
               const owner = Object.keys(merged.owners)[0]
 
@@ -293,12 +306,13 @@ export function bindInventoryEditor(
             selected.id = newId
             newId = ''
           }),
-        selected.kind === 'items' &&
-          (!Object.keys(merged.itemTypes).length || !Object.keys(merged.owners).length),
+        (selected.kind === 'items' &&
+          (!Object.keys(merged.itemTypes).length || !Object.keys(merged.owners).length)) ||
+          (selected.kind === 'lootTables' && !Object.keys(merged.itemTypes).length),
       ),
     )
 
-    const ids = Object.keys(draft[selected.kind])
+    const ids = Object.keys(draft[selected.kind] ?? {})
 
     if (ids.length) {
       const selectedIndex = Math.max(0, ids.indexOf(selected.id))
@@ -343,7 +357,7 @@ export function bindInventoryEditor(
               controls.button(t(`items.remove.${selected.kind}`), () =>
                 change(() => {
                   const index = ids.indexOf(selected.id)
-                  delete draft[selected.kind][selected.id]
+                  delete draft[selected.kind]![selected.id]
                   selected.id = ids[index + 1] ?? ids[index - 1] ?? ''
                   slot.id = ''
                   slot.label = ''
@@ -367,9 +381,9 @@ export function bindInventoryEditor(
       const [kind, id, ...path] = issuePath[0] === 'inventory' ? issuePath.slice(1) : issuePath
 
       if (
-        (kind === 'itemTypes' || kind === 'owners' || kind === 'items') &&
+        (kind === 'itemTypes' || kind === 'owners' || kind === 'items' || kind === 'lootTables') &&
         typeof id === 'string' &&
-        Object.hasOwn(draft[kind], id)
+        Object.hasOwn(draft[kind] ?? {}, id)
       ) {
         if (selected.kind !== kind || selected.id !== id) {
           selected = { kind, id }
@@ -441,7 +455,10 @@ export function bindInventoryEditor(
       subentries: z.record(z.string(), z.record(z.string(), z.number())),
       id: z.string(),
       draft: inventorySchema,
-      selected: z.object({ kind: z.enum(['itemTypes', 'owners', 'items']), id: z.string() }),
+      selected: z.object({
+        kind: z.enum(['itemTypes', 'owners', 'items', 'lootTables']),
+        id: z.string(),
+      }),
       newId: z.string(),
       slot: z.object({ id: z.string(), label: z.string() }),
     }),

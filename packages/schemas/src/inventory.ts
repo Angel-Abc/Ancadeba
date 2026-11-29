@@ -118,8 +118,27 @@ export const inventoryStartingItemSchema = z.object({
   colors: colorsSchema.default({}),
 })
 
+export const lootTableSchema = z
+  .array(
+    z.strictObject({
+      id: gameIdSchema,
+      itemType: gameIdSchema,
+      weight: z.number().int().min(1).max(1_000_000),
+      quantity: z.number().int().min(1).max(100),
+    }),
+  )
+  .min(1)
+  .max(100)
+  .refine(
+    (entries) => new Set(entries.map(({ id }) => id)).size === entries.length,
+    'Loot entry IDs must be unique within a table',
+  )
+
+export type LootTable = z.infer<typeof lootTableSchema>
+
 export const inventorySchema = z.object({
   'schema-version': z.literal('1.0.0'),
+  lootTables: z.record(gameIdSchema, lootTableSchema).optional(),
   itemTypes: z.record(gameIdSchema, inventoryItemTypeSchema),
   owners: z.record(gameIdSchema, inventoryOwnerSchema),
   items: z.record(gameIdSchema, inventoryStartingItemSchema),
@@ -270,6 +289,9 @@ export function mergeInventorySources(sources: readonly InventorySource[]) {
           itemTypes: merge('itemTypes', (inventory) => inventory.itemTypes),
           owners: merge('owners', (inventory) => inventory.owners),
           items: merge('items', (inventory) => inventory.items),
+          ...(sources.some(({ inventory }) => inventory.lootTables) && {
+            lootTables: merge('lootTables', (inventory) => inventory.lootTables ?? {}),
+          }),
         }
 
   return { inventory, issues }
@@ -285,8 +307,11 @@ export function validateInventorySources(
     for (const issue of inventoryIssues(inventory, assets)) {
       const [section, id] = issue.path
 
-      if ((section === 'itemTypes' || section === 'items') && id !== undefined) {
-        const source = sources.find(({ inventory }) => Object.hasOwn(inventory[section], id))
+      if (
+        (section === 'itemTypes' || section === 'items' || section === 'lootTables') &&
+        id !== undefined
+      ) {
+        const source = sources.find(({ inventory }) => Object.hasOwn(inventory[section] ?? {}, id))
 
         if (source) issues.push({ ...issue, file: source.file })
       }
@@ -301,6 +326,15 @@ export function inventoryIssues(
   assets: AssetCatalog | undefined,
 ): InventoryIssue[] {
   const issues: InventoryIssue[] = []
+
+  for (const [table, entries] of Object.entries(definition.lootTables ?? {}))
+    entries.forEach(({ itemType }, index) => {
+      if (!Object.hasOwn(definition.itemTypes, itemType))
+        issues.push({
+          path: ['lootTables', table, String(index), 'itemType'],
+          message: 'Unknown loot item type: ' + itemType,
+        })
+    })
 
   const slots = new Set(
     Object.values(definition.owners).flatMap((owner) => Object.keys(owner.equipmentSlots)),
@@ -344,6 +378,14 @@ export function inventoryIssues(
   }
 
   const items = new Map(Object.entries(definition.items))
+
+  if (definition.lootTables)
+    for (const id of items.keys())
+      if (id.startsWith('loot-draw-'))
+        issues.push({
+          path: ['items', id],
+          message: 'The loot-draw- prefix is reserved for generated loot',
+        })
 
   for (const [id, item] of items) {
     const issue = inventoryPlacementIssue(definition, items, id, item.placement)

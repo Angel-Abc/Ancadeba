@@ -959,6 +959,14 @@ inventory items**. Select **Destination owner** (usually `player`) and add one o
 more **Pickup item** entries. Select each instance once. Add **Set state** for the
 collected flag in the same branch, and hide the object when that flag is true.
 
+To award shared loot, choose **Inventory → Inventory entry kind → Loot tables**.
+Add a named table and give each entry an ID, an item type, a quantity, and a
+positive integer weight. The chance beside each entry updates as weights change.
+In Rules, choose **Grant loot from table** and select a destination owner.
+Quest rewards, quest outcomes and combat victory rewards have a **Loot table**
+picker. In Pine Village, open `pine-supplies` in the `supplies` inventory file
+to edit the odds for both the chest and the ranger quest.
+
 Collection moves the finite instances into the recipient's carried inventory.
 Every item must be available and not already owned by the recipient. If one item
 is missing, reserved, or cannot transfer, nothing transfers and the state/log

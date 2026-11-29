@@ -46,6 +46,7 @@ const known = new Set([
   'operation',
   'recipient',
   'rewards',
+  'lootTable',
   'numeric',
   'items',
   'field',

@@ -39,6 +39,7 @@ export const effectTypeLabels = new Map<string, string>([
   ['warn-patrol', 'rules.warnPatrol'],
   ['move-item', 'choices.moveItem'],
   ['collect-items', 'choices.collectItems'],
+  ['grant-loot', 'loot.grant'],
   ['enter-scene', 'choices.enterGameScene'],
   ['append-log', 'choices.appendLog'],
   ['start-quest', 'choices.startQuest'],

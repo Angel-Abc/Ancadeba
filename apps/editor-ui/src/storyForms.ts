@@ -1172,6 +1172,14 @@ function settlementFields(
   const rewards = controls.group(t('story.rewards'))
   rewards.append(
     controls.select(
+      t('loot.table'),
+      draft.rewards.lootTable ?? '',
+      ['', ...Object.keys(view.inventory?.lootTables ?? {})],
+      (value) => {
+        draft.rewards.lootTable = value || undefined
+      },
+    ),
+    controls.select(
       t('story.rewardRecipient'),
       draft.rewards.recipient ?? '',
       ['', ...Object.keys(view.inventory?.owners ?? {})],

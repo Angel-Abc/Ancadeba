@@ -26,6 +26,7 @@ import { formSubmission, type SubmitForm } from './formSubmission.js'
 export type EngineState = 'stopped' | 'starting' | 'running'
 
 export interface EngineRuntimeServices {
+  readonly createLootSeed?: () => number
   readonly saveStore?: GameSaveStore
   readonly createStoryStateTransactions?: (
     game: GameInstance,
@@ -293,6 +294,7 @@ export class Engine implements IEngine {
           playthrough ? (time) => playthrough.updateClock(time) : undefined,
           playthrough?.storyState ?? this.runtime.createStoryStateTransactions?.(instance),
           playthrough ? playthrough.history : createHistory(),
+          this.runtime.createLootSeed,
         )
 
         session.gameRuntimes.set(instance, runtime)

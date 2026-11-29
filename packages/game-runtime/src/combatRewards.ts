@@ -184,6 +184,18 @@ export class GameCombatRewards implements CombatRewardService, IGameCombatReward
       )
     }
 
+    const draw = definition.rewards.lootTable
+      ? this.game.loot?.prepare(
+          definition.rewards.lootTable,
+          'combat-' + definition.id,
+          definition.rewards.lootOwner!,
+        )
+      : undefined
+
+    if (definition.rewards.lootTable && !draw) throw new Error('Loot service unavailable')
+
+    if (draw) items.push(...draw.items)
+
     const bundle: RewardBundle = {
       numeric: Object.freeze(
         definition.rewards.numeric.map((entry) =>
@@ -202,6 +214,7 @@ export class GameCombatRewards implements CombatRewardService, IGameCombatReward
     }
 
     this.bundles.set(definition.id, bundle)
+    draw?.commit()
 
     return this.deliver(bundle)
   }

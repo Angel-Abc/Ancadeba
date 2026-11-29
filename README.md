@@ -2533,8 +2533,38 @@ checks preserve conflicting drafts; validation protects referenced owners, item
 types, dyes, translations, numeric fields and panels. The basic courtyard awards
 gold, XP and a training token; the graphics courtyard awards coins, XP and a dyed
 cloak. F takes selected loot, G takes all, and Z retries delivery in both samples.
-Enemy equipment transfers, stacks, automatic leveling, loot choices, shared loot
-tables and repeatable encounter farming are deferred.
+Enemy equipment transfers, stacks, automatic leveling, loot choices and repeatable
+encounter farming are deferred.
+
+### Shared weighted loot tables
+
+Inventory files can define named `lootTables`. IDs are shared across the game's
+inventory resources. Each draw selects one entry in proportion to its weight and
+creates its quantity of ordinary inventory items. For example, Pine Village's
+chest and ranger quest both reference this table.
+
+```json
+"lootTables": {
+  "pine-supplies": [
+    { "id": "biscuits", "itemType": "trail-biscuit", "quantity": 2, "weight": 6 },
+    { "id": "candle", "itemType": "beeswax-candle", "quantity": 1, "weight": 3 },
+    { "id": "charm", "itemType": "fox-charm", "quantity": 1, "weight": 1 }
+  ]
+}
+```
+
+A Rules branch grants a draw with `{ "type": "grant-loot", "table": "pine-supplies", "owner": "player" }`.
+A quest or quest outcome uses `rewards.lootTable` and its reward recipient.
+A combat victory uses `rewards.lootTable` and its loot owner, alongside its
+numeric grants and independent drops. Table IDs and entry IDs within each table
+are unique. A table has 1–100 entries, weights of 1–1,000,000, and quantities of
+1–100. Generated instances use the reserved `loot-draw-` prefix.
+
+Each new playthrough has a loot seed. Saves preserve it and the committed draw
+count for each rule action, quest, quest outcome, and encounter. Reordering
+independent rewards produces the same items. A rejected rule or hand-in leaves
+its next draw available. A victory records its rolled bundle before attempting
+delivery so **Retry Rewards** can finish that bundle after a reload.
 
 ## Abilities and combat status effects
 

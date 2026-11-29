@@ -24,8 +24,10 @@ import {
 } from '@ancadeba/schemas'
 import { canEnterScene } from './sceneNavigation.js'
 import { runtimeText } from './runtimeText.js'
+import type { GameLoot } from './lootTables.js'
 
 export interface IGameRuntime {
+  readonly loot?: GameLoot | undefined
   readonly messageHistory?: readonly MessageHistoryEntry[] | undefined
   setPaused?(paused: boolean): void
   readonly mapObjects?: IGameMapObjects | undefined
@@ -51,6 +53,7 @@ export interface IGameRuntime {
 export type GameRuntimeFactory = (game: GameInstance) => IGameRuntime
 
 export interface GameInstance<TState = unknown> {
+  readonly loot?: GameLoot | undefined
   readonly messageHistory?: readonly MessageHistoryEntry[] | undefined
   readonly mapObjects?: IGameMapObjects | undefined
   readonly quests?: IGameQuests | undefined
@@ -174,6 +177,10 @@ class OwnedGameInstance<TState> extends OwnedInstance<GameData, TState> {
   private runtime: IGameRuntime | undefined
   private inventoryState: GameInventory | undefined
   crafting: IGameCrafting | undefined
+
+  get loot(): GameLoot | undefined {
+    return this.runtime?.loot
+  }
 
   setPaused(paused: boolean): void {
     this.runtime?.setPaused?.(paused)

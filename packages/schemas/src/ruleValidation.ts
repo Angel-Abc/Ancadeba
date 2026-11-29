@@ -373,6 +373,13 @@ export function validateRuleSources(
               if (!inventory || !Object.hasOwn(inventory.owners, effect.owner))
                 report([...source, 'owner'], 'Unknown inventory owner')
               break
+            case 'grant-loot':
+              if (!Object.hasOwn(inventory?.lootTables ?? {}, effect.table))
+                report([...source, 'table'], 'Unknown loot table')
+
+              if (!Object.hasOwn(inventory?.owners ?? {}, effect.owner))
+                report([...source, 'owner'], 'Unknown loot recipient')
+              break
             case 'collect-items':
               effect.items.forEach((item, index) => {
                 if (!inventory || !Object.hasOwn(inventory.items, item))

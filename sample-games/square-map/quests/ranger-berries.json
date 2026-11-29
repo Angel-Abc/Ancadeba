@@ -12,5 +12,6 @@
       "operation": "transfer",
       "recipient": "ranger"
     }
-  ]
+  ],
+  "rewards": { "recipient": "player", "lootTable": "pine-supplies" }
 }

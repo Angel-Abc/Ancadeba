@@ -27,7 +27,7 @@ try changes before saving.
    keys, and press Enter. **Stop walking** or a direction button interrupts the walk.
 3. The same map view switches to Pine Village and places you at `(1, 4)`, beside its west gate.
 4. Move east once to `(2, 4)` and press **E** to open the chest north of you at
-   `(2, 3)`. You receive **25 coins**. Press E again: the chest is empty and the
+   `(2, 3)`. You receive **25 coins** and a supply parcel. Press E again: the chest is empty and the
    balance stays at 25. Its reward stays collected across scene visits and saves.
 5. Move west twice onto the village gate at `(0, 4)`.
 6. You return to Coast Road at `(8, 3)`, just south of the coast gate. Move north
@@ -43,7 +43,12 @@ and saves, including when saving while standing on its tile. A new game restores
 Stand beside the green ranger on the southeast patrol route and press **E** to
 accept **Berries for the ranger**. Select the quest in the journal to see how
 many wild berries you can hand in. Speak to the ranger again with the basket's
-four berries in your backpack. The ranger takes three and you keep one.
+four berries in your backpack. The ranger takes three and you keep one, then
+gives you a supply parcel. Each parcel adds one of three rewards to the backpack:
+two trail biscuits (60%), one beeswax candle (30%), or one carved fox charm (10%).
+Both parcels use `pine-supplies` in `inventory/supplies.json`. Saving before
+either reward preserves its draw. Saving afterward preserves the items and the
+completed hand-in or opened chest.
 Returning after saving and loading shows the completed quest.
 
 ### Visit the morning market

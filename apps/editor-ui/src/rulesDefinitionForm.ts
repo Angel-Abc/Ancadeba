@@ -166,6 +166,12 @@ export function rulesDefinitionForm(
         return { type, map, object: movableObjectsIn(map)[0] ?? '', direction: 'north' }
       }
 
+      case 'grant-loot':
+        return {
+          type,
+          table: Object.keys(view.inventory?.lootTables ?? {})[0] ?? '',
+          owner: owners[0] ?? '',
+        }
       case 'collect-items':
         return { type, items: items.length ? [items[0]!] : [], owner: owners[0] ?? '' }
       case 'enter-scene':
@@ -702,6 +708,7 @@ export function rulesDefinitionForm(
                 'move-map-object',
                 'warn-patrol',
                 'collect-items',
+                'grant-loot',
                 'enter-scene',
                 'append-log',
                 'start-quest',
@@ -811,6 +818,21 @@ export function rulesDefinitionForm(
             }),
             select(t('rules.destinationOwner'), entry.owner, owners, (next) => {
               entry.owner = next
+            }),
+          )
+
+        if (entry.type === 'grant-loot')
+          field.append(
+            select(
+              t('loot.table'),
+              entry.table,
+              Object.keys(view.inventory?.lootTables ?? {}),
+              (value) => {
+                entry.table = value
+              },
+            ),
+            select(t('rules.destinationOwner'), entry.owner, owners, (value) => {
+              entry.owner = value
             }),
           )
 

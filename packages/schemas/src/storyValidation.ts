@@ -172,6 +172,12 @@ export function storyIssues(sources: StorySources) {
       if (part.rewards.recipient && !owner(part.rewards.recipient))
         add(file, 'Unknown quest reward recipient')
 
+      if (
+        part.rewards.lootTable &&
+        !Object.hasOwn(sources.inventory?.lootTables ?? {}, part.rewards.lootTable)
+      )
+        add(file, 'Unknown quest loot table: ' + part.rewards.lootTable)
+
       for (const reward of part.rewards.numeric) {
         if (
           [...(sources.leveling?.values() ?? [])].some(
@@ -241,6 +247,7 @@ export function storyIssues(sources: StorySources) {
             value.type === 'move-map-object' ||
             value.type === 'move-item' ||
             value.type === 'collect-items' ||
+            value.type === 'grant-loot' ||
             value.type === 'enter-scene',
         )
       )

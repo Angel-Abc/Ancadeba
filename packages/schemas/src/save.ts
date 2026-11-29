@@ -180,6 +180,7 @@ export const gameSaveSchema = z.strictObject({
   messageHistory: z.array(messageHistoryEntrySchema).max(messageHistoryCapacity),
   inventory: inventorySchema.shape.items,
   craftingSequence: counter.optional(),
+  loot: z.strictObject({ seed: z.uint32(), counts: record(counter.positive()) }).optional(),
   progression: z.strictObject({ turn: counter, worldTimeMs: z.number().finite().nonnegative() }),
   worldSchedules: record(z.number().finite().nonnegative()).optional(),
   combat: record(savedCombatSchema),

@@ -40,6 +40,7 @@ export const ruleEffectSchema = z.discriminatedUnion('type', [
       message: 'Cannot divide by zero',
     }),
   z.strictObject({ type: z.literal('move-item'), item: id, owner: id }),
+  z.strictObject({ type: z.literal('grant-loot'), table: id, owner: id }),
   z.strictObject({
     type: z.literal('collect-items'),
     items: z
@@ -75,6 +76,7 @@ const branchSchema = z
           type === 'move-map-object' ||
           type === 'move-item' ||
           type === 'collect-items' ||
+          type === 'grant-loot' ||
           type === 'enter-scene',
       ).length > 1
     )

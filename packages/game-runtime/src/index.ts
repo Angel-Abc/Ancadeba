@@ -9,6 +9,8 @@ export {
 
 export type { EngineMessages } from './messages.js'
 
+export { GameLoot, lootEntryAt } from './lootTables.js'
+
 export {
   GameBindings,
   type IGameBindings,

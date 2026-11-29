@@ -32,6 +32,14 @@ export function combatRewardsForm(
 
   if (!rewards) return root
   root.append(
+    select(
+      t('loot.table'),
+      rewards.lootTable ?? '',
+      ['', ...Object.keys(view.inventory?.lootTables ?? {})],
+      (value) => {
+        rewards.lootTable = value || undefined
+      },
+    ),
     select(t('combat.rewardRecipient'), rewards.recipient ?? '', ['', ...owners], (value) => {
       rewards.recipient = value || undefined
     }),

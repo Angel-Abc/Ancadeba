@@ -90,7 +90,7 @@
           {
             "type": "set-state",
             "path": ["interactionMessage"],
-            "value": "Ranger: That's three wild berries. Thanks for gathering them!"
+            "value": "Ranger: That's three wild berries. Take these supplies for the road!"
           }
         ]
       },
@@ -249,8 +249,9 @@
           {
             "type": "set-state",
             "path": ["interactionMessage"],
-            "value": "You open the chest and find 25 coins."
-          }
+            "value": "You open the chest and find 25 coins and a parcel of village supplies."
+          },
+          { "type": "grant-loot", "table": "pine-supplies", "owner": "player" }
         ]
       },
       {

@@ -7134,6 +7134,25 @@ describe('editor draft workflows', () => {
     ])
   })
 
+  it('edits shared loot weights and displays the new chances before saving', async () => {
+    const ui = await connected(bindInventoryEditor, {
+      revision: 'one',
+      documents: await sampleDocuments('square-map'),
+    })
+
+    ui.edit('Inventory entry kind', 'lootTables')
+    expect(ui.field('Inventory entry').value).toBe('pine-supplies')
+    expect(ui.root.textContent).toContain('Chance: 60%')
+    ui.edit('Weight', '1', 'Loot entry 1')
+    expect(ui.root.textContent).toContain('Chance: 20%')
+    ui.submit('Save inventory')
+    await ui.flush()
+    expect(
+      ui.read().inventory?.lootTables?.['pine-supplies']?.map((entry) => entry.weight),
+    ).toEqual([1, 3, 1])
+    expect(ui.read().quests?.['ranger-berries']?.rewards.lootTable).toBe('pine-supplies')
+  })
+
   it('edits a hand-in by type and switches back to an exact item through a saved quest', async () => {
     const ui = await connected(bindStoryEditor, {
       revision: 'one',

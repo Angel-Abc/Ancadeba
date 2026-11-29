@@ -1,12 +1,28 @@
 {
   "schema-version": "1.0.0",
   "itemTypes": {
+    "trail-biscuit": {
+      "label": "Trail biscuit",
+      "description": "A crisp oat biscuit for the coast road."
+    },
+    "beeswax-candle": {
+      "label": "Beeswax candle",
+      "description": "A candle from the village apiary."
+    },
+    "fox-charm": { "label": "Carved fox charm", "description": "A little fox whittled from pine." },
     "pin": {
       "label": "Enamel pine pin",
       "description": "A green pine tree from the village market."
     },
     "berry": { "label": "Wild berry", "description": "A freshly picked Pine Village berry." },
     "basket": { "label": "Village berry basket", "container": true }
+  },
+  "lootTables": {
+    "pine-supplies": [
+      { "id": "biscuits", "itemType": "trail-biscuit", "quantity": 2, "weight": 6 },
+      { "id": "candle", "itemType": "beeswax-candle", "quantity": 1, "weight": 3 },
+      { "id": "charm", "itemType": "fox-charm", "quantity": 1, "weight": 1 }
+    ]
   },
   "owners": {
     "player": { "label": "Player" },
