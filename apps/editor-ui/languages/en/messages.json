@@ -972,6 +972,7 @@
   "items.saveActionsFirst": "Save or discard the item-action draft before switching item types.",
   "items.behavior": "Item behavior",
   "items.canContain": "Can contain items",
+  "items.stackable": "Stack matching items",
   "items.icon": "Inventory icon",
   "items.equippedPart": "Equipped graphic part",
   "items.fitsSlot": "Fits slot {id}",

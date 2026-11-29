@@ -339,6 +339,15 @@
   margin-block: 0.25em;
 }
 
+.ancadeba-inventory button[aria-expanded]::before {
+  content: '▸' / '';
+  margin-inline-end: 0.35em;
+}
+
+.ancadeba-inventory button[aria-expanded='true']::before {
+  content: '▾' / '';
+}
+
 .ancadeba-inventory-inspection {
   margin: 0;
   overflow-wrap: anywhere;

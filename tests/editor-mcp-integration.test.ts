@@ -1038,6 +1038,7 @@ describe('MCP and shared editor integration', () => {
               description: '',
               properties: [],
               container: false,
+              stackable: false,
               equipmentSlots: [],
             },
           },

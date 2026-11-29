@@ -14,7 +14,11 @@
       "label": "Enamel pine pin",
       "description": "A green pine tree from the village market."
     },
-    "berry": { "label": "Wild berry", "description": "A freshly picked Pine Village berry." },
+    "berry": {
+      "label": "Wild berry",
+      "description": "A freshly picked Pine Village berry.",
+      "stackable": true
+    },
     "basket": { "label": "Village berry basket", "container": true }
   },
   "lootTables": {

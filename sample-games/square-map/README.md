@@ -36,15 +36,16 @@ try changes before saving.
 To try the disappearing pickup, move three tiles east from the village entrance
 to `(4, 4)`. Press **E** beside the purple **Berry basket** south at `(4, 5)`.
 You collect **four wild berries** and the basket disappears and its tile
-becomes passable. The **Backpack** panel below the movement controls shows the items.
+becomes passable. The **Backpack** panel below the movement controls shows one
+**Wild berry ×4** stack.
 Repeated interaction gives no further reward. The basket stays gone across visits
 and saves, including when saving while standing on its tile. A new game restores it.
 
 Stand beside the green ranger on the southeast patrol route and press **E** to
 accept **Berries for the ranger**. Select the quest in the journal to see how
 many wild berries you can hand in. Speak to the ranger again with the basket's
-four berries in your backpack. The ranger takes three and you keep one, then
-gives you a supply parcel. Each parcel adds one of three rewards to the backpack:
+four berries in your backpack. The ranger takes three and gives you a supply
+parcel. The backpack now shows a single **Wild berry**. Each parcel contains
 two trail biscuits (60%), one beeswax candle (30%), or one carved fox charm (10%).
 Both parcels use `pine-supplies` in `inventory/supplies.json`. Saving before
 either reward preserves its draw. Saving afterward preserves the items and the

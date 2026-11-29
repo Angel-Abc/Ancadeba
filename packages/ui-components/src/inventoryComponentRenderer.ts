@@ -8,6 +8,7 @@ import {
 } from '@ancadeba/schemas'
 import { GraphicComponentRenderer, type RenderedGraphic } from './graphicComponentRenderer.js'
 import { componentRuntimeText } from './runtimeText.js'
+import { inventoryStacks } from './inventoryStacks.js'
 import type {
   ComponentRenderContext,
   IComponentRenderer,
@@ -60,6 +61,8 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
             ),
         )),
     )
+
+    const selectable = !component.readOnly || contextual
 
     const root = document.createElement('section')
     root.className = component.readOnly
@@ -152,6 +155,9 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
     if (contextual) root.append(clearSelection)
     let destinations: Destination[] = []
     const buttons = new Map<string, HTMLButtonElement>()
+    const expandedStacks = new Set<string>()
+    const stackButtons = new Map<string, HTMLButtonElement>()
+    const memberStack = new Map<string, HTMLButtonElement>()
     const inspectionDetails = new Map<HTMLElement, GameBindingDefinition>()
     const priceBadges = new Map<HTMLElement, string>()
 
@@ -244,17 +250,41 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
       const visibleIcons = new Set<string>()
       const sections: HTMLElement[] = []
 
-      const restoreFocus =
-        selected !== undefined && buttons.get(selected) === document.activeElement
-
-      const lostButtonFocus =
-        document.activeElement?.tagName === 'BUTTON' && owners.contains(document.activeElement)
+      const focused = owners.contains(document.activeElement) ? document.activeElement : undefined
+      const focusedItem = focused?.getAttribute('data-item-id')
+      const focusedStack = focused?.getAttribute('data-stack-key')
 
       buttons.clear()
+      memberStack.clear()
+      stackButtons.clear()
       inspectionDetails.clear()
       priceBadges.clear()
 
-      const itemRow = (item: InventoryItemSnapshot, path: string): HTMLLIElement => {
+      const prependIcon = (line: HTMLElement, item: InventoryItemSnapshot, key: string) => {
+        const iconId = definition.itemTypes[item.itemType]!.icon
+        const icon = iconId && inventoryIcon(assets, iconId)
+
+        if (!icon || !iconId) return
+        let graphic = icons.get(key)
+
+        if (!graphic) {
+          graphic = renderGraphic(iconId, '', {
+            ...appearance,
+            colors: inventoryColors(item.colors, icon),
+          })
+          graphic.element.classList.add('ancadeba-inventory-icon')
+          icons.set(key, graphic)
+        }
+
+        visibleIcons.add(key)
+        line.prepend(graphic.element)
+      }
+
+      const itemRow = (
+        item: InventoryItemSnapshot,
+        path: string,
+        memberLabel?: string,
+      ): HTMLLIElement => {
         const type = definition.itemTypes[item.itemType]!
         const row = document.createElement('li')
         const line = simple ? document.createElement('div') : row
@@ -264,15 +294,15 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
           row.append(line)
         }
 
-        if (component.readOnly && !contextual) {
+        if (!selectable) {
           const name = document.createElement('span')
-          name.textContent = type.label
+          name.textContent = memberLabel ?? type.label
           line.append(name)
         } else {
           const button = document.createElement('button')
           button.type = 'button'
           button.dataset.itemId = item.id
-          button.textContent = type.label
+          button.textContent = memberLabel ?? type.label
           button.addEventListener('click', () => {
             if (contextual && scene) {
               if (selection) selection.select(scene, component.id, item.id)
@@ -285,8 +315,6 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
           line.append(button)
         }
 
-        const icon = type.icon && inventoryIcon(assets, type.icon)
-
         if (shop) {
           const badge = document.createElement('span')
           badge.className = 'ancadeba-shop-price'
@@ -294,21 +322,7 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
           line.append(badge)
         }
 
-        if (icon && type.icon) {
-          let graphic = icons.get(item.id)
-
-          if (!graphic) {
-            graphic = renderGraphic(type.icon, '', {
-              ...appearance,
-              colors: inventoryColors(item.colors, icon),
-            })
-            graphic.element.classList.add('ancadeba-inventory-icon')
-            icons.set(item.id, graphic)
-          }
-
-          visibleIcons.add(item.id)
-          line.prepend(graphic.element)
-        }
+        if (!memberLabel) prependIcon(line, item, item.id)
 
         if (type.container)
           choices.push({
@@ -322,7 +336,7 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
           const list = document.createElement('ul')
           list.setAttribute('aria-label', t('inventory.inside', { container: type.label }))
 
-          for (const child of contents) list.append(itemRow(child, `${path} / ${type.label}`))
+          appendItems(list, contents, `${path} / ${type.label}`)
           row.append(list)
         }
 
@@ -352,6 +366,67 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
         }
 
         return row
+      }
+
+      const appendItems = (
+        list: HTMLElement,
+        items: readonly InventoryItemSnapshot[],
+        path: string,
+      ) => {
+        for (const [key, members] of inventoryStacks(items, definition.itemTypes)) {
+          const first = members[0]!
+
+          if (members.length === 1) {
+            list.append(itemRow(first, path))
+            continue
+          }
+
+          const type = definition.itemTypes[first.itemType]!
+          const label = t('inventory.stack', { item: type.label, quantity: members.length })
+          const row = document.createElement('li')
+          list.append(row)
+
+          const inspectable = type.inspection && type.inspection.inline !== false && context.actions
+
+          if (!selectable && !shop && !inspectable) {
+            row.textContent = label
+          } else {
+            const toggle = document.createElement('button')
+            const expanded = expandedStacks.has(key)
+            toggle.type = 'button'
+            toggle.textContent = label
+            toggle.dataset.stackKey = key
+            toggle.setAttribute('aria-expanded', String(expanded))
+            toggle.addEventListener('click', () => {
+              if (stackButtons.get(key) !== toggle) return
+
+              if (expanded) expandedStacks.delete(key)
+              else expandedStacks.add(key)
+              update()
+            })
+            stackButtons.set(key, toggle)
+
+            for (const member of members) memberStack.set(member.id, toggle)
+            row.append(toggle)
+
+            if (expanded) {
+              const contents = document.createElement('ul')
+              contents.setAttribute('aria-label', label)
+              members.forEach((member, index) =>
+                contents.append(
+                  itemRow(
+                    member,
+                    path,
+                    t('inventory.stackMember', { item: type.label, number: index + 1 }),
+                  ),
+                ),
+              )
+              row.append(contents)
+            }
+          }
+
+          prependIcon(row, first, key)
+        }
       }
 
       for (const ownerId of component.owners) {
@@ -388,9 +463,11 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
 
         carried.className = 'ancadeba-inventory-items'
 
-        for (const item of ownerItems) {
-          if (item.placement.type === 'carried') carried.append(itemRow(item, owner.label))
-        }
+        appendItems(
+          carried,
+          ownerItems.filter((item) => item.placement.type === 'carried'),
+          owner.label,
+        )
 
         if (!carried.firstChild) {
           const empty = document.createElement(simple ? 'p' : 'li')
@@ -432,15 +509,25 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
       }
 
       owners.replaceChildren(...sections)
+
+      for (const key of expandedStacks) {
+        if (!stackButtons.has(key)) expandedStacks.delete(key)
+      }
+
       updateInspections()
       updatePrices()
       selectionChoices = choices
 
-      if (selected !== undefined && !buttons.has(selected)) selected = undefined
+      if (selected !== undefined && !buttons.has(selected) && !memberStack.has(selected))
+        selected = undefined
       syncSelection(choices)
 
-      if (restoreFocus && selected !== undefined) buttons.get(selected)?.focus()
-      else if (lostButtonFocus) context.onActionBarFocusLost?.()
+      const restore = focusedItem
+        ? (buttons.get(focusedItem) ?? memberStack.get(focusedItem))
+        : focusedStack && stackButtons.get(focusedStack)
+
+      if (restore) restore.focus()
+      else if (focused?.tagName === 'BUTTON') context.onActionBarFocusLost?.()
     }
 
     select.addEventListener('change', () => {
@@ -456,7 +543,7 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
           ? result.reason
           : t('inventory.moved', { destination: destination.label })
 
-      if (result.status === 'applied') buttons.get(selected)?.focus()
+      if (result.status === 'applied') (buttons.get(selected) ?? memberStack.get(selected))?.focus()
     })
 
     update()
@@ -482,6 +569,7 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
         unsubscribeContext?.()
         unsubscribeInspections?.()
         inspectionDetails.clear()
+        stackButtons.clear()
 
         for (const graphic of [...icons.values(), ...previews.values()]) graphic.dispose()
         root.remove()

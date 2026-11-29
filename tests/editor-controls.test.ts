@@ -7455,6 +7455,7 @@ describe('editor draft workflows', () => {
     ui.edit('New entry ID', 'sword')
     ui.click('Add item type')
     ui.edit('Fits slot hand', 'true')
+    ui.edit('Stack matching items', 'true')
     ui.edit('Item name', 'Iron sword')
     ui.edit('Inventory entry kind', 'items')
     ui.edit('New entry ID', 'pack')
@@ -7474,8 +7475,8 @@ describe('editor draft workflows', () => {
     expect(ui.read().inventory).toMatchObject({
       owners: { player: { label: 'Hero', equipmentSlots: { hand: 'Hand' } } },
       itemTypes: {
-        bag: { container: true },
-        sword: { label: 'Iron sword', equipmentSlots: ['hand'] },
+        bag: { container: true, stackable: false },
+        sword: { label: 'Iron sword', equipmentSlots: ['hand'], stackable: true },
       },
       items: {
         pack: { placement: { type: 'carried', owner: 'player' } },

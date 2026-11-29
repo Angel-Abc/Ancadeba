@@ -972,6 +972,7 @@
   "items.saveActionsFirst": "Sla het concept van de voorwerpacties op of verwerp het voordat je van voorwerptype wisselt.",
   "items.behavior": "Gedrag van voorwerp",
   "items.canContain": "Kan voorwerpen bevatten",
+  "items.stackable": "Gelijke voorwerpen stapelen",
   "items.icon": "Inventarispictogram",
   "items.equippedPart": "Illustratieonderdeel bij uitrusten",
   "items.fitsSlot": "Past in slot {id}",

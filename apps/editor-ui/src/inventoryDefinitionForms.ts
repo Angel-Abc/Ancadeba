@@ -67,6 +67,12 @@ export function inventoryDefinitionForms(
         type.container = value === 'true'
       }),
       fieldPath(
+        select(t('items.stackable'), String(type.stackable), yesNoChoices(t), (value) => {
+          type.stackable = value === 'true'
+        }),
+        'stackable',
+      ),
+      fieldPath(
         select(
           t('items.icon'),
           type.icon ?? '',

@@ -91,6 +91,7 @@ export const inventoryItemTypeSchema = itemPresentationSchema.safeExtend({
   combatEffects: equipmentCombatEffectsSchema.optional(),
   use: itemUseSchema.optional(),
   container: z.boolean().default(false),
+  stackable: z.boolean().default(false),
   equipmentSlots: z.array(gameIdSchema).default([]),
   icon: gameIdSchema.optional(),
   wornPart: gameIdSchema.optional(),

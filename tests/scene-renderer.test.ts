@@ -4837,7 +4837,11 @@ describe('scene renderer', () => {
       flush(engine)
       expect(basket.hidden).toBe(true)
       expect(basket.unavailable).toBe(true)
-      expect(backpack().textContent.match(/Wild berry/g)).toHaveLength(4)
+      expect(
+        backpack()
+          .querySelector('.ancadeba-inventory-items')!
+          .children.map((row) => row.textContent),
+      ).toEqual(['Wild berry ×4'])
       expect(document.activeElement).toBe(mapView)
       expect(target.find((element) => element.dataset.actionBarSlot === '12')!.unavailable).toBe(
         true,
@@ -4858,7 +4862,11 @@ describe('scene renderer', () => {
       expect(
         target.find((element) => element.dataset.mapObject === 'village-berries')!.hidden,
       ).toBe(true)
-      expect(backpack().textContent.match(/Wild berry/g)).toHaveLength(4)
+      expect(
+        backpack()
+          .querySelector('.ancadeba-inventory-items')!
+          .children.map((row) => row.textContent),
+      ).toEqual(['Wild berry ×4'])
       lifecycle.startGame()
       lifecycle.enterScene('exploration', {
         map: 'village',
@@ -4871,6 +4879,123 @@ describe('scene renderer', () => {
       expect(backpack().textContent).not.toContain('Wild berry')
     },
   )
+
+  it('restores the four-berry stack and keeps the remaining berry and a single ranger reward after a cold load', async () => {
+    const loader = new GameLoader(new JsonResourceLoader(squareMapSource, logger))
+    const storage = new Map<string, string>()
+
+    const saveStore = {
+      read: (id: string) => storage.get(id),
+      write: (id: string, value: string) => storage.set(id, value),
+    }
+
+    const launch = async () => {
+      const target = new TestDocument().createElement('main')
+
+      const engine = new Engine(
+        loader,
+        new DomEngineHost(target.asElement()),
+        logger,
+        () => new MessageBus<EngineMessages>(),
+        { ...timing, saveStore },
+      )
+
+      onTestFinished(() => engine.stop())
+      await engine.start()
+
+      return { engine, target }
+    }
+
+    let run = await launch()
+    const game = () => run.engine.lifecycle!.currentGame!
+    const backpack = () => run.target.find((node) => node.dataset.componentId === 'backpack')!
+
+    const berryRows = () =>
+      backpack()
+        .querySelector('.ancadeba-inventory-items')!
+        .children.map((row) => row.textContent)
+        .filter((text) => text.startsWith('Wild berry'))
+
+    const stackButton = () => backpack().find((node) => node.dataset.stackKey !== undefined)!
+
+    const place = (x: number) =>
+      run.engine.lifecycle!.enterScene('exploration', {
+        mapView: 'world-map',
+        map: 'village',
+        position: { x, y: 4 },
+      })
+
+    const interact = () => {
+      run.engine.input!.pressKey('KeyE')
+      run.engine.input!.releaseKey('KeyE')
+      flush(run.engine)
+    }
+
+    const reload = async () => {
+      expect(run.engine.saves!.save()).toBe(true)
+      run.engine.stop()
+      run = await launch()
+      expect(run.engine.saves!.load()).toBe(true)
+      flush(run.engine)
+    }
+
+    place(4)
+    interact()
+    expect(berryRows()).toEqual(['Wild berry ×4'])
+    await reload()
+    expect(berryRows()).toEqual(['Wild berry ×4'])
+    expect(stackButton().getAttribute('aria-expanded')).toBe('false')
+
+    // Open the stack and select one exact copy. Moving it splits the displayed counts.
+    stackButton().focus()
+    stackButton().click()
+    expect(stackButton().getAttribute('aria-expanded')).toBe('true')
+    const berry = backpack().find((node) => node.dataset.itemId === 'berry-1')!
+    berry.click()
+    expect(
+      game().inventorySelection!.get(run.engine.lifecycle!.activeScene!, 'backpack')?.item,
+    ).toBe('berry-1')
+    game().inventory!.move('berry-basket', { type: 'carried', owner: 'player' })
+    game().inventory!.move('berry-1', { type: 'inside', container: 'berry-basket' })
+    expect(stackButton().getAttribute('aria-expanded')).toBe('true')
+    stackButton().click()
+    expect(berryRows()).toEqual(['Wild berry ×3'])
+    expect(
+      backpack().find((node) => node.getAttribute('aria-label') === 'Inside Village berry basket')!
+        .textContent,
+    ).toBe('Wild berry')
+
+    place(7)
+    interact()
+    expect(game().quests!.snapshot('ranger-berries')?.status).toBe('ready')
+    game().inventory!.move('berry-1', { type: 'carried', owner: 'player' })
+    expect(berryRows()).toEqual(['Wild berry ×4'])
+    interact()
+    expect(berryRows()).toEqual(['Wild berry'])
+    expect(backpack().find((node) => node.dataset.itemId === 'berry-4')).toBeDefined()
+    const settled = game().inventory!.snapshot
+    expect(
+      settled.filter(
+        (item) =>
+          item.itemType === 'berry' &&
+          item.placement.type === 'carried' &&
+          item.placement.owner === 'ranger',
+      ),
+    ).toHaveLength(3)
+    expect(settled.some((item) => item.id.startsWith('loot-draw-'))).toBe(true)
+    const draw = game().loot!.save()
+    expect(Object.values(draw.counts)).toEqual([1])
+    await reload()
+    expect(berryRows()).toEqual(['Wild berry'])
+    interact()
+    expect(
+      run.target.find((node) => node.dataset.componentId === 'interaction-result')!.textContent,
+    ).toContain('already brought')
+    expect(berryRows()).toEqual(['Wild berry'])
+    expect(game().quests!.snapshot('ranger-berries')?.status).toBe('completed')
+    expect(game().inventory!.snapshot).toEqual(settled)
+    expect(game().loot!.save()).toEqual(draw)
+  })
 
   it('repaints the chest sprite after looting, including a graphics lease that resolves after the state change', async () => {
     const game = await new GameLoader(new JsonResourceLoader(squareMapSource, logger)).load()

@@ -1713,6 +1713,12 @@ compatible equipment slots. Existing equipment bonuses, shared item-use abilitie
 and translation fields are available in the same form; item actions and inspection
 links remain under Rules.
 
+Enable **Stack matching items** (`stackable: true`) to show copies of a type
+with identical color overrides in one inventory row. Copies must be carried
+by the same owner or sit directly inside the same container. Containers and
+equipped items have individual rows. In interactive panels, expand a stack to
+select a particular copy. Each copy keeps its own ID for actions and quest hand-ins.
+
 Choose **Starting items**, enter a unique instance ID, and choose **Add starting
 item**. Select its type and a **Starting placement**: carried by an owner,
 equipped in a compatible slot, or inside another container. Optional color
