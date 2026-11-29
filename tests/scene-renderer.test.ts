@@ -4612,6 +4612,14 @@ describe('scene renderer', () => {
       flush(engine)
       expect(panel().textContent).toContain('Piece of rope 1/1')
       expect(craft().disabled).toBe(false)
+      const inventory = lifecycle.currentGame!.inventory!
+      const reservation = { encounter: 'fight' }
+      expect(inventory.reserveItem!('driftwood', reservation)).toBeUndefined()
+      expect(craft().disabled).toBe(true)
+      expect(panel().textContent).toContain('Driftwood 0/1')
+      inventory.releaseItems!(reservation)
+      expect(craft().disabled).toBe(false)
+      expect(panel().textContent).toContain('Driftwood 1/1')
       craft().click()
       expect(panel().textContent).toContain('Added Fishing rod to inventory.')
       expect(craft().disabled).toBe(true)

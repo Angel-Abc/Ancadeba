@@ -26,6 +26,7 @@ import {
   combatLibrarySchema,
   characterProfileSchema,
   sceneComponentSchema,
+  sceneSchema,
   textComponentSchema,
   questSchema,
 } from '@ancadeba/schemas'
@@ -7629,6 +7630,20 @@ describe('scene inspector registry', () => {
   it('replays saved exploration journeys, edits a checkpoint, and reopens the saved draft', async () => {
     const ui = panel()
     let source = await sample('square-map')
+    const file = 'scenes/exploration.json'
+    const scene = sceneSchema.parse(source.documents[file])
+    const map = scene.components.find((component) => component.type === 'map-view')
+
+    if (!map) throw new Error('Missing sample map')
+    scene.components.unshift({
+      ...map,
+      id: 'overview',
+      interactive: false,
+      followPlayer: false,
+      destinationMovement: false,
+      placement: { row: ++scene.screen.grid.rows, column: 1, rowSpan: 1, columnSpan: 1 },
+    })
+    source = { ...source, documents: { ...source.documents, [file]: scene } }
     let view = inspectProject(source)
     const state = () => ({ ...ui.initial, view, preserveDrafts: true })
 
@@ -7680,7 +7695,10 @@ describe('scene inspector registry', () => {
     ui.edit('ID', 'test-road')
     ui.edit('Scenario name', 'Test road')
     ui.click('Save scenario')
-    expect(view.scenes[0]!.explorationScenarios!['test-road']?.label).toBe('Test road')
+    expect(view.scenes[0]!.explorationScenarios!['test-road']).toMatchObject({
+      label: 'Test road',
+      mapView: 'world-map',
+    })
     ui.click('Delete scenario')
     await vi.waitFor(() =>
       expect(view.scenes[0]!.explorationScenarios).not.toHaveProperty('test-road'),

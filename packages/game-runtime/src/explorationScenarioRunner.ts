@@ -134,16 +134,36 @@ function coordinates({ x, y }: MapPosition) {
 
 function checkValue(
   check: ExplorationExpectation,
-  ctx: ReplayContext,
+  lifecycle: IGameLifecycle,
+  view: string,
   applied: Map<string, number>,
 ) {
-  const { scene, map, view, movement } = ctx
+  if (check.type === 'state') {
+    const binding = lifecycle.currentGame?.bindings?.read({
+      source: 'game.state',
+      path: check.path,
+    })
+
+    if (binding?.status !== 'resolved')
+      throw new Error('Unavailable state: ' + check.path.join('.'))
+
+    return [check.value, binding.value]
+  }
+
+  if (check.type === 'action-count') {
+    if (!Object.hasOwn(lifecycle.currentGame?.data.rules?.actions ?? {}, check.action))
+      throw new Error('Unknown authored action: ' + check.action)
+
+    return [check.value, applied.get(check.action) ?? 0]
+  }
+
+  const { scene, map, mapId, movement } = context(lifecycle, view)
 
   switch (check.type) {
     case 'location':
       return [
         { map: check.map, position: coordinates(check.position) },
-        { map: ctx.mapId, position: coordinates(movement.getPosition(scene, view)!) },
+        { map: mapId, position: coordinates(movement.getPosition(scene, view)!) },
       ]
     case 'object-position': {
       const object = map.objects?.find(({ id }) => id === check.object)
@@ -171,21 +191,6 @@ function checkValue(
 
       return [check.value, movement.tileVisibility(map, x, y)]
     }
-
-    case 'state': {
-      const binding = scene.game.bindings?.read({ source: 'game.state', path: check.path })
-
-      if (binding?.status !== 'resolved')
-        throw new Error('Unavailable state: ' + check.path.join('.'))
-
-      return [check.value, binding.value]
-    }
-
-    case 'action-count':
-      if (!Object.hasOwn(scene.game.data.rules?.actions ?? {}, check.action))
-        throw new Error('Unknown authored action: ' + check.action)
-
-      return [check.value, applied.get(check.action) ?? 0]
   }
 }
 
@@ -280,7 +285,7 @@ export async function runExplorationScenario(
       if (failure) throw new Error(failure)
 
       for (const check of step.expect ?? []) {
-        const [expected, actual] = checkValue(check, context(lifecycle, view), applied)
+        const [expected, actual] = checkValue(check, lifecycle, view, applied)
         const passed = JSON.stringify(expected) === JSON.stringify(actual)
         current.checks.push({ check, expected, actual, passed })
 

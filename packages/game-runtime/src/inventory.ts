@@ -25,8 +25,9 @@ export interface InventoryReservation {
 
 export interface IGameInventory {
   prepareTransaction?(changes: InventoryChanges): PreparedInventoryTransfer | undefined
-  reserveItem?(item: string, token: InventoryReservation): string | undefined
-  releaseItems?(token: InventoryReservation, item?: string): void
+  /** Reservation changes notify subscribers immediately. Combat can defer delivery until its plan is committed. */
+  reserveItem?(item: string, token: InventoryReservation, notify?: 'defer'): string | undefined
+  releaseItems?(token: InventoryReservation, item?: string, notify?: 'defer'): void
   isReserved?(item: string): boolean
   /** Publish a completed batch of reservation changes, after the combat plan is updated. */
   notifyReservations?(): void
@@ -434,16 +435,22 @@ export class GameInventory implements IGameInventory {
     return this.prepareBatch(staged)
   }
 
-  reserveItem(item: string, token: InventoryReservation): string | undefined {
+  reserveItem(item: string, token: InventoryReservation, notify?: 'defer'): string | undefined {
     if (this.disposed || !this.items.has(item)) return this.t('inventory.itemUnavailable')
 
     if (this.reservations.has(item)) return this.t('inventory.reserved')
     this.reservations.set(item, token)
+
+    if (notify !== 'defer') this.notify()
   }
 
-  releaseItems(token: InventoryReservation, item?: string): void {
+  releaseItems(token: InventoryReservation, item?: string, notify?: 'defer'): void {
+    const before = this.reservations.size
+
     for (const [id, owner] of this.reservations)
       if (owner === token && (item === undefined || item === id)) this.reservations.delete(id)
+
+    if (notify !== 'defer' && this.reservations.size !== before) this.notify()
   }
 
   isReserved(item: string): boolean {

@@ -61,6 +61,54 @@ describe('exploration scenario replay', () => {
     expect(await repeat()).toEqual(results)
   })
 
+  it('checks playthrough state and action counts after entering a scene without a map', async () => {
+    const { view, scene } = await squareMap()
+
+    const room = sceneSchema.parse({
+      ...scene,
+      id: 'room',
+      components: [],
+      explorationScenarios: undefined,
+    })
+
+    view.scenes.push(room)
+    view.game!.scenes.push(room.id)
+    const bar = scene.components.find((component) => component.type === 'action-bar')
+
+    if (!bar) throw new Error('Missing sample action bar')
+    bar.slots['10']!.action = { type: 'enter-scene', scene: room.id }
+
+    const result = await runExplorationScenario(explorationProject(view), scene.id, {
+      label: 'Enter room',
+      mapView: 'world-map',
+      steps: [
+        { id: 'read', command: { type: 'interact', object: 'coast-signpost' } },
+        {
+          id: 'enter',
+          command: { type: 'activate-slot', bar: bar.id, slot: '10' },
+          expect: [
+            { type: 'state', path: ['coins'], value: 0 },
+            { type: 'action-count', action: 'read-signpost', value: 1 },
+          ],
+        },
+      ],
+    })
+
+    expect(result).toMatchObject({
+      status: 'passed',
+      steps: [
+        { id: 'read' },
+        {
+          id: 'enter',
+          checks: [
+            { actual: 0, passed: true },
+            { actual: 1, passed: true },
+          ],
+        },
+      ],
+    })
+  })
+
   it('reports changed terrain cost at the route checkpoint before walking', async () => {
     const { view, scene, scenarios } = await squareMap()
     const coast = view.maps!.coast!

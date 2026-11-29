@@ -90,12 +90,15 @@ export function explorationScenarioEditor(
     draw()
   }
 
+  function playableMapViews(scene: SceneDefinition) {
+    return scene.components.filter(
+      (component) =>
+        component.type === 'map-view' && component.interactive !== false && component.playerSpawn,
+    )
+  }
+
   function create() {
     if (!scene || dirty) return
-
-    const mapView =
-      scene.components.find((component) => component.type === 'map-view' && component.playerSpawn)
-        ?.id ?? ''
 
     draft = {
       sceneId: scene.id,
@@ -103,7 +106,7 @@ export function explorationScenarioEditor(
       id: '',
       scenario: {
         label: '',
-        mapView,
+        mapView: playableMapViews(scene)[0]?.id ?? '',
         steps: [{ id: 'step-1', command: { type: 'move', direction: 'east' } }],
       },
     }
@@ -273,14 +276,7 @@ export function explorationScenarioEditor(
         c.select(
           t('exploration.view'),
           scenario.mapView,
-          scene.components
-            .filter(
-              (component) =>
-                component.type === 'map-view' &&
-                component.interactive !== false &&
-                component.playerSpawn,
-            )
-            .map(({ id }) => id),
+          playableMapViews(scene).map(({ id }) => id),
           (v) => (scenario.mapView = v),
         ),
         c.select(

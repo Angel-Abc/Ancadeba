@@ -518,6 +518,27 @@ describe('combat item planning', () => {
       expect(result.cooldowns.player?.heal).toBeUndefined()
     },
   )
+  it('publishes item availability with the completed plan when health ends combat', async () => {
+    const t = await setup()
+    t.enter()
+    t.select('potion')
+    const inventory = t.game().inventory!
+    const observations: { reserved: boolean; planned: number }[] = []
+    inventory.subscribeChanges(() => {
+      observations.push({
+        reserved: inventory.isReserved!('potion'),
+        planned: t.snapshot().plan.length,
+      })
+    })
+    t.activate()
+    t.set('hp', 0)
+    expect(t.snapshot().outcome).toBe('defeat')
+    expect(observations).toEqual([
+      { reserved: true, planned: 1 },
+      { reserved: false, planned: 0 },
+    ])
+  })
+
   it('queues exact instances, locks their ancestors, and releases reservations through Undo and Clear', async () => {
     const t = await setup()
     t.enter()

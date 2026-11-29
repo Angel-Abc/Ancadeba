@@ -403,7 +403,7 @@ export class GameCombat implements IGameCombat {
             !item ||
             item.itemType !== entry.itemType ||
             !this.inventory?.reserveItem ||
-            this.inventory.reserveItem(entry.item, session.itemReservation)
+            this.inventory.reserveItem(entry.item, session.itemReservation, 'defer')
           )
             throw new Error('Invalid saved item reservation')
 
@@ -798,8 +798,6 @@ export class GameCombat implements IGameCombat {
         if (outcome) {
           session.outcome = outcome
 
-          this.inventory?.releaseItems?.(session.itemReservation)
-
           session.plan = []
 
           session.statuses = {}
@@ -813,6 +811,7 @@ export class GameCombat implements IGameCombat {
           session.log.push({ type: outcome })
 
           session.log = session.log.slice(-definition.logCapacity)
+          this.inventory?.releaseItems?.(session.itemReservation)
         }
       }
 
@@ -1400,7 +1399,7 @@ export class GameCombat implements IGameCombat {
 
       if (!item || !use || !this.inventory?.reserveItem) return
 
-      if (this.inventory.reserveItem(command.item, session.itemReservation)) return
+      if (this.inventory.reserveItem(command.item, session.itemReservation, 'defer')) return
 
       session.itemVersions.set(command.item, {})
 
@@ -1437,7 +1436,7 @@ export class GameCombat implements IGameCombat {
         const removed = session.plan.pop()
 
         if (removed?.item) {
-          this.inventory?.releaseItems?.(session.itemReservation, removed.item)
+          this.inventory?.releaseItems?.(session.itemReservation, removed.item, 'defer')
 
           session.itemVersions.set(removed.item, {})
         }
@@ -1446,7 +1445,7 @@ export class GameCombat implements IGameCombat {
           session.reservations.set(removed.move, {})
       }
     } else if (command.type === 'clear') {
-      this.inventory?.releaseItems?.(session.itemReservation)
+      this.inventory?.releaseItems?.(session.itemReservation, undefined, 'defer')
 
       for (const move of session.plan) if (move.item) session.itemVersions.set(move.item, {})
 
@@ -1457,7 +1456,7 @@ export class GameCombat implements IGameCombat {
 
       session.escape = false
     } else if (command.type === 'escape') {
-      this.inventory?.releaseItems?.(session.itemReservation)
+      this.inventory?.releaseItems?.(session.itemReservation, undefined, 'defer')
 
       for (const move of session.plan) if (move.item) session.itemVersions.set(move.item, {})
 
@@ -1644,7 +1643,7 @@ export class GameCombat implements IGameCombat {
 
       session.enemies = enemies
 
-      this.inventory?.releaseItems?.(session.itemReservation)
+      this.inventory?.releaseItems?.(session.itemReservation, undefined, 'defer')
 
       session.plan = []
 
@@ -1936,7 +1935,7 @@ export class GameCombat implements IGameCombat {
     this.cleanups.length = 0
 
     for (const session of this.sessions.values())
-      this.inventory?.releaseItems?.(session.itemReservation)
+      this.inventory?.releaseItems?.(session.itemReservation, undefined, 'defer')
 
     this.sessions.clear()
 
