@@ -1,4 +1,5 @@
 import { dataFileDirectory } from './dataFileDirectory.js'
+import { explorationScenarioEditor } from './explorationScenarioEditor.js'
 import type { OpenSceneComponent } from './componentShortcuts.js'
 import { type ProjectSectionDefinition } from './projectSectionRegistry.js'
 import { builtinSectionDefinitions } from './projectBuiltinSections.js'
@@ -671,6 +672,7 @@ export function createProjectSections({
   )
 
   const directory = treeElement && root.querySelector<HTMLElement>('#data-file-directory')
+  const exploration = treeElement && root.querySelector<HTMLElement>('#exploration-scenarios')
 
   const registrations = builtinSectionDefinitions({
     root,
@@ -712,6 +714,20 @@ export function createProjectSections({
         },
     ),
     ...registrations.filter((entry) => !entry.tree),
+    ...(exploration
+      ? [
+          {
+            create: () =>
+              explorationScenarioEditor(
+                exploration,
+                t,
+                (command) => controller.save(command),
+                refreshDrafts,
+                confirmDelete,
+              ),
+          },
+        ]
+      : []),
     ...(directory ? [{ create: () => dataFileDirectory(directory, t, visit) }] : []),
     {
       create: () => ({

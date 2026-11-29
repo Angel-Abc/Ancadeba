@@ -26,6 +26,8 @@ export * from './map.js'
 
 export * from './mapSight.js'
 
+export * from './explorationScenario.js'
+
 export * from './bindings.js'
 
 export * from './rules.js'

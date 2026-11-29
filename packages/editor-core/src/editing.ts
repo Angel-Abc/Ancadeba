@@ -194,6 +194,31 @@ export function applyCommand(project: ProjectSnapshot, input: EditorCommand): Co
       scenes: [...game.scenes, command.scene.id],
     }
     changedFiles.push(file, 'game.json')
+  } else if (
+    command.type === 'scene.upsertExplorationScenario' ||
+    command.type === 'scene.removeExplorationScenario'
+  ) {
+    const file = `scenes/${command.sceneId}.json`
+
+    if (!game.scenes.includes(command.sceneId))
+      throw new EditorError(404, 'scene_not_found', 'Scene does not exist')
+    const source = object(documents[file])
+    const scenarios = { ...object(source.explorationScenarios ?? {}) }
+
+    if (command.type === 'scene.upsertExplorationScenario')
+      scenarios[command.scenarioId] = command.scenario
+    else {
+      if (!Object.hasOwn(scenarios, command.scenarioId))
+        throw new EditorError(404, 'scenario_not_found', 'Scenario does not exist')
+      delete scenarios[command.scenarioId]
+    }
+
+    const updated = { ...source }
+
+    if (Object.keys(scenarios).length) updated.explorationScenarios = scenarios
+    else delete updated.explorationScenarios
+    documents[file] = updated
+    changedFiles.push(file)
   } else if (command.type === 'scene.updateMetadata' || command.type === 'scene.updateLayout') {
     if (!game.scenes.includes(command.sceneId))
       throw new EditorError(404, 'scene_not_found', 'Scene does not exist')

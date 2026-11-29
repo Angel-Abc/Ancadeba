@@ -3,6 +3,84 @@
   "id": "exploration",
   "title": "Coast Road and Pine Village",
   "type": "game",
+  "explorationScenarios": {
+    "coast-gate-and-village-chest": {
+      "label": "Coast gate and village chest",
+      "mapView": "world-map",
+      "steps": [
+        {
+          "id": "preview-gate",
+          "expect": [
+            { "type": "location", "map": "coast", "position": { "x": 9, "y": 4 } },
+            { "type": "route", "to": { "x": 8, "y": 2 }, "steps": 3, "timeMs": 450 }
+          ]
+        },
+        {
+          "id": "walk-to-gate",
+          "command": { "type": "walk-to", "position": { "x": 8, "y": 2 } },
+          "expect": [{ "type": "location", "map": "village", "position": { "x": 1, "y": 4 } }]
+        },
+        {
+          "id": "approach-chest",
+          "command": { "type": "move", "direction": "east" },
+          "expect": [{ "type": "location", "map": "village", "position": { "x": 2, "y": 4 } }]
+        },
+        {
+          "id": "open-chest",
+          "command": { "type": "interact", "object": "village-chest" },
+          "expect": [
+            { "type": "state", "path": ["chestOpened"], "value": true },
+            { "type": "state", "path": ["coins"], "value": 25 }
+          ]
+        },
+        {
+          "id": "reopen-chest",
+          "command": { "type": "interact", "object": "village-chest" },
+          "expect": [
+            { "type": "state", "path": ["coins"], "value": 25 },
+            {
+              "type": "state",
+              "path": ["interactionMessage"],
+              "value": "The chest is empty. You already collected its coins."
+            }
+          ]
+        }
+      ]
+    },
+    "caravan-discovery": {
+      "label": "Caravan discovery",
+      "mapView": "world-map",
+      "start": { "map": "village", "position": { "x": 6, "y": 2 } },
+      "steps": [
+        {
+          "id": "behind-house",
+          "command": { "type": "advance-time", "ms": 6000 },
+          "expect": [
+            { "type": "object-position", "object": "caravan", "position": { "x": 7, "y": 4 } },
+            { "type": "visibility", "position": { "x": 7, "y": 4 }, "value": "unexplored" },
+            { "type": "action-count", "action": "discover-caravan", "value": 0 }
+          ]
+        },
+        {
+          "id": "first-sighting",
+          "command": { "type": "advance-time", "ms": 1500 },
+          "expect": [
+            { "type": "object-position", "object": "caravan", "position": { "x": 6, "y": 4 } },
+            { "type": "visibility", "position": { "x": 6, "y": 4 }, "value": "visible" },
+            { "type": "action-count", "action": "discover-caravan", "value": 1 }
+          ]
+        },
+        {
+          "id": "wait-in-view",
+          "command": { "type": "activate-slot", "bar": "movement-bar", "slot": "10" },
+          "expect": [
+            { "type": "action-count", "action": "wait", "value": 1 },
+            { "type": "action-count", "action": "discover-caravan", "value": 1 }
+          ]
+        }
+      ]
+    }
+  },
   "screen": {
     "type": "grid",
     "grid": {

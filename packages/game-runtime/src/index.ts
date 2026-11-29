@@ -191,6 +191,8 @@ export * from './combatSimulation.js'
 
 export * from './combatScenarioRunner.js'
 
+export * from './explorationScenarioRunner.js'
+
 export * from './combatSimulationSetup.js'
 
 export * from './combatValues.js'

@@ -383,13 +383,15 @@ describe('editor core', () => {
   })
 
   it('publishes machine-readable requests and examples for every command', () => {
-    expect(capabilities.commands).toHaveLength(62)
+    expect(capabilities.commands).toHaveLength(64)
     expect(capabilities.commands.map((command) => command.type)).toEqual(
       expect.arrayContaining([
         'game.upsertChoice',
         'game.removeChoice',
         'combat.upsertSimulationScenario',
         'combat.removeSimulationScenario',
+        'scene.upsertExplorationScenario',
+        'scene.removeExplorationScenario',
       ]),
     )
     expect(capabilities.requestSchema).toHaveProperty('properties')

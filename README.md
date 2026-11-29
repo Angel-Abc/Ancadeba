@@ -494,6 +494,15 @@ Inspect `maps/coast.json`, `maps/village.json`, and `rules/travel.json` to see h
 the exits are authored. See the [sample guide](sample-games/square-map/README.md)
 for a walkthrough. For a standalone copy, run `pnpm export:game sample-games/square-map`.
 
+Select a game scene in the editor to author **Exploration scenarios**. Each replay
+starts a fresh playthrough at the scene spawn or a specified map tile. Steps can
+move one tile, walk to a destination, interact with an object, activate an action
+bar slot, or advance gameplay time. Add checkpoints to verify player or object
+positions, route length and travel time, tile visibility, state values, and
+applied action counts. **Replay draft** tests unsaved scenario edits against the
+saved project. **Run all saved scenarios** runs every journey on that scene and
+reports the elapsed time and expected and observed values at each checkpoint.
+
 Choose **Maps** in the editor's Edit or Split layout to create and edit maps
 visually. **New map** sets its ID and size; the terrain palette controls colors,
 walkability, and movement time. Import image sheets in Assets and add them in

@@ -30,6 +30,7 @@ const presentationFields = new Set([
   'equipmentSlotKeys',
   'languages',
   'simulationScenarios',
+  'explorationScenarios',
 ])
 
 /**

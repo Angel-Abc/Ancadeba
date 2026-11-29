@@ -11,6 +11,14 @@ map shows the interaction result and coin balance.
 
 ## Try the round trip
 
+To replay the journeys in the editor, select **Scenes → Coast Road and Pine Village**
+and open **Exploration scenarios**. **Run all saved scenarios** runs both journeys
+with a fresh player each time. **Coast gate and village chest** checks the gate
+route and opens the chest twice. **Caravan discovery** watches the wagon pass
+behind a house and checks that its discovery action fires once when it comes
+into view. Select a journey to edit its steps and choose **Replay draft** to
+try changes before saving.
+
 1. Start on Coast Road at `(9, 4)`. Press **E** to read the signpost directly
    north at `(9, 3)`; it gives directions to Pine Village.
 2. Select the gold gate at `(8, 2)`. The route dots lead around the signpost. The

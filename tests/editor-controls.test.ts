@@ -1,5 +1,6 @@
 import { bindAppearanceLibrary } from '../apps/editor-ui/src/appearanceLibraryForm.js'
 import { bindChoiceLibrary } from '../apps/editor-ui/src/choiceLibrary.js'
+import { explorationScenarioEditor } from '../apps/editor-ui/src/explorationScenarioEditor.js'
 import { bindCharacterProfileForm } from '../apps/editor-ui/src/characterProfileForm.js'
 import { bindFormLibrary } from '../apps/editor-ui/src/formLibrary.js'
 import { bindStoryEditor } from '../apps/editor-ui/src/storyEditor.js'
@@ -7624,6 +7625,67 @@ describe('scene inspector registry', () => {
 
     return { revision: 'inspector', documents }
   }
+
+  it('replays saved exploration journeys, edits a checkpoint, and reopens the saved draft', async () => {
+    const ui = panel()
+    let source = await sample('square-map')
+    let view = inspectProject(source)
+    const state = () => ({ ...ui.initial, view, preserveDrafts: true })
+
+    const editor = explorationScenarioEditor(
+      ui.root.asElement(),
+      editorLocalization().t,
+      async (command) => {
+        ui.commands.push(command)
+        source = applyCommand(source, command).project
+        view = inspectProject(source)
+        editor.render?.({ ...state(), lastCommand: command.type }, true)
+      },
+      () => {},
+      () => true,
+    )
+
+    const selection = () =>
+      projectSelection(
+        {
+          key: 'scene:exploration',
+          kind: 'scene',
+          section: 'scenes',
+          id: 'exploration',
+          label: 'Exploration',
+        },
+        view,
+      )
+
+    editor.render?.(state(), true)
+    editor.activate?.(selection())
+    ui.click('Run all saved scenarios')
+    await vi.waitFor(() => expect(ui.root.textContent).toContain('Caravan discovery · Passed'))
+    expect(ui.root.textContent).toContain('Coast gate and village chest · Passed')
+    ui.edit('Gameplay time (ms)', '400')
+    expect(editor.hasDrafts?.()).toBe(true)
+    expect(ui.root.textContent).not.toContain('Coast gate and village chest · Passed')
+    ui.click('Replay draft')
+    await vi.waitFor(() =>
+      expect(ui.root.textContent).toContain('Coast gate and village chest · Failed checks'),
+    )
+    expect(ui.root.textContent).toContain('Observed value {"timeMs":450')
+    expect(ui.commands).toHaveLength(0)
+    ui.click('Save scenario')
+    expect(editor.hasDrafts?.()).toBe(false)
+    ui.edit('Simulation scenario', 'caravan-discovery')
+    ui.edit('Simulation scenario', 'coast-gate-and-village-chest')
+    expect(ui.field('Gameplay time (ms)').value).toBe('400')
+    ui.click('New scenario')
+    ui.edit('ID', 'test-road')
+    ui.edit('Scenario name', 'Test road')
+    ui.click('Save scenario')
+    expect(view.scenes[0]!.explorationScenarios!['test-road']?.label).toBe('Test road')
+    ui.click('Delete scenario')
+    await vi.waitFor(() =>
+      expect(view.scenes[0]!.explorationScenarios).not.toHaveProperty('test-road'),
+    )
+  })
 
   it('authors a form and keeps player preview edits out of the saved definition', async () => {
     const ui = panel()

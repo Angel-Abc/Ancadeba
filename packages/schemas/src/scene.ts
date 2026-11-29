@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { explorationScenarioIdSchema, explorationScenarioSchema } from './explorationScenario.js'
 import { dialogueCommandSchema, questOperationSchema } from './story.js'
 import { questStatusSchema } from './storyConditions.js'
 import { gameIdSchema } from './game.js'
@@ -725,9 +726,19 @@ export const sceneSchema = z
       }),
     }),
     components: z.array(sceneComponentSchema),
+    explorationScenarios: z
+      .record(explorationScenarioIdSchema, explorationScenarioSchema)
+      .optional(),
   })
   .superRefine((scene, context) => {
     const { rows, columns } = scene.screen.grid
+
+    if (scene.explorationScenarios && scene.type !== 'game')
+      context.addIssue({
+        code: 'custom',
+        path: ['explorationScenarios'],
+        message: 'Exploration scenarios require a game scene',
+      })
 
     if (!scene.title && !scene.titleKey)
       context.addIssue({

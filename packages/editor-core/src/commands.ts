@@ -47,6 +47,8 @@ import {
   inventoryComponentSchema,
   combatSourceSchema,
   combatSimulationScenarioSchema,
+  explorationScenarioIdSchema,
+  explorationScenarioSchema,
   combatLibrarySchema,
   combatReferenceSchema,
   combatComponentSchema,
@@ -123,6 +125,17 @@ export const commandSchema = z.discriminatedUnion('type', [
     sceneId: gameIdSchema,
     rows: z.number().int().positive(),
     columns: z.number().int().positive(),
+  }),
+  z.strictObject({
+    type: z.literal('scene.upsertExplorationScenario'),
+    sceneId: gameIdSchema,
+    scenarioId: explorationScenarioIdSchema,
+    scenario: explorationScenarioSchema,
+  }),
+  z.strictObject({
+    type: z.literal('scene.removeExplorationScenario'),
+    sceneId: gameIdSchema,
+    scenarioId: explorationScenarioIdSchema,
   }),
   z.strictObject({
     type: z.literal('assets.upsertImage'),
@@ -436,6 +449,27 @@ export const capabilities = {
   version: 1,
   requestSchema: z.toJSONSchema(commandRequestSchema),
   commands: [
+    {
+      type: 'scene.upsertExplorationScenario',
+      example: {
+        type: 'scene.upsertExplorationScenario',
+        sceneId: 'village',
+        scenarioId: 'east-road',
+        scenario: {
+          label: 'East road',
+          mapView: 'world-map',
+          steps: [{ id: 'east', command: { type: 'move', direction: 'east' } }],
+        },
+      },
+    },
+    {
+      type: 'scene.removeExplorationScenario',
+      example: {
+        type: 'scene.removeExplorationScenario',
+        sceneId: 'village',
+        scenarioId: 'east-road',
+      },
+    },
     {
       type: 'game.upsertStylesheet',
       example: {
