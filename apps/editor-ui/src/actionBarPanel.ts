@@ -21,14 +21,13 @@ import {
 import { sceneChoices } from './choiceLabels.js'
 
 function defaultInput(): InputDefinition {
-  const slots = Array.from({ length: 15 }, (_, index) => `slot-${index + 1}`)
+  const keys = 'QWERTASDFGZXCVB'.split('')
+  const slots = keys.map((_, index) => `slot-${index + 1}`)
 
   return {
     'schema-version': '1.0.0',
     'virtual-keys': slots,
-    keyboard: Object.fromEntries(
-      'QWERTASDFGZXCVB'.split('').map((key, index) => [`Key${key}`, slots[index]!]),
-    ),
+    keyboard: Object.fromEntries(keys.map((key, index) => [`Key${key}`, slots[index]!])),
     contexts: { gameplay: Object.fromEntries(slots.map((slot) => [slot, slot])) },
     'initial-context': 'gameplay',
   }
@@ -156,7 +155,7 @@ export function bindActionBarPanel(
       barFields.append(
         barControls.button(t('controls.addBar'), () => {
           const { rows, columns } = scene.screen.grid
-          barDraft = {
+          barDraft = actionBarComponentSchema.parse({
             id: 'action-bar',
             type: 'action-bar',
             slots: {},
@@ -166,7 +165,7 @@ export function bindActionBarPanel(
               rowSpan: Math.min(3, rows),
               columnSpan: columns,
             },
-          }
+          })
           barDirty = true
           renderBar()
         }),

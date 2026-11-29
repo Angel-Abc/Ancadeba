@@ -1111,7 +1111,8 @@ input[aria-invalid='true'] + datalist + .translation-preview {
 
 .action-bar-slot-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--action-bar-columns), minmax(3.25rem, 1fr));
+  overflow-x: auto;
   gap: 0.35rem;
   margin-bottom: 0.6rem;
 }

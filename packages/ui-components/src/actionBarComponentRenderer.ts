@@ -22,6 +22,8 @@ export class ActionBarComponentRenderer implements IComponentRenderer<ActionBarC
     const { document, scene, input } = context
     const root = document.createElement('div')
     root.className = 'ancadeba-action-bar'
+    root.style.setProperty('--ge-action-bar-rows', String(component.rows))
+    root.style.setProperty('--ge-action-bar-columns', String(component.columns))
     const actionBar = scene?.type === 'game' ? scene.game.actionBar : undefined
 
     const buttons = new Map<
@@ -175,7 +177,7 @@ export class ActionBarComponentRenderer implements IComponentRenderer<ActionBarC
     }
 
     try {
-      for (let index = 1; index <= 15; index++) {
+      for (let index = 1; index <= component.rows * component.columns; index++) {
         const id = String(index)
         const slot = component.slots[id]
 

@@ -749,9 +749,11 @@ describe('shared editor project API', () => {
     const bar = {
       id: 'actions',
       type: 'action-bar',
+      rows: 2,
+      columns: 9,
       placement: { row: 10, column: 3, rowSpan: 3, columnSpan: 8 },
       slots: {
-        '1': {
+        '18': {
           label: 'Visit',
           action: { type: 'enter-scene', scene: 'shop' },
           inputBinding: { context: 'gameplay', input: 'slot-1' },

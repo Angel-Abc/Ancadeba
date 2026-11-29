@@ -1361,8 +1361,10 @@ Swimming rhythm defense buff without extending its remaining duration.
 ### Action bars and input bindings
 
 Open **Action bar & input** in the explorer, or select an action-bar component in
-a scene. **Scene action bar** provides a five-column, three-row slot grid, bar
-placement, and component ID. Choose a slot to edit its label, translation key,
+a scene. Under **Slot grid**, set **Rows** and **Columns** for that bar. A new
+bar starts with 3 rows and 5 columns. Slots fill each row from left to right and
+keep their numbers and bindings when the grid changes. To shrink the grid past
+an assigned slot, clear that slot first. Choose a slot to edit its label, translation key,
 requested action or scene navigation, boolean enable condition, and context/input
 binding. Choose **Empty slot** to clear a position. Bars can be added to game
 scenes and removed using the panel's controls.

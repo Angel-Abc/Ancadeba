@@ -2217,14 +2217,17 @@ keyboard events; the session dispatcher schedules delivery.
 
 ## Scene action bars
 
-Game scenes can include one `action-bar` component. It renders five columns and
-three rows, with slots numbered `1` through `15` from left to right, top to bottom.
-Authors choose the component's position and size with the usual scene grid placement.
+Game scenes can include one `action-bar` component. Its `rows` and `columns`
+each accept whole numbers from 1 to 64 and default to 3 and 5 respectively.
+Slots are numbered from 1 to `rows × columns`, left to right across each row.
+The component's `placement` sets its position and size on the scene grid.
 
 ```json
 {
   "id": "actions",
   "type": "action-bar",
+  "rows": 2,
+  "columns": 4,
   "placement": { "row": 10, "column": 3, "rowSpan": 3, "columnSpan": 8 },
   "slots": {
     "1": {

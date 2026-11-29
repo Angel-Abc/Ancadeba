@@ -237,17 +237,30 @@ export const actionBarSlotSchema = z
     message: 'A label or labelKey is required',
   })
 
+export const maxActionBarDimension = 64
+const actionBarDimensionSchema = z.number().int().min(1).max(maxActionBarDimension)
+
 export const actionBarComponentSchema = z
   .object({
     id: gameIdSchema,
     type: z.literal('action-bar'),
     ...componentLayoutFields,
-    slots: z.record(z.string().regex(/^(?:[1-9]|1[0-5])$/), actionBarSlotSchema),
+    rows: actionBarDimensionSchema.default(3),
+    columns: actionBarDimensionSchema.default(5),
+    slots: z.record(z.string().regex(/^[1-9]\d*$/), actionBarSlotSchema),
   })
   .superRefine((bar, context) => {
     const bindings = new Set<string>()
+    const slotCount = bar.rows * bar.columns
 
     for (const [id, slot] of Object.entries(bar.slots)) {
+      if (Number(id) > slotCount)
+        context.addIssue({
+          code: 'custom',
+          path: ['slots', id],
+          message: `Slot ${id} exceeds the action bar's ${slotCount} slots`,
+        })
+
       if (!slot.inputBinding) continue
       const key = JSON.stringify([slot.inputBinding.context, slot.inputBinding.input])
 

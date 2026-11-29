@@ -2,6 +2,7 @@ import type { ProjectView } from '@ancadeba/editor-core'
 import {
   gameBindingSchema,
   dialogueCommandSchema,
+  maxActionBarDimension,
   questOperationSchema,
   type ActionBarComponentDefinition,
   type ActionBarSlotDefinition,
@@ -31,20 +32,48 @@ export function actionBarForm(
   controls: RuleFormControls,
   view: ProjectView,
   draft: ActionBarComponentDefinition,
-  selectedSlot: string,
+  requestedSlot: string,
   selectSlot: (id: string) => void,
   change: (edit: () => void) => void,
   sceneId?: string,
   inspector = false,
 ): HTMLElement[] {
   const { create, input, select, button, group, translation, t } = controls
+  const slotCount = draft.rows * draft.columns
+  const selectedSlot = String(Math.min(Number(requestedSlot), slotCount))
   const render = () => selectSlot(selectedSlot)
+  const lastAssigned = Math.max(0, ...Object.keys(draft.slots).map(Number))
+
+  const dimensionField = (dimension: 'rows' | 'columns') => {
+    const other = dimension === 'rows' ? draft.columns : draft.rows
+    const minimum = Math.max(1, Math.ceil(lastAssigned / other))
+
+    const sizes = Array.from({ length: maxActionBarDimension - minimum + 1 }, (_, i) =>
+      String(minimum + i),
+    )
+
+    return select(t(`grid.${dimension}`), String(draft[dimension]), sizes, (value) => {
+      draft[dimension] = Number(value)
+      controls.markEdited()
+      selectSlot(String(Math.min(Number(selectedSlot), draft.rows * draft.columns)))
+    })
+  }
+
+  const dimensions = group(
+    t('controls.slotGrid'),
+    controls.row(dimensionField('rows'), dimensionField('columns')),
+  )
+
+  if (lastAssigned > 1) dimensions.append(t('controls.minimumSlots', { slot: lastAssigned }))
+
   const grid = create('div')
   grid.className = 'action-bar-slot-grid'
 
+  if (!inspector) grid.style.setProperty('--action-bar-columns', String(draft.columns))
+
   const slots: [string, string][] = []
 
-  for (let index = 1; index <= 15; index++) {
+  for (let index = 1; index <= slotCount; index++) {
     const id = String(index)
     const slot = draft.slots[id]
     const keys = shortcut(view, slot?.inputBinding)
@@ -562,6 +591,7 @@ export function actionBarForm(
 
   if (inspector)
     return [
+      dimensions,
       select(t('inspector.slot'), selectedSlot, slots, selectSlot, false),
       ...presentation,
       detail,
@@ -589,5 +619,5 @@ export function actionBarForm(
   summary.textContent = t('controls.barPlacement')
   placementDetails.append(summary, placement)
 
-  return [grid, detail, placementDetails]
+  return [dimensions, grid, detail, placementDetails]
 }

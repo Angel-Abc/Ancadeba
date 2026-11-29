@@ -124,6 +124,8 @@
     {
       "id": "action-bar",
       "type": "action-bar",
+      "rows": 1,
+      "columns": 2,
       "placement": {
         "row": 23,
         "column": 8,

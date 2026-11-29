@@ -671,6 +671,8 @@
   "controls.virtualInput": "Virtual input",
   "controls.shortcuts": "Keyboard shortcuts · {keys}",
   "controls.barPlacement": "Bar placement",
+  "controls.slotGrid": "Slot grid",
+  "controls.minimumSlots": "Slot {slot} is assigned. Clear it before shrinking the grid past it.",
   "controls.sceneActionBar": "Scene action bar",
   "controls.inputBindings": "Game input bindings",
   "controls.saveBarFirst": "Save or discard the action-bar draft before switching scenes.",

@@ -192,8 +192,8 @@
 
 .ancadeba-action-bar {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--ge-action-bar-columns), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--ge-action-bar-rows), minmax(0, 1fr));
   gap: 0.25em;
 }
 

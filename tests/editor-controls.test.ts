@@ -290,6 +290,9 @@ describe('editor control commands', () => {
 class Control extends EventTarget {
   readonly children: Control[] = []
   readonly attributes = new Map<string, string>()
+  readonly style = {
+    setProperty: (name: string, value: string) => this.attributes.set('style.' + name, value),
+  }
   parent?: Control
   name = ''
   remove() {
@@ -3130,6 +3133,40 @@ describe('editor draft workflows', () => {
     expect(recovered.read().rules?.actions.travel?.[0]?.effects).toEqual([
       { type: 'enter-scene', scene: 'shop' },
     ])
+  })
+
+  it('resizes the slot grid and saves the same dimensions and actions from the inspector', async () => {
+    const ui = panel()
+    ui.edit('Rows', '4')
+    const grid = ui.root.all().find((node) => node.className === 'action-bar-slot-grid')!
+    expect(grid.children).toHaveLength(20)
+    expect(grid.attributes.get('style.--action-bar-columns')).toBe('5')
+    grid.children[19]!.dispatchEvent(new Event('click'))
+    ui.edit('Action type', 'enter-scene')
+    ui.edit('Slot label', 'Travel')
+    ui.submit('Save action bar')
+    const saved = applyCommand(project(), ui.commands[0]!).project
+    const inspector = await connected(bindComponentEditor, saved)
+    inspector.editor.navigate('shop', 'actions')
+    expect(inspector.field('Action slot').children).toHaveLength(20)
+    inspector.edit('Action slot', '20')
+    expect(inspector.field('Slot label').value).toBe('Travel')
+    expect(inspector.field('Rows').children[0]!.value).toBe('4')
+    inspector.edit('Action type', '')
+    inspector.edit('Columns', '2')
+    expect(inspector.field('Action slot').value).toBe('8')
+    inspector.edit('Rows', '1')
+    expect(inspector.field('Action slot').children).toHaveLength(2)
+    expect(inspector.field('Action slot').value).toBe('2')
+    inspector.submit('Save component')
+    await inspector.flush()
+
+    const resized = inspector
+      .read()
+      .scenes[0]!.components.find((entry) => entry.type === 'action-bar')!
+
+    expect(resized).toMatchObject({ rows: 1, columns: 2, placement: bar.placement })
+    expect(resized.slots).toEqual(bar.slots)
   })
 
   it('saves and clears entrance coordinates on scene buttons and action-bar navigation', async () => {

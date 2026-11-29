@@ -3746,6 +3746,16 @@ describe('scene renderer', () => {
             readText: async (path) => {
               const text = await source.readText(path)
 
+              if (path === 'scenes/standard.json') {
+                const scene = sceneSchema.parse(JSON.parse(text))
+                const bar = scene.components.find((component) => component.type === 'action-bar')!
+                bar.rows = 4
+                bar.slots['20'] = bar.slots['2']!
+                delete bar.slots['2']
+
+                return JSON.stringify(scene)
+              }
+
               if (path !== 'input/controls.json') return text
               const input = JSON.parse(text)
               delete input.keyboard.KeyQ
@@ -3782,15 +3792,15 @@ describe('scene renderer', () => {
       const button = (slot: string) =>
         actionBar().find((node) => node.dataset.actionBarSlot === slot)!
 
-      expect(actionBar().children).toHaveLength(15)
+      expect(actionBar().children).toHaveLength(20)
       expect(button('1').children[1]!.textContent).toBe(badge)
-      expect(button('2').unavailable).toBe(false)
+      expect(button('20').unavailable).toBe(false)
       expect(button('4').hidden).toBe(true)
-      button('2').focus()
-      button('2').dispatchEvent(new Event('click'))
+      button('20').focus()
+      button('20').dispatchEvent(new Event('click'))
       flush(engine)
-      expect(button('2').unavailable).toBe(true)
-      expect(document.activeElement).toBe(button('2'))
+      expect(button('20').unavailable).toBe(true)
+      expect(document.activeElement).toBe(button('20'))
       const item = target.find((node) => node.dataset.itemId === 'folded-letter')!
       item.focus()
       item.dispatchEvent(new Event('click'))
@@ -3822,6 +3832,7 @@ describe('scene renderer', () => {
       flush(engine)
       expect(engine.lifecycle!.activeScene!.data.id).toBe('old-harbour')
       expect(document.activeElement).toBe(surface)
+      expect(actionBar().children).toHaveLength(15)
       expect(button('1').children[1]!.textContent).toBe(badge)
       oldButton.dispatchEvent(new Event('click'))
       flush(engine)
@@ -4587,6 +4598,10 @@ describe('scene renderer', () => {
       const slot = (id: string) => target.find((node) => node.dataset.actionBarSlot === id)!
       const wood = slot('1')
       const rope = slot('2')
+      const bar = target.find((node) => node.dataset.componentId === 'action-bar')!
+      expect(bar.children).toHaveLength(2)
+      expect(bar.style.getPropertyValue('--ge-action-bar-rows')).toBe('1')
+      expect(bar.style.getPropertyValue('--ge-action-bar-columns')).toBe('2')
       const panel = () => target.find((node) => node.dataset.componentId === 'beach-crafting')!
       const craft = () => panel().find((node) => node.tagName === 'BUTTON')!
       expect(craft().disabled).toBe(true)

@@ -161,7 +161,11 @@ async function setup(actorAction = false) {
 
 describe('action bar configuration', () => {
   it('validates slots, unique input pairs, and one bar per game scene', () => {
-    expect(actionBarComponentSchema.parse(bar).slots['1']?.label).toBe('Act')
+    expect(actionBarComponentSchema.parse(bar)).toMatchObject({
+      rows: 3,
+      columns: 5,
+      slots: { '1': { label: 'Act' } },
+    })
 
     for (const slots of [
       { '0': slot },
@@ -178,6 +182,18 @@ describe('action bar configuration', () => {
     expect(
       sceneSchema.safeParse({ ...scene, type: 'stand-alone', components: [bar] }).success,
     ).toBe(false)
+  })
+
+  it('bounds slot numbers by the dimensions of each bar', () => {
+    const custom = { ...bar, rows: 2, columns: 10, slots: { '20': slot } }
+    expect(actionBarComponentSchema.safeParse(custom).success).toBe(true)
+    expect(actionBarComponentSchema.safeParse({ ...custom, columns: 9 }).success).toBe(false)
+
+    for (const dimension of ['rows', 'columns'])
+      for (const size of [0, -1, 1.5, 65])
+        expect(actionBarComponentSchema.safeParse({ ...bar, [dimension]: size }).success).toBe(
+          false,
+        )
   })
 
   it('shares input and navigation reference checks between assembly and editor diagnostics', () => {

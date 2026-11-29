@@ -671,6 +671,8 @@
   "controls.virtualInput": "Virtuele invoer",
   "controls.shortcuts": "Sneltoetsen · {keys}",
   "controls.barPlacement": "Plaatsing van balk",
+  "controls.slotGrid": "Slotraster",
+  "controls.minimumSlots": "Slot {slot} is in gebruik. Maak het leeg voordat je het raster verder verkleint.",
   "controls.sceneActionBar": "Actiebalk van scherm",
   "controls.inputBindings": "Invoerkoppelingen van spel",
   "controls.saveBarFirst": "Sla het concept van de actiebalk op of verwerp het voordat je van scherm wisselt.",
