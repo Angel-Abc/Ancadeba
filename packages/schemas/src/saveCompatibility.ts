@@ -15,6 +15,7 @@ const presentationFields = new Set([
   'nameKey',
   'text',
   'textKey',
+  'pages',
   'alt',
   'altKey',
   'emptyText',

@@ -110,6 +110,7 @@ export type SceneComponentData =
           | 'save-point'
           | 'action-info'
           | 'message-history'
+          | 'story-reader'
           | 'crafting'
           | 'form'
           | 'character-view'
@@ -453,6 +454,13 @@ export function assembleGameData(
         const component = definition.cssClasses
           ? { ...definition, cssClasses: [...definition.cssClasses] }
           : definition
+
+        if (component.type === 'story-reader')
+          return {
+            ...component,
+            placement: { ...component.placement },
+            pages: component.pages.map((page) => ({ ...page })),
+          }
 
         if (component.type === 'shop')
           return {

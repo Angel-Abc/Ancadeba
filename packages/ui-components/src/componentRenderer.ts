@@ -10,6 +10,7 @@ import type { SceneComponentData } from '@ancadeba/game-runtime'
 import { ButtonComponentRenderer } from './buttonComponentRenderer.js'
 import { TextComponentRenderer } from './textComponentRenderer.js'
 import { MessageHistoryComponentRenderer } from './messageHistoryComponentRenderer.js'
+import { StoryReaderComponentRenderer } from './storyReaderComponentRenderer.js'
 import { LanguageSelectComponentRenderer } from './languageSelectComponentRenderer.js'
 import { GraphicComponentRenderer } from './graphicComponentRenderer.js'
 import { MapViewComponentRenderer } from './mapViewComponentRenderer.js'
@@ -41,6 +42,7 @@ export class ComponentRenderer implements IComponentRenderer {
       'save-point': new SavePointComponentRenderer(),
       text: new TextComponentRenderer(),
       'message-history': new MessageHistoryComponentRenderer(),
+      'story-reader': new StoryReaderComponentRenderer(),
       graphic: graphics,
       'background-image': graphics,
       button: new ButtonComponentRenderer(),
@@ -107,6 +109,8 @@ export class ComponentRenderer implements IComponentRenderer {
         return this.renderers.text.render(component, context)
       case 'message-history':
         return this.renderers['message-history'].render(component, context)
+      case 'story-reader':
+        return this.renderers['story-reader'].render(component, context)
       case 'button':
         return this.renderers.button.render(component, context)
       case 'language-select':

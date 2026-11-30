@@ -1238,6 +1238,174 @@ describe('character creation and stat discovery', () => {
 })
 
 describe('authored game menus', () => {
+  it('keeps the bookmarked leaf across spreads, scenes and languages for one playthrough', async () => {
+    const long = Array.from({ length: 100 }, (_, i) => `Paragraph ${i + 1}.`).join('\n\n')
+
+    const pages = [
+      { text: 'First' },
+      { titleKey: 'heading', textKey: 'body', text: '' },
+      { text: 'Third' },
+      { text: 'Fourth' },
+      { text: 'Fifth' },
+    ]
+
+    const reader = (id: string) => ({
+      id,
+      type: 'story-reader',
+      pages,
+      placement: { row: 1, column: 1 },
+    })
+
+    const scene = {
+      'schema-version': '1.0.0',
+      title: 'Story',
+      screen: { type: 'grid', grid: { rows: 1, columns: 1 } },
+    }
+
+    const files = {
+      'game.json': {
+        'schema-version': '1.0.0',
+        title: 'Stories',
+        id: 'stories',
+        version: '1',
+        scenes: ['shelf', 'book'],
+        languages: { default: 'en', available: ['en', 'nl'] },
+      },
+      'scenes/shelf.json': {
+        ...scene,
+        id: 'shelf',
+        type: 'game',
+        components: [reader('a'), reader('b')],
+      },
+      'scenes/book.json': {
+        ...scene,
+        id: 'book',
+        type: 'stand-alone',
+        overlay: {},
+        components: [reader('a')],
+      },
+      'languages/en/messages.json': { heading: 'Day two', body: long },
+      'languages/nl/messages.json': {
+        heading: 'Dag twee',
+        body: 'Eerste alinea.\n\nTweede alinea.',
+        'runtime.reader.spread': 'Bladzijden {first}–{last} van {total}',
+      },
+    }
+
+    const game = await new GameLoader(
+      new JsonResourceLoader(
+        {
+          readText: async (path) =>
+            JSON.stringify(Object.entries(files).find(([name]) => name === path)?.[1]),
+          readBytes: async () => new Uint8Array(),
+        },
+        logger,
+      ),
+    ).load()
+
+    const { lifecycle, document, target } = setup(game)
+    const observers = new Set<() => void>()
+    const frames = new Map<number, () => void>()
+    let nextFrame = 0
+    let columns = 1
+    Object.assign(document.defaultView, {
+      getComputedStyle: () => ({ getPropertyValue: () => String(columns) }),
+      requestAnimationFrame: (callback: () => void) => {
+        frames.set(++nextFrame, callback)
+
+        return nextFrame
+      },
+      cancelAnimationFrame: (id: number) => frames.delete(id),
+      ResizeObserver: class {
+        constructor(
+          private readonly callback: (entries: { contentRect: { width: number } }[]) => void,
+        ) {}
+        readonly resize = () => this.callback([{ contentRect: { width: 300 } }])
+        observe() {
+          observers.add(this.resize)
+        }
+        disconnect() {
+          observers.delete(this.resize)
+        }
+      },
+    })
+
+    const resize = (visible: number) => {
+      columns = visible
+
+      for (const notify of observers) notify()
+
+      for (const callback of frames.values()) callback()
+      frames.clear()
+    }
+
+    lifecycle.startGame()
+    lifecycle.enterScene('shelf')
+
+    const renderer = new SceneRenderer(target.asElement(), lifecycle, {
+      localization: game.localization,
+    })
+
+    onTestFinished(() => renderer.dispose())
+
+    const current = (id = 'a') => {
+      const active = target.find((node) => node.dataset.sceneId === lifecycle.activeScene!.data.id)!
+
+      return active.find((node) => node.dataset.componentId === id)!
+    }
+
+    const status = (id?: string) =>
+      current(id).find((node) => node.getAttribute('role') === 'status')!.textContent
+
+    const button = (label: string) =>
+      current().find((node) => node.tagName === 'BUTTON' && node.textContent === label)!
+
+    const leaves = () =>
+      current()
+        .querySelectorAll('article')
+        .filter((leaf) => !leaf.hidden)
+
+    expect(button('Previous').disabled).toBe(true)
+    button('Next').click()
+    expect(leaves()[0]!.querySelector('p')!.textContent).toBe(long)
+    resize(2)
+    expect(status()).toBe('1–2 of 5')
+    expect(leaves()[1]!.textContent).toContain('Day two')
+    game.localization!.select('nl')
+    resize(2)
+    expect(status()).toBe('Bladzijden 1–2 van 5')
+    expect(leaves()[1]!.textContent).toBe('Dag tweeEerste alinea.\n\nTweede alinea.')
+    resize(1)
+    expect(status()).toBe('2 van 5')
+    expect(status('b')).toBe('1 van 5')
+    resize(2)
+    button('Volgende').click()
+    expect(status()).toBe('Bladzijden 3–4 van 5')
+    button('Volgende').focus()
+    button('Volgende').click()
+    expect(status()).toBe('5 van 5')
+    expect(leaves()).toHaveLength(1)
+    expect(button('Volgende').disabled).toBe(true)
+    expect(document.activeElement).toBe(button('Vorige'))
+    button('Vorige').click()
+    lifecycle.openMenu('book')
+    resize(1)
+    expect(status()).toBe('1 van 5')
+    button('Volgende').click()
+    lifecycle.resumeGame()
+    expect(status()).toBe('3 van 5')
+    lifecycle.openMenu('book')
+    expect(status()).toBe('2 van 5')
+    lifecycle.resumeGame()
+    lifecycle.enterScene('shelf')
+    expect(status()).toBe('3 van 5')
+    lifecycle.startGame()
+    lifecycle.enterScene('shelf')
+    expect(status()).toBe('1 van 5')
+    renderer.dispose()
+    expect(observers.size).toBe(0)
+  })
+
   it.each([false, true])(
     'opens and resumes the square-map field book in preview=%s',
     async (preview) => {
@@ -1289,13 +1457,24 @@ describe('authored game menus', () => {
       const paper = component('paper')
       tab('Field Notes').click()
       expect(component('entry').parent!.hidden).toBe(true)
-      expect(component('coast-notes').parent!.hidden).toBe(false)
+      expect(component('notes').parent!.hidden).toBe(false)
+      expect(component('notes').textContent).toContain('Coast Road')
+      component('notes')
+        .find((node) => node.textContent === 'Next')!
+        .click()
+      expect(component('notes').textContent).toContain('Pine Village')
+      tab('Journal').click()
+      tab('Field Notes').click()
+      expect(component('notes').textContent).toContain('2 of 4')
       expect(component('paper')).toBe(paper)
       await press('Escape')
       expect(lifecycle.activeScene).toBe(origin)
       expect(game.mapMovement!.getPosition(origin, 'world-map')).toMatchObject({ x: 7, y: 4 })
       target.find((node) => node.dataset.componentId === 'open-book')!.click()
       expect(tab('Field Notes').getAttribute('aria-selected')).toBe('true')
+      expect(component('notes').textContent).toContain('2 of 4')
+      tab('Journal').click()
+      expect(component('entry').textContent).toContain('Gather wild berries')
       book()
         .find((node) => node.textContent === 'Close')!
         .click()

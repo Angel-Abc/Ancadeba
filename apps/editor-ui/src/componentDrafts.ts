@@ -7,6 +7,7 @@ export const creatableComponentTypes = [
   'save-point',
   'text',
   'message-history',
+  'story-reader',
   'button',
   'action-info',
   'map-view',
@@ -68,6 +69,19 @@ export function createComponentDraft(
     }
 
   if (type === 'button') return { id, type, label: 'Button', placement }
+
+  if (type === 'story-reader')
+    return {
+      id,
+      type,
+      label: 'Story reader',
+      pages: [{ text: '' }],
+      placement: {
+        ...placement,
+        rowSpan: Math.min(8, scene.screen.grid.rows),
+        columnSpan: scene.screen.grid.columns,
+      },
+    }
 
   if (type === 'message-history')
     return {

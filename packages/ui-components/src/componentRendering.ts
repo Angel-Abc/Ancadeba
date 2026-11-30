@@ -55,6 +55,7 @@ export interface ComponentRendererOptions {
 }
 
 export interface ComponentRenderContext extends ComponentRendererOptions {
+  readonly readerPositions?: Map<string, number> | undefined
   readonly suspendedGame?: GameInstance | undefined
   readonly formDrafts?: Map<string, FormDraft> | undefined
   readonly suspendedInventory?: IGameInventory | undefined

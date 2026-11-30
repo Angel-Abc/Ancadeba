@@ -305,6 +305,26 @@ export const messageHistoryComponentSchema = z.object({
 
 export type MessageHistoryComponentDefinition = z.infer<typeof messageHistoryComponentSchema>
 
+export const storyReaderComponentSchema = z.object({
+  id: gameIdSchema,
+  type: z.literal('story-reader'),
+  ...componentLayoutFields,
+  label: z.string().trim().min(1).default('Story reader'),
+  labelKey: translationKeySchema.optional(),
+  pages: z
+    .array(
+      z.object({
+        title: z.string().optional(),
+        titleKey: translationKeySchema.optional(),
+        text: z.string(),
+        textKey: translationKeySchema.optional(),
+      }),
+    )
+    .min(1),
+})
+
+export type StoryReaderComponentDefinition = z.infer<typeof storyReaderComponentSchema>
+
 export const languageSelectComponentSchema = z
   .object({
     id: gameIdSchema,
@@ -717,6 +737,7 @@ export const sceneComponentSchema = z.discriminatedUnion('type', [
   actionBarComponentSchema,
   actionInfoComponentSchema,
   messageHistoryComponentSchema,
+  storyReaderComponentSchema,
   nearbyComponentSchema,
   statusPanelComponentSchema,
   formComponentSchema,

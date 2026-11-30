@@ -24,6 +24,7 @@ export const inspectorSelectionSchema = z.object({
   newAction: z.string().default(''),
   slot: z.string().default('1'),
   row: z.string().default(''),
+  page: z.number().int().nonnegative().default(0),
   effect: z.string().default(''),
   startingValues: z.boolean().default(false),
   price: z.string().default(''),

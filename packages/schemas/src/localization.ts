@@ -152,6 +152,13 @@ export function localizeDefinitions(
                                 ? { ...component, text: text(component.textKey, component.text) }
                                 : {
                                     ...component,
+                                    ...(component.type === 'story-reader' && {
+                                      pages: component.pages.map((page) => ({
+                                        ...page,
+                                        title: text(page.titleKey, page.title ?? ''),
+                                        text: text(page.textKey, page.text),
+                                      })),
+                                    }),
                                     label: text(
                                       component.labelKey,
                                       component.label,
@@ -243,6 +250,11 @@ export function assertGameLanguages(
                             : component.type === 'text'
                               ? component.textKey !== undefined
                               : component.labelKey !== undefined ||
+                                (component.type === 'story-reader' &&
+                                  component.pages.some(
+                                    (page) =>
+                                      page.titleKey !== undefined || page.textKey !== undefined,
+                                  )) ||
                                 (component.type === 'form' &&
                                   (component.submitLabelKey !== undefined ||
                                     component.cancelLabelKey !== undefined)),

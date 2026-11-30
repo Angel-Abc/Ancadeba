@@ -25,6 +25,7 @@ export class SceneRenderer {
   private scene: RenderedComponent | undefined
   private backdrop: { scene: SceneInstance; element: HTMLElement } | undefined
   private readonly bookmarks = new WeakMap<object, Map<string, string>>()
+  private readonly readerPositions = new WeakMap<object, Map<string, number>>()
   private unsubscribe: (() => void) | undefined
   private unsubscribeLanguage: (() => void) | undefined
   private disposed = false
@@ -179,11 +180,16 @@ export class SceneRenderer {
 
     const suspended = this.lifecycle.suspendedScene
 
+    const session = this.lifecycle.currentGame ?? this
+    const readerPositions = this.readerPositions.get(session) ?? new Map<string, number>()
+    this.readerPositions.set(session, readerPositions)
+
     const context: ComponentRenderContext = {
       ...this.options,
       document,
       scene,
       formDrafts: drafts,
+      readerPositions,
       suspendedGame: suspended?.type === 'game' ? suspended.game : undefined,
       suspendedInventory: suspended?.type === 'game' ? suspended.game.inventory : undefined,
       suspendedBindings: suspended?.type === 'game' ? suspended.game.bindings : undefined,

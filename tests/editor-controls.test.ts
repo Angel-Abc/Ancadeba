@@ -645,6 +645,46 @@ function panel(withInput = true, document = new ControlDocument()) {
   return { controls, commands, root, initial, field, edit, button, click, submit }
 }
 
+it('inserts, reorders, recovers and saves authored story pages', () => {
+  const ui = panel(false)
+  const editor = bindComponentEditor(ui.root.asElement(), (command) => ui.commands.push(command))
+  editor.render(ui.initial, true)
+  editor.navigate('shop', undefined, true)
+  ui.edit('Component type', 'story-reader')
+  expect(ui.button('Remove page').disabled).toBe(true)
+  ui.edit('Page heading', 'The harbor')
+  ui.edit('Page text', 'First paragraph.\n\nSecond paragraph.')
+  ui.click('Add page after this one')
+  ui.edit('Page text', 'At sea')
+  ui.edit('Page', '0')
+  ui.click('Add page after this one')
+  ui.edit('Page text', 'Departing')
+  ui.click('Move down')
+  expect(ui.field('Page').value).toBe('2')
+  ui.click('Move up')
+  const recovery = captureEditorDrafts(ui.root.asElement())
+  ui.click('Discard component draft')
+  expect(ui.field('Page text').value).toBe('')
+  expect(restoreEditorDrafts(ui.root.asElement(), recovery)).toEqual([])
+  expect(ui.field('Page text').value).toBe('Departing')
+  ui.click('Remove page')
+  expect(ui.field('Page text').value).toBe('At sea')
+  ui.submit('Create component')
+  const saved = applyCommand(project(false), ui.commands[0]!)
+
+  const reader = inspectProject(saved.project)
+    .scenes.find(({ id }) => id === 'shop')!
+    .components.at(-1)
+
+  expect(reader).toMatchObject({
+    type: 'story-reader',
+    pages: [
+      { title: 'The harbor', text: 'First paragraph.\n\nSecond paragraph.' },
+      { text: 'At sea' },
+    ],
+  })
+})
+
 it('authors a tabbed overlay and keeps shared components on the spread', () => {
   const ui = panel(false)
 

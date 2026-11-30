@@ -9,7 +9,7 @@
       {
         "id": "field-notes",
         "label": "Field Notes",
-        "components": ["coast-title", "coast-notes", "village-title", "village-notes"]
+        "components": ["notes"]
       }
     ]
   },
@@ -37,30 +37,28 @@
       "placement": { "row": 3, "column": 14, "rowSpan": 12, "columnSpan": 9 }
     },
     {
-      "id": "coast-title",
-      "type": "text",
-      "text": "Coast Road",
-      "presentation": { "variant": "heading" },
-      "placement": { "row": 3, "column": 3, "rowSpan": 2, "columnSpan": 9 }
-    },
-    {
-      "id": "coast-notes",
-      "type": "text",
-      "text": "The signpost marks the way inland. From its foot, look northwest for the gold gate. Beyond it lies Pine Village.\n\nI walked the road a second time just to watch the caravan go by.",
-      "placement": { "row": 5, "column": 3, "rowSpan": 10, "columnSpan": 9 }
-    },
-    {
-      "id": "village-title",
-      "type": "text",
-      "text": "Pine Village",
-      "presentation": { "variant": "heading" },
-      "placement": { "row": 3, "column": 14, "rowSpan": 2, "columnSpan": 9 }
-    },
-    {
-      "id": "village-notes",
-      "type": "text",
-      "text": "There is a chest one step east of the village entrance, just off the path to the north.\n\nFarther east, a basket of purple berries sits beside the road. The ranger has been asking after them.",
-      "placement": { "row": 5, "column": 14, "rowSpan": 10, "columnSpan": 9 }
+      "id": "notes",
+      "type": "story-reader",
+      "label": "Field Notes",
+      "placement": { "row": 3, "column": 3, "rowSpan": 12, "columnSpan": 20 },
+      "pages": [
+        {
+          "title": "Coast Road",
+          "text": "The signpost marks the way inland. From its foot, look northwest for the gold gate. Beyond it lies Pine Village.\n\nI walked the road a second time just to watch the caravan go by."
+        },
+        {
+          "title": "Pine Village",
+          "text": "There is a chest one step east of the village entrance, just off the path to the north.\n\nFarther east, a basket of purple berries sits beside the road. The ranger has been asking after them."
+        },
+        {
+          "title": "Mara’s log, twenty winters ago",
+          "text": "The tide took the bridge an hour before the last wagon reached it. I unhooked its little brass bell and carried it up the bank.\n\nNow I ring it twice and wait. Someone in the pines has rung back."
+        },
+        {
+          "title": "Mara’s log, next morning",
+          "text": "A girl came down with a goat on a rope. It was the goat that had answered me. The girl knew a ford. By dawn every wheel was across.\n\nWe hung the wagon bell on the signpost. Two rings for anyone who needs a guide."
+        }
+      ]
     }
   ]
 }

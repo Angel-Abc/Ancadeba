@@ -8,6 +8,7 @@ import { sceneEntranceFields } from './sceneEntranceFields.js'
 import { mapInteractFields } from './mapInteractFields.js'
 import { actionDescriptionFields } from './actionDescriptionFields.js'
 import { sceneChoices } from './choiceLabels.js'
+import { storyReaderFields } from './storyReaderFields.js'
 
 type ButtonAction = NonNullable<ButtonComponentDefinition['action']>
 
@@ -18,12 +19,15 @@ export function basicComponentFields(
   draft: Exclude<BasicComponent, { type: 'character-sheet' | 'character-view' }>,
   render: () => void,
   bindingPending: TextBindingPending,
-  selection: { binding: string },
+  selection: { binding: string; page: number },
   sections: { main: HTMLElement[]; behavior: HTMLElement[]; layout: HTMLElement[] },
   link: (kind: 'asset' | 'maps' | 'form-library', id: string, key: string) => HTMLElement,
 ) {
   const { main, behavior, layout } = sections
   const { input, select, translation, create, t } = controls
+
+  if (draft.type === 'story-reader')
+    return main.push(...storyReaderFields(controls, view, draft, selection, render))
 
   if (draft.type === 'background-image') {
     const images = Object.keys(view.assets?.images ?? {})
