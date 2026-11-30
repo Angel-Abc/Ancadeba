@@ -194,14 +194,22 @@ export class AuthoredPlaythrough {
       )
   }
 
+  private prepareLog(effects: readonly RuleEffect[]) {
+    const entries = effects.flatMap((effect) =>
+      effect.type === 'append-log' ? [this.resolve(effect.text)] : [],
+    )
+
+    return (time: number) => {
+      if (entries.length) this.append(entries, time)
+    }
+  }
+
   prepareStateEffects(effects: readonly RuleEffect[]) {
     const values = new Map<string, Scalar>()
     const writes: { path: string[]; value: Scalar }[] = []
-    const entries: string[] = []
+    const appendLog = this.prepareLog(effects)
 
     for (const effect of effects) {
-      if (effect.type === 'append-log') entries.push(this.resolve(effect.text))
-
       if (effect.type !== 'set-state' && effect.type !== 'adjust-state') continue
       const key = JSON.stringify(effect.path)
 
@@ -220,7 +228,7 @@ export class AuthoredPlaythrough {
       commit: (time: number) => {
         for (const write of writes) set(this.state, write.path, write.value)
 
-        if (entries.length) this.append(entries, time)
+        appendLog(time)
       },
     }
   }
@@ -330,6 +338,7 @@ export class AuthoredPlaythrough {
 
               const effects = branch.effects.filter(
                 (effect) =>
+                  effect.type !== 'append-log' &&
                   effect.type !== 'move-map-object' &&
                   effect.type !== 'warn-patrol' &&
                   effect.type !== 'move-item' &&
@@ -341,8 +350,11 @@ export class AuthoredPlaythrough {
               const prepared = game.quests?.prepareEffects(origin, effects)
 
               if (!prepared?.isCurrent()) return rejected('Quest transaction is unavailable')
+              const appendLog = this.prepareLog(branch.effects)
+              const nextTime = progression.worldTimeMs + cost
               prepared.commit()
-              this.updateClock(progression.worldTimeMs + cost)
+              appendLog(nextTime)
+              this.updateClock(nextTime)
               warnPatrols()
               completeCommittedEffect(
                 () => prepared.notify(),

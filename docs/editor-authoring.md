@@ -702,7 +702,9 @@ In **Rules → Recurring schedules**, add a unique schedule ID, choose its actio
 and set the first day, time of day, and repeat interval in days. The first day
 of play is Day 1. **Clock and activity log → Show day number** adds the day to
 the clock display. To give players a way to pass time, set a rule branch's
-**World time cost (ms)**. Pine Village uses a six-hour rest and separate rules
+**World time cost (ms)**. Each branch of a recurring action must advance time by less
+than its repeat interval, including any travel to a destination tile. Pine Village
+uses a six-hour rest and separate rules
 to open and close its market. Both schedules continue on the Coast Road and
 resume from their saved deadlines when the player loads a slot.
 
@@ -1545,7 +1547,8 @@ Under **Show components on tabs**, assign each component to a tab or choose
 **Every tab** for shared content. Leave the tab list empty for a single spread.
 Save the scene properties, then add an **Open menu** button in a gameplay scene
 and choose the overlay as its target. A button can also have a keyboard shortcut
-such as `KeyJ`.
+such as `KeyJ`. Choose a key that is free in that scene, taking its movement
+and menu controls into account.
 
 Opening the overlay pauses gameplay and shows the current scene behind it.
 **Close** and the menu key (normally **Esc**) return to that scene. The book in

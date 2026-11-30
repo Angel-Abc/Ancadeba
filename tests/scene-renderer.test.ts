@@ -953,6 +953,7 @@ describe('character creation and stat discovery', () => {
               },
               {
                 when: [{ type: 'state-is', path: ['ready'], value: true }],
+                worldTimeCostMs: 3_600_000,
                 effects: [
                   ...(withQuest ? [{ type: 'complete-quest', quest: 'welcome' }] : []),
                   { type: 'append-log', text: 'Survey saved' },
@@ -960,6 +961,7 @@ describe('character creation and stat discovery', () => {
               },
             ],
           },
+          clock: { path: ['clock'], startMinute: 360 },
           log: { path: ['log'], capacity: 5, initial: [] },
         },
       }
@@ -1042,7 +1044,7 @@ describe('character creation and stat discovery', () => {
       confirm(target)
       expect(binding('name')).toEqual({ status: 'resolved', value: 'Ada  Lovelace' })
       expect(binding('note')).toEqual({ status: 'resolved', value: '  Keep  spacing  ' })
-      expect(binding('log')).toEqual({ status: 'resolved', value: 'Survey saved' })
+      expect(binding('log')).toEqual({ status: 'resolved', value: '07:00  Survey saved' })
 
       if (withQuest)
         expect(engine.lifecycle!.currentGame!.quests!.snapshot('welcome')?.status).toBe('completed')

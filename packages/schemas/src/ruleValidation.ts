@@ -1,6 +1,7 @@
 import type { LanguageCatalog } from './languages.js'
 import {
   getMapMovementCostMs,
+  getMapTerrainCostMs,
   getMapPotentialMovementCostMs,
   resolveMapObject,
   isBlockingMapObject,
@@ -10,7 +11,14 @@ import {
 } from './map.js'
 import type { InventoryDefinition } from './inventory.js'
 import type { SceneDefinition } from './scene.js'
-import { ruleStateType, ruleValueType, type GameRulesDefinition, type RuleValue } from './rules.js'
+import {
+  worldDayMs,
+  ruleStateType,
+  ruleValueType,
+  type GameRulesDefinition,
+  type RuleBranch,
+  type RuleValue,
+} from './rules.js'
 import { sceneTransitionIssues } from './sceneTransition.js'
 
 export interface RuleSource {
@@ -135,6 +143,25 @@ export function scriptedMapObjects(
         }
 
   return moving
+}
+
+function scheduledBranchCost(
+  branch: RuleBranch,
+  scenes: ReadonlyMap<string, SceneDefinition>,
+  maps: ReadonlyMap<string, MapDefinition>,
+) {
+  const cost = branch.worldTimeCostMs ?? 0
+  const travel = branch.effects.find((effect) => effect.type === 'enter-scene')
+
+  if (!travel?.mapView) return cost
+
+  const view = scenes.get(travel.scene)?.components.find(({ id }) => id === travel.mapView)
+
+  if (view?.type !== 'map-view' || !view.playerSpawn) return cost
+
+  const map = maps.get(travel.map ?? view.map)
+
+  return cost + (map ? (getMapTerrainCostMs(map, travel.position ?? view.playerSpawn) ?? 0) : 0)
 }
 
 export function validateRuleSources(
@@ -270,9 +297,24 @@ export function validateRuleSources(
     const report = (path: RuleIssue['path'], message: string) =>
       merged.issues.push({ file, path, message })
 
-    rules.schedules?.forEach(({ action }, index) => {
-      if (!Object.hasOwn(merged.rules.actions, action))
-        report(['schedules', index, 'action'], `Unknown scheduled action: ${action}`)
+    rules.schedules?.forEach(({ action, everyDays }, index) => {
+      const path = ['schedules', index, 'action']
+
+      if (!Object.hasOwn(merged.rules.actions, action)) {
+        report(path, `Unknown scheduled action: ${action}`)
+
+        return
+      }
+
+      if (
+        merged.rules.actions[action]!.some(
+          (branch) => scheduledBranchCost(branch, scenes, maps) >= everyDays * worldDayMs,
+        )
+      )
+        report(
+          path,
+          `Scheduled action ${action} must cost less world time than its repeat interval`,
+        )
     })
 
     const checkText = (value: RuleValue, source: (string | number)[]) => {

@@ -1,3 +1,4 @@
+import { validateProject } from '@ancadeba/editor-core'
 import { readFile } from 'node:fs/promises'
 import {
   gameSchema,
@@ -65,6 +66,80 @@ function createPipeline(
 }
 
 describe('game data pipeline', () => {
+  it('validates menu shortcuts against the effective map and menu keys in both hosts', async () => {
+    const placement = { row: 1, column: 1 }
+
+    const button = {
+      type: 'button',
+      id: 'open',
+      label: 'Book',
+      placement,
+      action: { type: 'open-menu', scene: 'book', shortcut: 'ArrowUp' },
+    }
+
+    const map = {
+      type: 'map-view',
+      id: 'trail',
+      map: 'trail',
+      label: 'Trail',
+      placement,
+      viewport: { rows: 1, columns: 1 },
+      interactive: true,
+    }
+
+    const keys = { 'map.north': 'ArrowUp' }
+
+    const files = {
+      'game.json': {
+        ...definition,
+        scenes: [scene.id, 'book'],
+        'menu-scene': 'book',
+        input: 'keys',
+        maps: ['trail'],
+      },
+      'scenes/start-screen.json': { ...scene, type: 'game', components: [button, map] },
+      'scenes/book.json': { ...scene, id: 'book' },
+      'maps/trail.json': {
+        'schema-version': '1.0.0',
+        type: 'square-grid',
+        width: 1,
+        height: 1,
+        terrain: { grass: { color: '#11aa22' } },
+        tiles: [['grass']],
+      },
+      'input/keys.json': {
+        'schema-version': '1.0.0',
+        'virtual-keys': ['select'],
+        keyboard: {},
+        contexts: { game: { select: 'select' } },
+        'initial-context': 'game',
+        'scene-keys': keys,
+      },
+    }
+
+    const checkConflict = async (control: string) => {
+      const message = `Menu shortcut ${button.action.shortcut} is already assigned to ${control}`
+      expect(validateProject(files)).toContainEqual({
+        code: 'invalid_menu_shortcut',
+        file: 'scenes/start-screen.json',
+        path: ['components', 0, 'action', 'shortcut'],
+        message,
+      })
+      await expect(createPipeline(files).loader.load()).rejects.toThrow(message)
+    }
+
+    await checkConflict('map.north')
+    keys['map.north'] = 'KeyW'
+    expect(validateProject(files)).toEqual([])
+    await createPipeline(files).loader.load()
+    button.action.shortcut = 'KeyW'
+    await checkConflict('map.north')
+    map.interactive = false
+    expect(validateProject(files)).toEqual([])
+    button.action.shortcut = 'Escape'
+    await checkConflict('menu.toggle')
+  })
+
   it.each(['stand-alone', 'game'] as const)(
     'activates the initial %s scene before mounting a headless host',
     async (type) => {

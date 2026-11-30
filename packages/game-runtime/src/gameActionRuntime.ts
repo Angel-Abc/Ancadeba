@@ -9,6 +9,7 @@ import { GameCombatRewards } from './combatRewards.js'
 import type { ILogger, IMonotonicClock, ITaskScheduler } from '@ancadeba/utilities'
 import { ActionProcessor } from './actionProcessor.js'
 import type { GameRules } from './actions.js'
+import { gameplayLifecycle } from './gameplayLifecycle.js'
 import type { GameInstance, IGameRuntime, IGameLifecycle, SceneInstance } from './gameLifecycle.js'
 import { GameActionBar } from './actionBar.js'
 import { GameMapMovement } from './mapMovement.js'
@@ -136,13 +137,14 @@ export class GameActionRuntime implements IGameRuntime {
     private readonly onStart: () => void,
     allocateTimerId: () => TimerId,
     private readonly onDispose: () => void,
-    lifecycle?: IGameLifecycle,
+    sceneLifecycle?: IGameLifecycle,
     stateTransactions?: IStateTransactions,
     updateAuthoredClock?: (worldTimeMs: number) => void,
     storyState?: IStoryStateTransactions,
     private readonly history?: GameMessageHistory,
     createLootSeed = () => Math.floor(Math.random() * 0x100000000),
   ) {
+    const lifecycle = sceneLifecycle && gameplayLifecycle(sceneLifecycle)
     const tables = game.data.inventory?.lootTables
     this.loot =
       tables && Object.keys(tables).length ? new GameLoot(tables, createLootSeed()) : undefined
@@ -309,9 +311,15 @@ export class GameActionRuntime implements IGameRuntime {
           )
         : undefined
     this.quests =
-      lifecycle && (game.data.quests?.size || game.data.dialogues?.size)
-        ? new GameQuests(game, lifecycle, this.bindings, numericState, storyState, messages, () =>
-            this.bindings.invalidate(),
+      sceneLifecycle && (game.data.quests?.size || game.data.dialogues?.size)
+        ? new GameQuests(
+            game,
+            sceneLifecycle,
+            this.bindings,
+            numericState,
+            storyState,
+            messages,
+            () => this.bindings.invalidate(),
           )
         : undefined
     this.dialogue =

@@ -97,12 +97,14 @@ const ruleStateSchema = z.union([
   }),
 ])
 
+export const worldDayMs = 86_400_000
+
 // Keep authored calendar dates and periods representable in whole world milliseconds.
 const calendarDays = z
   .number()
   .int()
   .min(1)
-  .max(Math.floor(Number.MAX_SAFE_INTEGER / 86_400_000))
+  .max(Math.floor(Number.MAX_SAFE_INTEGER / worldDayMs))
 
 const recurringScheduleSchema = z.strictObject({
   id: id.refine((value) => !['__proto__', 'prototype', 'constructor'].includes(value)),

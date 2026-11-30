@@ -20,7 +20,6 @@ import type { IStoryStateTransactions } from './storyState.js'
 import type { IStateTransactions } from './stateTransactions.js'
 import type { GameSaves, GameSaveStore, IGameSaves } from './gameSaves.js'
 import { bindAuthoredGameSaves } from './authoredGameSaves.js'
-import { gameplayLifecycle } from './gameplayLifecycle.js'
 import { formSubmission, type SubmitForm } from './formSubmission.js'
 
 export type EngineState = 'stopped' | 'starting' | 'running'
@@ -257,7 +256,6 @@ export class Engine implements IEngine {
       }
 
       session.lifecycle = lifecycle
-      const gameplay = gameplayLifecycle(lifecycle)
       lifecycle.bindGameRuntime((instance) => {
         const playthrough = playthroughFor(instance)
 
@@ -289,7 +287,7 @@ export class Engine implements IEngine {
           () => session.input?.reset(),
           () => ++session.nextTimerId,
           () => session.gameRuntimes.delete(instance),
-          gameplay,
+          lifecycle,
           stateTransactions,
           playthrough ? (time) => playthrough.updateClock(time) : undefined,
           playthrough?.storyState ?? this.runtime.createStoryStateTransactions?.(instance),

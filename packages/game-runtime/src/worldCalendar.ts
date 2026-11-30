@@ -1,4 +1,4 @@
-import type { GameRulesDefinition } from '@ancadeba/schemas'
+import { worldDayMs, type GameRulesDefinition } from '@ancadeba/schemas'
 import type { RecurringWorldSchedule } from './actions.js'
 import type { GameData } from './gameData.js'
 import { runtimeText } from './runtimeText.js'
@@ -33,7 +33,7 @@ export function calendarSchedules({
     const first =
       ((firstDay - 1) * minutesPerDay + minuteOfDay - (clock?.startMinute ?? 0)) * msPerMinute
 
-    const intervalWorldMs = everyDays * minutesPerDay * msPerMinute
+    const intervalWorldMs = everyDays * worldDayMs
 
     return {
       id,

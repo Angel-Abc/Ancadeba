@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { gameIdSchema } from './game.js'
+import type { SceneDefinition } from './scene.js'
 
 export const sceneControlSchema = z.enum([
   'map.north',
@@ -17,6 +18,50 @@ export const defaultSceneKeys: Readonly<Record<SceneControl, string>> = {
   'map.south': 'ArrowDown',
   'map.west': 'ArrowLeft',
   'menu.toggle': 'Escape',
+}
+
+export function activeSceneKeys(
+  overrides: InputDefinition['scene-keys'],
+  hasMap: boolean,
+  hasMenu: boolean,
+) {
+  const keyboard = new Map<string, SceneControl>()
+
+  for (const control of sceneControlSchema.options) {
+    if (control === 'menu.toggle' ? hasMenu : hasMap)
+      keyboard.set(overrides?.[control] ?? defaultSceneKeys[control], control)
+  }
+
+  return keyboard
+}
+
+export function menuShortcutIssues(
+  scene: SceneDefinition,
+  input: InputDefinition | undefined,
+  menuScene: string | undefined,
+) {
+  const controls = activeSceneKeys(
+    input?.['scene-keys'],
+    scene.components.some(
+      (component) => component.type === 'map-view' && component.interactive !== false,
+    ),
+    scene.type === 'stand-alone' || Boolean(menuScene),
+  )
+
+  return scene.components.flatMap((component, index) => {
+    if (component.type !== 'button' || component.action?.type !== 'open-menu') return []
+    const code = component.action.shortcut
+    const control = code && controls.get(code)
+
+    return control
+      ? [
+          {
+            path: ['components', index, 'action', 'shortcut'],
+            message: `Menu shortcut ${code} is already assigned to ${control}`,
+          },
+        ]
+      : []
+  })
 }
 
 const sceneKeysSchema = z

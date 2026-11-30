@@ -17,7 +17,7 @@ import {
   localizeLeveling,
   type LevelingProfile,
 } from '@ancadeba/schemas'
-import { combatLootViewIssues } from '@ancadeba/schemas'
+import { combatLootViewIssues, menuShortcutIssues } from '@ancadeba/schemas'
 import type {
   GameDefinition,
   InputDefinition,
@@ -425,6 +425,10 @@ export function assembleGameData(
     if (scene.id !== id) {
       throw new Error(`Scene scenes/${id}.json has ID ${scene.id}; expected ${id}`)
     }
+
+    const shortcutIssue = menuShortcutIssues(scene, inputDefinition, definition['menu-scene'])[0]
+
+    if (shortcutIssue) throw new Error(`Scene ${id}: ${shortcutIssue.message}`)
 
     const lootIssue = combatLootViewIssues(scene, combat)[0]
 

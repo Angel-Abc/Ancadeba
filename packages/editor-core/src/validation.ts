@@ -27,7 +27,7 @@ import {
   levelingIssues,
   localizeLeveling,
 } from '@ancadeba/schemas'
-import { combatLootViewIssues } from '@ancadeba/schemas'
+import { combatLootViewIssues, menuShortcutIssues } from '@ancadeba/schemas'
 import type { z } from 'zod'
 import {
   gameSchema,
@@ -237,6 +237,9 @@ export function validateProject(
   for (const issue of issues) diagnostics.push({ ...issue, code: 'invalid_inventory' })
 
   for (const [id, scene] of scenes) {
+    for (const issue of menuShortcutIssues(scene, input, game.data['menu-scene']))
+      diagnostics.push({ code: 'invalid_menu_shortcut', file: `scenes/${id}.json`, ...issue })
+
     scene.components.forEach((component, index) => {
       const menu =
         component.type === 'save-point'

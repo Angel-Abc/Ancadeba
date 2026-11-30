@@ -5,7 +5,7 @@ import {
   type MapDirection,
   type SceneKeyBindings,
 } from '@ancadeba/game-runtime'
-import { defaultSceneKeys, sceneControlSchema } from '@ancadeba/schemas'
+import { activeSceneKeys, defaultSceneKeys } from '@ancadeba/schemas'
 import { MessageBus, ScheduledMessageBus } from '@ancadeba/utilities'
 import type { RenderedComponent } from './componentRendering.js'
 import { bindKeyboardInput, type KeyboardInputSink } from './keyboardInput.js'
@@ -30,16 +30,12 @@ export function bindSceneInput(
 
   if (!maps.length && !toggleMenu && !shortcuts.size) return
 
-  const keyboard = new Map<string, string>()
+  const controls = activeSceneKeys(overrides, maps.length > 0, Boolean(toggleMenu))
+  const keyboard = new Map<string, string>(controls)
   const preferred = new Set<string>()
 
-  for (const control of sceneControlSchema.options) {
-    if (control === 'menu.toggle' ? !toggleMenu : !maps.length) continue
-    const code = overrides?.[control] ?? defaultSceneKeys[control]
-    keyboard.set(code, control)
-
+  for (const [code, control] of controls)
     if (code !== defaultSceneKeys[control]) preferred.add(code)
-  }
 
   for (const code of shortcuts.keys()) {
     if (keyboard.has(code)) continue

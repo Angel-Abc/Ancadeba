@@ -168,6 +168,35 @@ describe('recurring world schedules', () => {
     ])
   })
 
+  it.each([
+    [86_399_999, true],
+    [86_400_000, false],
+    [86_400_001, false],
+  ] as const)('checks recurring action cost %i against its daily interval', (cost, valid) => {
+    const sources = [
+      {
+        file: 'calendar',
+        rules: gameRulesSchema.parse({
+          state: [],
+          actions: {},
+          schedules: [{ id: 'daily', firstDay: 1, at: '00:00', everyDays: 1, action: 'tick' }],
+        }),
+      },
+      {
+        file: 'actions',
+        rules: gameRulesSchema.parse({
+          state: [],
+          actions: { tick: [{ when: [], effects: [], worldTimeCostMs: cost }] },
+        }),
+      },
+    ]
+
+    const { issues } = validateRuleSources(sources, new Map(), new Map(), undefined, undefined)
+    expect(issues.map(({ file, path }) => [file, path])).toEqual(
+      valid ? [] : [['calendar', ['schedules', 0, 'action']]],
+    )
+  })
+
   it.each(['action-driven', 'elapsed', 'hybrid'] as const)(
     'delivers each crossed occurrence in order across batches in %s time',
     async (mode) => {

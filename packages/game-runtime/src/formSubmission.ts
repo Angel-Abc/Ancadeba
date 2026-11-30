@@ -167,14 +167,21 @@ function prepareSubmission(
   )
 
   const quest = hasQuest
-    ? game.quests?.prepareEffects(scene, storyEffects, { answers, pendingStart: current })
+    ? game.quests?.prepareEffects(
+        scene,
+        storyEffects.filter((effect) => effect.type !== 'append-log'),
+        { answers, pendingStart: current },
+      )
     : undefined
 
   if (hasQuest && (!quest?.isCurrent() || move)) throw new Error(text('form.quest'))
 
   const batch = state.prepareStateEffects(
     quest
-      ? writes.filter((write) => quest.values.get(JSON.stringify(write.path)) === write.value)
+      ? [
+          ...writes.filter((write) => quest.values.get(JSON.stringify(write.path)) === write.value),
+          ...storyEffects.filter((effect) => effect.type === 'append-log'),
+        ]
       : [...writes, ...storyEffects],
   )
 

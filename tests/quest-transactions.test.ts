@@ -151,6 +151,7 @@ function fixture(operation: 'consume' | 'transfer' | 'none', transient = false) 
   return {
     manifest,
     scene,
+    additionalScenes: new Map<string, typeof scene>(),
     inventory,
     rules,
     a,
@@ -173,7 +174,7 @@ async function setup(
 
   const data = assembleGameData(
     manifest,
-    new Map([['home', scene]]),
+    new Map([['home', scene], ...definitions.additionalScenes]),
     undefined,
     undefined,
     new Map(),
@@ -222,8 +223,64 @@ async function setup(
     flush()
   }
 
-  return { game, action, active, flush, choose }
+  return { game, action, active, flush, choose, lifecycle: engine.lifecycle! }
 }
+
+it('selects and remembers a second quest in the active journal overlay', async () => {
+  const { game, lifecycle, active } = await setup(
+    'none',
+    false,
+    ({ manifest, scene, additionalScenes }) => {
+      manifest.scenes.push('book')
+      additionalScenes.set(
+        'book',
+        sceneSchema.parse({
+          ...scene,
+          id: 'book',
+          type: 'stand-alone',
+          overlay: { tabs: [] },
+          components: [
+            {
+              type: 'quest-log',
+              id: 'journal',
+              label: 'Journal',
+              quests: ['a', 'b'],
+              statuses: ['not-started'],
+              placement: { row: 1, column: 1 },
+            },
+          ],
+        }),
+      )
+    },
+  )
+
+  lifecycle.openMenu!('book')
+  const book = active()
+  const quests = game.quests!
+  expect(quests.selected(book, 'journal')).toBe('a')
+  quests.select(book, 'journal', 'b')
+  expect(quests.selected(book, 'journal')).toBe('b')
+  lifecycle.resumeGame!()
+  lifecycle.openMenu!('book')
+  quests.select(book, 'journal', 'a')
+  expect(quests.selected(active(), 'journal')).toBe('b')
+})
+
+it('logs a timed quest action at its completion time', async () => {
+  const { game, action } = await setup('none', false, ({ rules }) => {
+    rules.clock = { path: ['clock'], startMinute: 360 }
+    rules.log = { path: ['log'], capacity: 5, initial: [] }
+    rules.actions.startA![0]!.worldTimeCostMs = 3_600_000
+    rules.actions.startA![0]!.effects.push({ type: 'append-log', text: 'Started A' })
+  })
+
+  action('startA')
+  expect(game.quests!.snapshot('a')?.status).toBe('ready')
+  expect(game.bindings!.read({ source: 'game.state', path: ['log'] })).toEqual({
+    status: 'resolved',
+    value: '07:00  Started A',
+  })
+})
 
 function conditions(definitions: Definitions, when: WorldCondition[]) {
   const first = definitions.b.stages[0]!
