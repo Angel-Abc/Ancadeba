@@ -3983,6 +3983,10 @@ describe('scene renderer', () => {
       startSampleGame(target)
       engine.actions!.request('take-letter')
       flush(engine)
+      const tile = target.find((node) => node.dataset.itemId === 'folded-letter')!
+      tile.dispatchEvent(new Event('mouseenter'))
+      expect(target.find((node) => node.dataset.inspectItem === 'folded-letter')).toBeUndefined()
+      tile.click()
       const inspect = target.find((node) => node.dataset.inspectItem === 'folded-letter')
       expect(Boolean(inspect)).toBe(inline !== false)
 
@@ -5128,7 +5132,7 @@ describe('scene renderer', () => {
       expect(
         backpack()
           .querySelector('.ancadeba-inventory-items')!
-          .children.map((row) => row.querySelector('button')?.textContent),
+          .children.map((row) => row.querySelector('button')?.getAttribute('aria-label')),
       ).toEqual(['Village berry basket (0/3)', 'Wild berry ×4'])
       expect(document.activeElement).toBe(mapView)
       expect(target.find((element) => element.dataset.actionBarSlot === '12')!.unavailable).toBe(
@@ -5153,7 +5157,7 @@ describe('scene renderer', () => {
       expect(
         backpack()
           .querySelector('.ancadeba-inventory-items')!
-          .children.map((row) => row.querySelector('button')?.textContent),
+          .children.map((row) => row.querySelector('button')?.getAttribute('aria-label')),
       ).toEqual(['Village berry basket (0/3)', 'Wild berry ×4'])
       lifecycle.startGame()
       lifecycle.enterScene('exploration', {
@@ -5201,7 +5205,7 @@ describe('scene renderer', () => {
     const berryRows = () =>
       backpack()
         .querySelector('.ancadeba-inventory-items')!
-        .children.map((row) => row.querySelector('button')!.textContent)
+        .children.map((row) => row.querySelector('button')!.getAttribute('aria-label')!)
         .filter((text) => text.startsWith('Wild berry'))
 
     const stackButton = () => backpack().find((node) => node.dataset.stackKey !== undefined)!
@@ -5210,6 +5214,7 @@ describe('scene renderer', () => {
       backpack().find((node) => node.getAttribute('aria-label') === 'Inside Village berry basket')
 
     const planMove = (amount: number, destination?: string) => {
+      if (stackButton().getAttribute('aria-pressed') !== 'true') stackButton().click()
       backpack()
         .find((node) => node.dataset.moveStack !== undefined)!
         .click()
@@ -5240,7 +5245,9 @@ describe('scene renderer', () => {
     const checkSplit = () => {
       expect(backpack().textContent).toContain('Village berry basket (3/3)')
       expect(berryRows()).toEqual(['Wild berry'])
-      expect(basketContents()!.querySelector('button')!.textContent).toBe('Wild berry ×3')
+      expect(basketContents()!.querySelector('button')!.getAttribute('aria-label')).toBe(
+        'Wild berry ×3',
+      )
       const berries = game().inventory!.snapshot.filter((item) => item.itemType === 'berry')
       expect(
         berries
@@ -5285,11 +5292,20 @@ describe('scene renderer', () => {
     await reload()
     expect(berryRows()).toEqual(['Wild berry ×4'])
     expect(stackButton().getAttribute('aria-expanded')).toBe('false')
+    expect(stackButton().querySelector('.ancadeba-inventory-count')!.textContent).toBe('4')
+    stackButton().dispatchEvent(new Event('mouseenter'))
+    const inlineDetails = () => backpack().querySelector('.ancadeba-inventory-details')!
+    const berryPreview = inlineDetails().textContent
+    expect(berryPreview).toContain('A freshly picked Pine Village berry.')
+    expect(backpack().find((node) => node.dataset.moveStack !== undefined)).toBeUndefined()
+    stackButton().dispatchEvent(new Event('mouseleave'))
+    expect(inlineDetails().hidden).toBe(true)
 
     // Selecting one exact copy and choosing a quantity are separate player actions.
     stackButton().focus()
     stackButton().click()
     expect(stackButton().getAttribute('aria-expanded')).toBe('true')
+    expect(inlineDetails().textContent).toBe(berryPreview)
     const berry = backpack().find((node) => node.dataset.itemId === 'berry-1')!
     berry.click()
     expect(
@@ -6695,9 +6711,15 @@ describe('editor scene picker', () => {
       expect(component('merchant-items').textContent).toContain('5 Gold')
       expect(slot('1').unavailable).toBe(true)
       const stock = item('merchant-items', 'postcard-one')
+      stock.dispatchEvent(new Event('mouseenter'))
+      const previewText = component('narrative').textContent
+      expect(previewText).toContain('A small postcard')
+      expect(slot('1').unavailable).toBe(true)
+      stock.dispatchEvent(new Event('mouseleave'))
+      expect(component('narrative').textContent).not.toContain('A small postcard')
       stock.focus()
       stock.dispatchEvent(new Event('click'))
-      expect(component('narrative').textContent).toContain('A small postcard')
+      expect(component('narrative').textContent).toBe(previewText)
       expect(slot('1').unavailable).toBe(false)
       engine.input!.pressKey('KeyQ')
       engine.input!.releaseKey('KeyQ')
@@ -6778,8 +6800,17 @@ describe('editor scene picker', () => {
         component('commands').find((node) => node.dataset.actionBarSlot === id)!
 
       expect(details().textContent).toContain('Select an item')
+      const cloak = item('moss-cloak')
+      expect(cloak.querySelector('.ancadeba-inventory-icon')).not.toBeNull()
+      cloak.dispatchEvent(new Event('focus'))
+      const cloakPreview = details().textContent
+      expect(cloakPreview).toContain('40 → 48 (+8)')
+      expect(slot('1').unavailable).toBe(true)
+      cloak.dispatchEvent(new Event('blur'))
+      expect(details().textContent).toContain('Select an item')
       item('moss-cloak').focus()
       item('moss-cloak').dispatchEvent(new Event('click'))
+      expect(details().textContent).toBe(cloakPreview)
       expect(details().textContent).toContain('Traveling cloak')
       expect(details().textContent).toContain('Value45')
       expect(details().textContent).toContain('<em>Warm cloak</em>')
@@ -6787,6 +6818,19 @@ describe('editor scene picker', () => {
       expect(details().textContent).toContain('Inside Backpack (Wayfarer)')
       expect(details().textContent).toContain('40 → 48 (+8)')
       expect(slot('1').unavailable).toBe(false)
+      const potion = item('healing-potion-one')
+      potion.dispatchEvent(new Event('mouseenter'))
+      expect(details().textContent).toContain('Restores 12 health.')
+      expect(details().textContent).toContain('cooldown')
+      expect(details().textContent).not.toContain('40 → 48 (+8)')
+      expect(cloak.getAttribute('aria-pressed')).toBe('true')
+      expect(slot('1').unavailable).toBe(false)
+      cloak.dispatchEvent(new Event('focus'))
+      expect(details().textContent).toBe(cloakPreview)
+      cloak.dispatchEvent(new Event('blur'))
+      expect(details().textContent).toContain('Restores 12 health.')
+      potion.dispatchEvent(new Event('mouseleave'))
+      expect(details().textContent).toBe(cloakPreview)
       expect(
         equipment()
           .find((node) => node.dataset.equipmentSlot === 'outerwear')!

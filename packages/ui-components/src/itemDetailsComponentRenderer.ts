@@ -26,7 +26,9 @@ export class ItemDetailsComponentRenderer implements IComponentRenderer<ItemDeta
       const title = document.createElement('h2')
       title.textContent = component.label
       root.replaceChildren(title)
-      const details = scene && selectedItemDetails(scene, component.inventory)
+      const preview = context.inventoryPreview?.current
+      const previewItem = preview?.panel === component.inventory ? preview.item : undefined
+      const details = scene && selectedItemDetails(scene, component.inventory, previewItem)
 
       if (!details) {
         root.dataset.bindingStatus = 'resolved'
@@ -112,7 +114,7 @@ export class ItemDetailsComponentRenderer implements IComponentRenderer<ItemDeta
         )
 
         if (equipment?.type === 'equipment')
-          root.append(equipmentStatsView(document, scene, equipment))
+          root.append(equipmentStatsView(document, scene, equipment, previewItem))
       }
 
       const issues = properties.flatMap((property) =>
@@ -130,6 +132,9 @@ export class ItemDetailsComponentRenderer implements IComponentRenderer<ItemDeta
       update()
 
       if (scene?.type === 'game') {
+        const preview = context.inventoryPreview?.subscribe(update)
+
+        if (preview) cleanups.push(preview)
         const itemUse = scene.game.itemUse?.subscribeChanges(update)
 
         if (itemUse) cleanups.push(itemUse)

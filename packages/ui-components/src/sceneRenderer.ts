@@ -2,6 +2,7 @@ import type { FormDraft } from './formRenderer.js'
 import type { IGameLifecycle, SceneInstance } from '@ancadeba/game-runtime'
 import { ComponentRenderer } from './componentRenderer.js'
 import { ActionInfo } from './actionInfo.js'
+import { InventoryPreview } from './inventoryPreview.js'
 import { bindSceneInput } from './sceneInput.js'
 import { bindQuestOutcomeChooser } from './questOutcomeChooser.js'
 import { createSceneOverlay } from './sceneOverlay.js'
@@ -190,6 +191,7 @@ export class SceneRenderer {
       scene,
       formDrafts: drafts,
       readerPositions,
+      inventoryPreview: new InventoryPreview(),
       suspendedGame: suspended?.type === 'game' ? suspended.game : undefined,
       suspendedInventory: suspended?.type === 'game' ? suspended.game.inventory : undefined,
       suspendedBindings: suspended?.type === 'game' ? suspended.game.bindings : undefined,

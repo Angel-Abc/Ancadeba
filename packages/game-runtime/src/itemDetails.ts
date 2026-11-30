@@ -3,12 +3,14 @@ import type { SceneInstance } from './gameLifecycle.js'
 import { resolveStatusValue } from './statusValues.js'
 import { runtimeText } from './runtimeText.js'
 
-/** Resolves display-only information without interpreting game-defined item properties. */
-export function selectedItemDetails(scene: SceneInstance, panel: string) {
+/** Reads details for the panel selection or an explicitly previewed item. */
+export function selectedItemDetails(scene: SceneInstance, panel: string, previewItem?: string) {
   if (scene.type !== 'game') return
-  const id = scene.game.inventorySelection?.get(scene, panel)?.item
+  const id = previewItem ?? scene.game.inventorySelection?.get(scene, panel)?.item
+
+  if (!id) return
   const items = new Map(scene.game.inventory?.snapshot.map((item) => [item.id, item]))
-  const item = id && items.get(id)
+  const item = items.get(id)
   const definition = scene.game.data.inventory
   const type = item && definition && inventoryEntry(definition.itemTypes, item.itemType)
 
@@ -48,6 +50,7 @@ export function selectedItemDetails(scene: SceneInstance, panel: string) {
       scene,
       panel,
       action?.type === 'item-use' ? action.combat : undefined,
+      id,
     ) ?? ''
 
   return { item, type, location, properties, useDetails }

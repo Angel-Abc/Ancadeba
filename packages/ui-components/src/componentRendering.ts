@@ -25,6 +25,7 @@ import type { IGraphicResources } from './graphicResources.js'
 import type { KeyboardInputSink } from './keyboardInput.js'
 import type { GameConfirmation } from './gameConfirmationDialog.js'
 import type { ActionInfo } from './actionInfo.js'
+import type { InventoryPreview } from './inventoryPreview.js'
 
 type SceneNavigation = Extract<
   NonNullable<ButtonComponentData['action']>,
@@ -61,6 +62,7 @@ export interface ComponentRenderContext extends ComponentRendererOptions {
   readonly suspendedInventory?: IGameInventory | undefined
   readonly suspendedBindings?: IGameBindings | undefined
   readonly actionInfo?: ActionInfo | undefined
+  readonly inventoryPreview?: InventoryPreview | undefined
   readonly scene?: SceneInstance | undefined
   readonly onActionBarFocusLost?: (() => void) | undefined
   readonly document: Document

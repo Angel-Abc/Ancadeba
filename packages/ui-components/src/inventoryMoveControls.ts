@@ -112,6 +112,8 @@ export function inventoryMoveControls(
 
       status.textContent = [availability, ...capacityIssues, issue].filter(Boolean).join(' ')
     } else status.textContent = [feedback, ...capacityIssues].filter(Boolean).join(' ')
+    destinationLabel.hidden = move.hidden = !stack && !item
+    element.hidden = !stack && !item && !status.textContent
   }
 
   const listeners = new AbortController()

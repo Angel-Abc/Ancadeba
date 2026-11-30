@@ -37,7 +37,7 @@ export interface IGameItemUse {
     capture?: ItemUseCapture,
     origin?: ActionOrigin,
   ): void
-  details(scene: SceneInstance, inventory: string, combat?: string): string
+  details(scene: SceneInstance, inventory: string, combat?: string, item?: string): string
   feedback(scene: SceneInstance, inventory: string): string
   subscribeChanges(listener: () => void): () => void
 }
@@ -78,7 +78,7 @@ export class GameItemUse implements IGameItemUse {
     if (cleanup) this.cleanups.push(cleanup)
   }
 
-  private resolve(scene: SceneInstance, panel: string, combat?: string) {
+  private resolve(scene: SceneInstance, panel: string, combat?: string, previewItem?: string) {
     if (
       this.disposed ||
       scene.disposed ||
@@ -97,7 +97,7 @@ export class GameItemUse implements IGameItemUse {
     const item = usableItem(
       this.inventory,
       scene.game.data.inventory,
-      selected?.item ?? '',
+      previewItem ?? selected?.item ?? '',
       this.bindings,
     )
 
@@ -127,8 +127,13 @@ export class GameItemUse implements IGameItemUse {
   }
 
   reason(scene: SceneInstance, panel: string, combat?: string): string | undefined {
-    const value = this.resolve(scene, panel, combat)
+    return this.useIssue(scene, this.resolve(scene, panel, combat))
+  }
 
+  private useIssue(
+    scene: SceneInstance,
+    value: ReturnType<GameItemUse['resolve']>,
+  ): string | undefined {
     if (!value)
       return runtimeText(scene.type === 'game' ? scene.game.data : undefined, 'itemUse.unavailable')
     const { messages, use, ability, owner } = value
@@ -328,8 +333,8 @@ export class GameItemUse implements IGameItemUse {
     if (errors.length) throw new AggregateError(errors, 'Item use committed but observers failed')
   }
 
-  details(scene: SceneInstance, panel: string, combat?: string): string {
-    const value = this.resolve(scene, panel, combat)
+  details(scene: SceneInstance, panel: string, combat?: string, item?: string): string {
+    const value = this.resolve(scene, panel, combat, item)
 
     if (!value?.use || !value.ability) return ''
     const { use, ability, messages } = value
@@ -352,7 +357,7 @@ export class GameItemUse implements IGameItemUse {
       messages.cost
         .replaceAll('{ap}', String(apCost))
         .replaceAll('{cooldown}', String(ability.cooldown ?? 0)),
-      this.reason(scene, panel, combat),
+      this.useIssue(scene, value),
     ]
       .filter(Boolean)
       .join('\n')

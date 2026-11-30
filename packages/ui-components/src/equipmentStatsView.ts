@@ -7,6 +7,7 @@ export function equipmentStatsView(
   document: Document,
   scene: SceneInstance,
   component: EquipmentComponentDefinition,
+  previewItem?: string,
 ): HTMLElement {
   const root = document.createElement('section')
   root.className = 'ancadeba-equipment-stats'
@@ -107,7 +108,7 @@ export function equipmentStatsView(
   }
 
   root.append(list)
-  const selection = scene.game.equipment?.get(scene, component.id)
+  const selection = scene.game.equipment?.get(scene, component.id, previewItem)
 
   if (!selection?.item) return root
   const comparison = stats.compare(component.owner, selection.item, selection.slot)

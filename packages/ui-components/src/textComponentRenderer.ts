@@ -89,8 +89,13 @@ export class TextComponentRenderer implements IComponentRenderer<TextComponentDa
       const selected = panel && scene && nearby?.getSelection(scene, panel.id)
       const entry = selected && panel && scene && nearby?.getEntry(scene, panel.id, selected.entry)
 
+      const preview = context.inventoryPreview?.current
+      const previewPanel = inventoryPanels.find((entry) => entry.id === preview?.panel)
+
       const items = scene
-        ? inventoryPanels.map((panel) => itemDetailsText(selectedItemDetails(scene, panel.id)))
+        ? (previewPanel ? [previewPanel] : inventoryPanels).map((panel) =>
+            itemDetailsText(selectedItemDetails(scene, panel.id, previewPanel && preview?.item)),
+          )
         : []
 
       element.textContent = [
@@ -166,6 +171,9 @@ export class TextComponentRenderer implements IComponentRenderer<TextComponentDa
       }
 
       if (inventoryPanels.length && scene?.type === 'game') {
+        const preview = context.inventoryPreview?.subscribe(() => updateText(latest))
+
+        if (preview) cleanups.push(preview)
         const itemUse = scene.game.itemUse?.subscribeChanges(() => updateText(latest))
 
         if (itemUse) cleanups.push(itemUse)

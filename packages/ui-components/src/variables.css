@@ -32,7 +32,7 @@
   --ge-scene-heading-size: calc(22 * var(--ge-scene-unit-size));
   --ge-scene-heading-weight: 600;
 
-  --ge-inventory-item-min-width: 7.5em;
+  --ge-inventory-tile-size: 4em;
   --ge-status-color: currentColor;
   --ge-status-track-color: #333333;
   --ge-status-meter-height: 0.55em;

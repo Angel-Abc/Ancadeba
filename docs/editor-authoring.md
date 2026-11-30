@@ -1743,11 +1743,11 @@ and translation fields are available in the same form; item actions and inspecti
 links remain under Rules.
 
 Enable **Stack matching items** (`stackable: true`) to show copies of a type
-with identical color overrides in one inventory row. Copies must be carried
+with identical color overrides on one square inventory tile with a corner count. Copies must be carried
 by the same owner or sit directly inside the same container. Containers and
-equipped items have individual rows. In interactive panels, expand a stack to
-select a particular copy. Each copy keeps its own ID for actions and quest hand-ins.
-Editable inventory panels also offer **Move quantity** on each stack. Enter a
+equipped items have individual tiles. Selecting a stack selects one copy and
+expands it so you can choose a specific member. Each copy keeps its own ID for actions and quest hand-ins.
+Editable inventory panels also offer **Move quantity** for the selected stack. Enter a
 whole number, choose a destination and press **Move**. Reserved copies stay in
 place. The engine moves the requested number together in item-ID order and groups
 them with matching items at the destination. Saves record each item's placement.
@@ -1805,6 +1805,9 @@ descriptions and inspection results. Clearing selection removes only the item
 section. Add an **item-details** view for a separate artwork and details panel;
 both presentation styles may be used together. Linked views share the inventory
 panel's selection, even without an action bar, and include nested and worn items.
+Hovering or focusing a tile previews the same details. Selecting it makes that item
+the target for actions. Panels without a linked details view show the details below
+the grid.
 
 Add an **equipment** view, choose its source inventory and owner, and set its
 grid columns and optional ordered slot IDs. Unlisted owner slots follow in their

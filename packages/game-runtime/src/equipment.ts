@@ -19,7 +19,7 @@ export interface IGameEquipment {
     equipment: string,
     operation: 'equip' | 'unequip',
   ): string | undefined
-  get(scene: SceneInstance, equipment: string): EquipmentSelection | undefined
+  get(scene: SceneInstance, equipment: string, previewItem?: string): EquipmentSelection | undefined
   selectSlot(scene: SceneInstance, equipment: string, slot: string): void
   isEnabled(scene: SceneInstance, equipment: string, operation: 'equip' | 'unequip'): boolean
   activate(scene: SceneInstance, equipment: string, operation: 'equip' | 'unequip'): void
@@ -74,7 +74,7 @@ export class GameEquipment implements IGameEquipment {
 
     return component?.type === 'equipment' ? component : undefined
   }
-  get(scene: SceneInstance, id: string): EquipmentSelection | undefined {
+  get(scene: SceneInstance, id: string, previewItem?: string): EquipmentSelection | undefined {
     const component = this.definition(scene, id)
 
     if (!component || scene.type !== 'game') return
@@ -85,13 +85,16 @@ export class GameEquipment implements IGameEquipment {
     }
 
     const selection = this.selection.get(scene, component.inventory)
+    const previewing = previewItem !== undefined && previewItem !== selection?.item
     let target = this.targets.get(id)
     const items = new Map(scene.game.inventory?.snapshot.map((item) => [item.id, item]))
-    const item = selection && items.get(selection.item)
+    const idToShow = previewItem ?? selection?.item
+    const item = idToShow && items.get(idToShow)
     const ownerId = item ? inventoryOwner(items, item.id) : undefined
     const version = scene.game.combatStats?.snapshot(component.owner)?.version
 
     if (
+      previewing ||
       !target ||
       target.selection !== selection ||
       target.owner !== ownerId ||
@@ -108,6 +111,10 @@ export class GameEquipment implements IGameEquipment {
           ? Object.keys(owner.equipmentSlots).filter((slot) => type.equipmentSlots.includes(slot))
           : []
 
+      const defaultSlot = compatible.length === 1 ? compatible[0] : undefined
+
+      if (previewing) return { item: previewItem, slot: defaultSlot }
+
       target = {
         selection,
         owner: ownerId,
@@ -117,9 +124,7 @@ export class GameEquipment implements IGameEquipment {
           slot:
             target && target.selection === selection && target.owner === ownerId
               ? target.token.slot
-              : compatible.length === 1
-                ? compatible[0]
-                : undefined,
+              : defaultSlot,
         }),
       }
       this.targets.set(id, target)

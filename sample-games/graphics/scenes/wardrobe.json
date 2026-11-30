@@ -60,7 +60,7 @@
       "id": "item-details",
       "type": "item-details",
       "inventory": "wardrobe-items",
-      "label": "Selected item",
+      "label": "Item details",
       "placement": {
         "row": 1,
         "column": 7,

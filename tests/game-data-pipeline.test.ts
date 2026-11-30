@@ -179,7 +179,7 @@ describe('game data pipeline', () => {
       initialScene: 'start-screen',
       menuScene: 'game-menu',
       saving: { manual: 'anywhere', autosave: 'automatic' },
-      stylesheet: expect.stringContaining('--ge-inventory-item-min-width: 9em'),
+      stylesheet: expect.stringContaining('--ge-inventory-tile-size: 3.75em'),
       input: {
         virtualKeys: [
           'north',

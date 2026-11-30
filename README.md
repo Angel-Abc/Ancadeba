@@ -950,8 +950,9 @@ breaks, zero minimum component sizes, and `overflow: auto` so long content scrol
 inside its assigned rectangle. Components are ordinary grid items, without
 absolute positioning. Default gap and outer padding are zero. Text and heading
 appearance and scene-picker spacing also read their defaults from `variables.css`.
-Simple read-only inventories arrange their items in a grid that adds columns as
-space permits. Set `--ge-inventory-item-min-width` to tune their column widths.
+Inventory panels arrange square item tiles in a grid that fits the available width.
+Set `--ge-inventory-tile-size` to change the tile size. Each tile shows the item's
+icon or its name, with the quantity in the corner for stacks.
 
 Use **Stylesheet** in the editor to create, assign and edit game-relative CSS
 files. Choose **New stylesheet**, enter a path such as `styles/custom.css`, edit
