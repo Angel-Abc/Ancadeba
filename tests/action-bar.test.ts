@@ -3,6 +3,8 @@ import {
   actionBarComponentSchema,
   actionBarIssues,
   gameSchema,
+  gameRulesSchema,
+  validateRuleSources,
   inputSchema,
   sceneSchema,
   localizeDefinitions,
@@ -260,6 +262,85 @@ describe('action bar configuration', () => {
       data.scenes.get('first')!.components.find((component) => component.type === 'action-bar')!
         .slots['1']!.inputBinding!.input,
     ).toBe('claim')
+  })
+
+  it('requires a stand-alone destination for book slots and rule effects', () => {
+    const definitions = scenes()
+    definitions.get('plain')!.type = 'stand-alone'
+
+    for (const scene of ['plain', 'first', 'missing']) {
+      const action = { type: 'open-menu', scene }
+
+      const component = actionBarComponentSchema.parse({
+        ...bar,
+        slots: { '1': { ...slot, action } },
+      })
+
+      const rules = gameRulesSchema.parse({
+        state: [],
+        actions: { read: [{ when: [], effects: [action] }] },
+      })
+
+      const { issues } = validateRuleSources(
+        [{ file: 'rules/main.json', rules }],
+        definitions,
+        new Map(),
+        undefined,
+        undefined,
+      )
+
+      expect(issues.some((issue) => issue.path.at(-1) === 'scene')).toBe(scene !== 'plain')
+      expect(actionBarIssues(component, input, definitions)).toHaveLength(scene === 'plain' ? 0 : 1)
+    }
+  })
+
+  it('opens a direct book slot by click or input and discards a queued opening after leaving its scene', async () => {
+    const definitions = scenes()
+    definitions.get('plain')!.type = 'stand-alone'
+    const first = definitions.get('first')!
+    first.components = [
+      actionBarComponentSchema.parse({
+        ...bar,
+        slots: { '1': { ...slot, action: { type: 'open-menu', scene: 'plain' } } },
+      }),
+    ]
+    const game = assembleGameData(manifest, definitions, input)
+
+    const engine = new Engine(
+      { load: async () => game },
+      { mount: () => () => {} },
+      { debug: () => '', info: () => '', warn: () => '', error: () => '' },
+      () => new MessageBus<EngineMessages>(),
+      { clock: { now: () => 0 }, scheduler: { schedule: () => () => {} } },
+    )
+
+    onTestFinished(() => engine.stop())
+    await engine.start()
+    const lifecycle = engine.lifecycle!
+    const origin = lifecycle.activeScene!
+    const commands = lifecycle.currentGame!.actionBar!
+    commands.activate(origin, 'commands', '1')
+    expect(lifecycle.activeScene?.data.id).toBe('plain')
+    expect(lifecycle.suspendedScene).toBe(origin)
+    expect(commands.isEnabled(origin, 'commands', '1')).toBe(false)
+    lifecycle.resumeGame!()
+
+    const press = () => {
+      engine.input!.pressKey('KeyQ')
+      engine.input!.releaseKey('KeyQ')
+
+      for (let i = 0; i < 4; i++) engine.flushMessages()
+    }
+
+    press()
+    expect(lifecycle.suspendedScene).toBe(origin)
+    lifecycle.resumeGame!()
+    engine.messages!.subscribe('input.virtual', (event) => {
+      if (event.phase === 'pressed') lifecycle.enterScene('second')
+    })
+    press()
+    expect(lifecycle.activeScene?.data.id).toBe('second')
+    expect(lifecycle.suspendedScene).toBeUndefined()
   })
 
   it('protects slot action references and boolean enablement when editing rules', () => {

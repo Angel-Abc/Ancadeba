@@ -3215,6 +3215,50 @@ describe('editor draft workflows', () => {
     ])
   })
 
+  it('authors book destinations in Rules and on action-bar slots', async () => {
+    let source = entranceProject()
+
+    for (const id of ['journal', 'field-book'])
+      source = applyCommand(source, {
+        type: 'scene.create',
+        scene: sceneSchema.parse({
+          ...inspectProject(source).scenes[0],
+          type: 'stand-alone',
+          id,
+          components: [],
+          overlay: { tabs: [] },
+        }),
+      }).project
+    const rules = await connected(bindRulesPanel, source)
+    rules.edit('Effect', 'open-menu')
+    expect(rules.field('Destination scene').children.map((option) => option.value)).toEqual([
+      'journal',
+      'field-book',
+    ])
+    rules.edit('Destination scene', 'field-book')
+    rules.submit('Save rules')
+    await rules.flush()
+    expect(rules.read().rules?.actions.travel?.[0]?.effects).toEqual([
+      { type: 'open-menu', scene: 'field-book' },
+    ])
+
+    const ui = panel(false)
+    ui.controls.render({ ...ui.initial, view: inspectProject(source) }, true)
+    ui.click('Add action bar')
+    ui.edit('Action type', 'open-menu')
+    expect(ui.field('Target scene').children.map((option) => option.value)).toEqual([
+      'journal',
+      'field-book',
+    ])
+    ui.edit('Target scene', 'field-book')
+    ui.edit('Slot label', 'Read')
+    ui.submit('Save action bar')
+    expect(inspectProject(applyCommand(source, ui.commands[0]!).project).diagnostics).toEqual([])
+    expect(ui.commands[0]).toMatchObject({
+      component: { slots: { '1': { action: { type: 'open-menu', scene: 'field-book' } } } },
+    })
+  })
+
   it('resizes the slot grid and saves the same dimensions and actions from the inspector', async () => {
     const ui = panel()
     ui.edit('Rows', '4')

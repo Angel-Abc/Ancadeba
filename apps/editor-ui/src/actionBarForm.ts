@@ -105,7 +105,6 @@ export function actionBarForm(
 
   const slot = draft.slots[selectedSlot]
   const actions = Object.keys(view.rules?.actions ?? {})
-  const gameScenes = view.scenes.filter(({ type }) => type === 'game').map(({ id }) => id)
 
   const inventoryPanels =
     view.scenes
@@ -149,6 +148,7 @@ export function actionBarForm(
       ['', t('controls.emptySlot')],
       ['request-action', t('controls.requestAction')],
       ['enter-scene', t('controls.enterScene')],
+      ['open-menu', t('choices.openBook')],
       ['new-game', t('controls.newGame')],
       ['inventory-action', t('controls.selectedItem')],
       ['item-use', t('controls.useSelectedItem')],
@@ -169,8 +169,20 @@ export function actionBarForm(
           return
         }
 
+        const presentation = slot ?? { label: '' }
+
+        if (type === 'enter-scene' || type === 'new-game' || type === 'open-menu') {
+          const target = view.scenes.find(
+            (scene) => scene.type === (type === 'open-menu' ? 'stand-alone' : 'game'),
+          )
+
+          draft.slots[selectedSlot] = { ...presentation, action: { type, scene: target?.id ?? '' } }
+
+          return
+        }
+
         draft.slots[selectedSlot] = {
-          ...(slot ?? { label: '' }),
+          ...presentation,
           action:
             type === 'dialogue-action'
               ? { type, nearby: nearbyPanels[0]?.id ?? '', command: { type: 'start' } }
@@ -196,12 +208,7 @@ export function actionBarForm(
                                     inventory: inventoryPanels[0]?.id ?? '',
                                     action: 'inspect',
                                   }
-                                : type === 'request-action'
-                                  ? { type, action: actions[0] ?? '' }
-                                  : {
-                                      type: type === 'new-game' ? 'new-game' : 'enter-scene',
-                                      scene: gameScenes[0] ?? '',
-                                    },
+                                : { type: 'request-action', action: actions[0] ?? '' },
         }
       }),
   )
@@ -527,12 +534,23 @@ export function actionBarForm(
           },
         ),
       )
-    } else if (action.type === 'new-game' || action.type === 'enter-scene')
+    } else if (
+      action.type === 'new-game' ||
+      action.type === 'enter-scene' ||
+      action.type === 'open-menu'
+    )
       detail.append(
         select(
           t('form.targetScene'),
           action.scene,
-          sceneChoices(view, action.type === 'new-game' ? 'game' : undefined),
+          sceneChoices(
+            view,
+            action.type === 'enter-scene'
+              ? undefined
+              : action.type === 'open-menu'
+                ? 'stand-alone'
+                : 'game',
+          ),
           (value) => {
             action.scene = value
 

@@ -431,6 +431,10 @@ export function validateRuleSources(
               if (!inventory || !Object.hasOwn(inventory.owners, effect.owner))
                 report([...source, 'owner'], 'Unknown inventory owner')
               break
+            case 'open-menu':
+              if (scenes.get(effect.scene)?.type !== 'stand-alone')
+                report([...source, 'scene'], 'Expected an existing stand-alone scene')
+              break
             case 'enter-scene': {
               const scene = scenes.get(effect.scene)
 

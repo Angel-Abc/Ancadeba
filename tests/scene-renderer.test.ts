@@ -957,6 +957,7 @@ describe('character creation and stat discovery', () => {
                 effects: [
                   ...(withQuest ? [{ type: 'complete-quest', quest: 'welcome' }] : []),
                   { type: 'append-log', text: 'Survey saved' },
+                  ...(withQuest ? [{ type: 'open-menu', scene: 'start' }] : []),
                 ],
               },
             ],
@@ -1041,7 +1042,12 @@ describe('character creation and stat discovery', () => {
       change('name', '  Ada  Lovelace  ')
       change('note', '  Keep  spacing  ')
       confirm(target)
-      confirm(target)
+
+      if (withQuest) {
+        expect(engine.lifecycle!.activeScene?.data.id).toBe('start')
+        expect(engine.lifecycle!.suspendedScene?.data.id).toBe('play')
+        engine.lifecycle!.resumeGame!()
+      } else confirm(target)
       expect(binding('name')).toEqual({ status: 'resolved', value: 'Ada  Lovelace' })
       expect(binding('note')).toEqual({ status: 'resolved', value: '  Keep  spacing  ' })
       expect(binding('log')).toEqual({ status: 'resolved', value: '07:00  Survey saved' })
@@ -1470,6 +1476,14 @@ describe('authored game menus', () => {
       await press('Escape')
       expect(lifecycle.activeScene).toBe(origin)
       expect(game.mapMovement!.getPosition(origin, 'world-map')).toMatchObject({ x: 7, y: 4 })
+      const applied: string[] = []
+      engine.messages!.subscribe('action.applied', ({ request }) => applied.push(request.action))
+      target.find((node) => node.dataset.actionBarSlot === '1')!.click()
+      flush(engine)
+      expect(applied).toEqual(['read-field-book'])
+      expect(lifecycle.suspendedScene).toBe(origin)
+      expect(component('notes').textContent).toContain('2 of 4')
+      await press('Escape')
       target.find((node) => node.dataset.componentId === 'open-book')!.click()
       expect(tab('Field Notes').getAttribute('aria-selected')).toBe('true')
       expect(component('notes').textContent).toContain('2 of 4')

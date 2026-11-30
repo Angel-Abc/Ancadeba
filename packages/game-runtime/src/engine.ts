@@ -246,7 +246,10 @@ export class Engine implements IEngine {
             },
             createSceneState: () => undefined,
           },
-          settleMessages,
+          (open) => {
+            session.input?.reset()
+            session.messages.whenSettled(open)
+          },
         )
 
       if (this.session !== session) {

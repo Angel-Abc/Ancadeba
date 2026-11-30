@@ -176,6 +176,8 @@ export function rulesDefinitionForm(
         return { type, items: items.length ? [items[0]!] : [], owner: owners[0] ?? '' }
       case 'enter-scene':
         return { type, scene: sceneIds[0] ?? '' }
+      case 'open-menu':
+        return { type, scene: sceneChoices(view, 'stand-alone')[0]?.[0] ?? '' }
       case 'start-quest':
       case 'complete-quest':
         return { type, quest: Object.keys(view.quests ?? {})[0] ?? '' }
@@ -710,6 +712,7 @@ export function rulesDefinitionForm(
                 'collect-items',
                 'grant-loot',
                 'enter-scene',
+                'open-menu',
                 'append-log',
                 'start-quest',
                 'complete-quest',
@@ -873,6 +876,18 @@ export function rulesDefinitionForm(
             ),
           )
         }
+
+        if (entry.type === 'open-menu')
+          field.append(
+            select(
+              t('rules.destinationScene'),
+              entry.scene,
+              sceneChoices(view, 'stand-alone'),
+              (next) => {
+                entry.scene = next
+              },
+            ),
+          )
 
         if (entry.type === 'enter-scene') {
           field.append(

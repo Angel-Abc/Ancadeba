@@ -345,15 +345,18 @@ export class GameLifecycle<TGameState, TSceneState> implements IGameLifecycle<
 
     if (!this.game || (!this.suspended && this.scene?.context.type !== 'game')) return
 
-    if (!this.suspended) {
-      const origin = this.scene
+    const origin = this.scene
 
-      // Queued actions belong to the gameplay snapshot and may themselves change scenes.
-      if (this.settleBeforePause?.() === false || this.scene !== origin) return
-    }
+    if (this.suspended) this.showMenu(data)
+    else
+      this.beforePause(() => {
+        if (this.scene === origin) this.showMenu(data)
+      })
+  }
 
+  private showMenu(data: SceneData): void {
     this.transition(() => {
-      if (this.scene?.context.data.id === id) return
+      if (this.scene?.context.data.id === data.id) return
 
       const instance = new OwnedInstance(
         data,
@@ -407,7 +410,7 @@ export class GameLifecycle<TGameState, TSceneState> implements IGameLifecycle<
   constructor(
     private readonly data: GameData,
     private readonly factories: GameLifecycleFactories<TGameState, TSceneState>,
-    private readonly settleBeforePause?: () => boolean,
+    private readonly beforePause: (open: () => void) => void = (open) => open(),
   ) {}
 
   get currentGame(): GameInstance<TGameState> | undefined {

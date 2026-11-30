@@ -9,6 +9,11 @@ import {
 } from './map.js'
 import type { SceneDefinition } from './scene.js'
 
+export const openMenuSchema = z.strictObject({
+  type: z.literal('open-menu'),
+  scene: gameIdSchema,
+})
+
 export const sceneTransitionSchema = z
   .strictObject({
     type: z.literal('enter-scene'),

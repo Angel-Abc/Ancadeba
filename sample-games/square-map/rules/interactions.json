@@ -20,6 +20,9 @@
     }
   ],
   "actions": {
+    "read-field-book": [
+      { "when": [], "effects": [{ "type": "open-menu", "scene": "field-book" }] }
+    ],
     "discover-caravan": [
       {
         "when": [],

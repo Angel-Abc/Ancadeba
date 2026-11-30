@@ -137,7 +137,11 @@ export function actionBarIssues(
       continue
     const target = scenes.get(action.scene)
 
-    if (!target || (action.type === 'new-game' && target.type !== 'game'))
+    if (
+      !target ||
+      (action.type === 'new-game' && target.type !== 'game') ||
+      (action.type === 'open-menu' && target.type !== 'stand-alone')
+    )
       issues.push({
         path: ['slots', id, 'action'],
         message: `Invalid ${action.type} target: ${action.scene}`,

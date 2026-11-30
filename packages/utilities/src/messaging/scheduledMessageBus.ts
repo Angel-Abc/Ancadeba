@@ -14,6 +14,7 @@ interface PendingDelivery {
 /** Schedules one deferred snapshot batch at a time around a caller-owned raw bus. */
 export class ScheduledMessageBus<Topics> implements IMessageBus<Topics> {
   private pending: PendingDelivery | undefined
+  private readonly checkpoints: (() => void)[] = []
   private flushing = false
   private sealed = false
 
@@ -51,7 +52,15 @@ export class ScheduledMessageBus<Topics> implements IMessageBus<Topics> {
       )
     } finally {
       this.flushing = false
+
+      if (!this.pending) for (const run of this.checkpoints.splice(0)) run()
     }
+  }
+
+  /** Run after the current message and all messages it produces have been delivered. */
+  whenSettled(run: () => void): void {
+    if (this.flushing) this.checkpoints.push(run)
+    else if (this.settle()) run()
   }
 
   /** Drain deferred batches up to a bounded checkpoint, without reentering an active dispatch. */

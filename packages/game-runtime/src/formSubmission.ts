@@ -118,6 +118,11 @@ function prepareSubmission(
   }
 
   const effects = branch?.effects ?? []
+  const menu = effects.find((effect) => effect.type === 'open-menu')
+
+  if (menu && game.data.scenes.get(menu.scene)?.type !== 'stand-alone')
+    throw new Error(text('form.destination'))
+
   const warnPatrols = preparePatrolWarnings(effects, game.mapMovement)
 
   const destination: SceneTransition | undefined =
@@ -159,6 +164,7 @@ function prepareSubmission(
       effect.type !== 'move-item' &&
       effect.type !== 'collect-items' &&
       effect.type !== 'grant-loot' &&
+      effect.type !== 'open-menu' &&
       effect.type !== 'enter-scene',
   )
 
@@ -215,6 +221,7 @@ function prepareSubmission(
 
   return {
     destination,
+    menu,
     commit() {
       if (
         !current() ||
@@ -298,6 +305,8 @@ export function formSubmission(
 
           prepared = submission
 
+          if (submission.menu && !lifecycle.openMenu) throw new Error(text('form.unsupported'))
+
           return {
             destination: submission.destination,
             commit() {
@@ -316,11 +325,21 @@ export function formSubmission(
         report(error)
       }
 
+      const gameplay = lifecycle.activeScene
+
       try {
         prepared?.notify()
       } catch (error) {
         report(error)
       }
+
+      if (
+        prepared?.menu &&
+        gameplay?.type === 'game' &&
+        gameplay.game === committed &&
+        gameplay === lifecycle.activeScene
+      )
+        lifecycle.openMenu?.(prepared.menu.scene)
 
       return undefined
     } catch (error) {

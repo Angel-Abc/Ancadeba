@@ -306,6 +306,11 @@ export class GameActionBar implements IGameActionBar {
     if (action.type === 'enter-scene')
       return canEnterScene(scene.game.data, action, this.mapMovement)
 
+    if (action.type === 'open-menu')
+      return Boolean(
+        this.lifecycle.openMenu && scene.game.data.scenes.get(action.scene)?.type === 'stand-alone',
+      )
+
     if (action.type !== 'request-action') return true
 
     if (!scene.game.actions) return false
@@ -421,6 +426,12 @@ export class GameActionBar implements IGameActionBar {
     }
 
     if (action.type === 'inventory-action' || action.type === 'nearby-action') return
+
+    if (action.type === 'open-menu') {
+      this.lifecycle.openMenu?.(action.scene)
+
+      return
+    }
 
     if (action.type === 'new-game') this.lifecycle.startGame()
     this.lifecycle.enterScene(

@@ -334,9 +334,9 @@ export class GameActionRuntime implements IGameRuntime {
             history,
           )
         : undefined
-    this.actionBar = lifecycle
+    this.actionBar = sceneLifecycle
       ? new GameActionBar(
-          lifecycle,
+          sceneLifecycle,
           game.inventory,
           this.mapMovement,
           this.nearby,

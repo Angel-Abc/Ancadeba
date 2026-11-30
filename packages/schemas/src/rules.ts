@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { worldConditionSchema } from './storyConditions.js'
 import { bindingAliasSchema } from './bindings.js'
 import { translationKeySchema } from './languages.js'
-import { sceneTransitionSchema } from './sceneTransition.js'
+import { openMenuSchema, sceneTransitionSchema } from './sceneTransition.js'
 
 const id = bindingAliasSchema
 
@@ -57,6 +57,7 @@ export const ruleEffectSchema = z.discriminatedUnion('type', [
     direction: z.enum(['north', 'east', 'south', 'west']),
   }),
   sceneTransitionSchema,
+  openMenuSchema,
   z.strictObject({ type: z.literal('append-log'), text: ruleTextSchema }),
   z.strictObject({ type: z.literal('start-quest'), quest: id }),
   z.strictObject({ type: z.literal('complete-quest'), quest: id, outcome: id.optional() }),
@@ -70,6 +71,16 @@ const branchSchema = z
     effects: z.array(ruleEffectSchema),
   })
   .superRefine((branch, context) => {
+    if (
+      branch.effects.some(({ type }) => type === 'open-menu') &&
+      branch.effects.filter(({ type }) => type === 'open-menu' || type === 'enter-scene').length > 1
+    )
+      context.addIssue({
+        code: 'custom',
+        path: ['effects'],
+        message: 'Choose one destination scene per branch',
+      })
+
     if (
       branch.effects.filter(
         ({ type }) =>

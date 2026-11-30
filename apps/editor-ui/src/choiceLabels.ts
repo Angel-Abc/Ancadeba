@@ -41,6 +41,7 @@ export const effectTypeLabels = new Map<string, string>([
   ['collect-items', 'choices.collectItems'],
   ['grant-loot', 'loot.grant'],
   ['enter-scene', 'choices.enterGameScene'],
+  ['open-menu', 'choices.openBook'],
   ['append-log', 'choices.appendLog'],
   ['start-quest', 'choices.startQuest'],
   ['complete-quest', 'choices.completeQuest'],

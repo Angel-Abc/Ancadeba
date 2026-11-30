@@ -2254,6 +2254,13 @@ An omitted `inputBinding` makes a slot available by click and native button
 activation. Bound inputs must exist in their named context, and each pair can
 appear once per bar. Inputs may exist without any physical key mapping.
 
+To open a book from a slot, choose **Open book or journal** as its action type
+and select the stand-alone scene containing the book. The same option is available
+as a rule effect, so an item or map interaction can open it too. Both use
+`{ "type": "open-menu", "scene": "field-book" }`. Opening the book pauses play.
+Closing it resumes the original scene. The square-map sample's **Field book**
+slot requests a named action with this effect.
+
 Key badges show all matching physical codes in configuration order while the
 slot's input context is active. `KeyQ` displays as `Q`, `Digit1` as `1`, and other
 codes display their code name. Bindings use physical keyboard positions.

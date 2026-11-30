@@ -315,14 +315,33 @@ export class AuthoredPlaythrough {
             if (!Number.isSafeInteger(progression.worldTimeMs + cost))
               return rejected('World time would exceed its supported range')
             const warnPatrols = preparePatrolWarnings(branch.effects, game.mapMovement)
+            const menu = branch.effects.find((effect) => effect.type === 'open-menu')
+            const origin = lifecycle.activeScene
+
+            if (
+              menu &&
+              (origin?.type !== 'game' ||
+                origin.game !== game ||
+                !lifecycle.openMenu ||
+                data.scenes.get(menu.scene)?.type !== 'stand-alone')
+            )
+              return rejected('The menu requires an active game and a stand-alone destination')
+
+            const finish = () => {
+              if (menu && lifecycle.activeScene === origin) lifecycle.openMenu?.(menu.scene)
+
+              return {
+                status: 'applied' as const,
+                worldTimeCostMs: cost,
+                spendsPlayerTurn: branch.spendsPlayerTurn === true,
+              }
+            }
 
             if (
               branch.effects.some(
                 (effect) => effect.type === 'start-quest' || effect.type === 'complete-quest',
               )
             ) {
-              const origin = lifecycle.activeScene
-
               if (
                 !origin ||
                 branch.effects.some(
@@ -344,6 +363,7 @@ export class AuthoredPlaythrough {
                   effect.type !== 'move-item' &&
                   effect.type !== 'collect-items' &&
                   effect.type !== 'grant-loot' &&
+                  effect.type !== 'open-menu' &&
                   effect.type !== 'enter-scene',
               )
 
@@ -362,11 +382,7 @@ export class AuthoredPlaythrough {
                 logger,
               )
 
-              return {
-                status: 'applied',
-                worldTimeCostMs: cost,
-                spendsPlayerTurn: branch.spendsPlayerTurn === true,
-              }
+              return finish()
             }
 
             const external = branch.effects.find(
@@ -477,11 +493,7 @@ export class AuthoredPlaythrough {
                 logger,
               )
 
-            return {
-              status: 'applied',
-              worldTimeCostMs: cost,
-              spendsPlayerTurn: branch.spendsPlayerTurn === true,
-            }
+            return finish()
           },
         ]),
       ),

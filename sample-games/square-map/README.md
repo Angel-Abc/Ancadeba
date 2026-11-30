@@ -199,7 +199,9 @@ slot and input configuration to see how the E key is connected.
 
 ## Field book
 
-During exploration, press **J** or choose **Field book**. The **Journal** bookmark
-shows the ranger's request and its current progress. **Field Notes** opens a
-two-page guide to Coast Road and Pine Village. **Close** or **Esc** returns to
-the same spot. The book remembers the last bookmark during the playthrough.
+During exploration, press **J** or choose **Field book** in the first action-bar slot.
+The slot requests the `read-field-book` action in [the interaction rules](rules/interactions.json).
+Its `open-menu` effect opens the book and pauses exploration. **Journal** shows
+the ranger's request and its progress. **Field Notes** has four pages about the
+road, the village, and an earlier traveler. **Close** or **Esc** returns to the
+same spot. The book remembers the selected tab and page during the playthrough.

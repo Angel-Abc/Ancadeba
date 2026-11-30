@@ -17,7 +17,7 @@ import {
   colorSchema,
 } from './assets.js'
 import { mapPositionSchema, mapViewportSchema } from './map.js'
-import { sceneTransitionSchema } from './sceneTransition.js'
+import { openMenuSchema, sceneTransitionSchema } from './sceneTransition.js'
 import { characterReferenceSchema, characterViewKindSchema } from './characterAppearances.js'
 import { combatCommandSchema } from './combat.js'
 
@@ -108,9 +108,7 @@ export const buttonActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('delete-save') }),
   z.object({ type: z.literal('export-save') }),
   z.object({ type: z.literal('import-save') }),
-  z.object({
-    type: z.literal('open-menu'),
-    scene: gameIdSchema,
+  openMenuSchema.strip().extend({
     shortcut: z.string().trim().min(1).optional(),
   }),
   z.object({ type: z.literal('resume-game') }),
@@ -183,6 +181,7 @@ export const actionBarSlotSchema = z
     unavailableTextKey: translationKeySchema.optional(),
     action: z.discriminatedUnion('type', [
       ...gameplayButtonActions,
+      openMenuSchema,
       z.object({
         type: z.literal('dialogue-action'),
         nearby: gameIdSchema,
