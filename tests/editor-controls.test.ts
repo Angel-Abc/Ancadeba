@@ -3173,6 +3173,17 @@ describe('editor draft workflows', () => {
     const picker = ui.field('Map object')
     expect(picker.children.map((option) => option.value)).toEqual(['wagon'])
     expect(picker.value).toBe('wagon')
+    ui.edit('Effect', 'leash-player')
+    expect(ui.field('Map object').value).toBe('wagon')
+    ui.submit('Save rules')
+    await ui.flush()
+    expect(ui.read().rules?.actions.travel?.[0]?.effects).toEqual([
+      { type: 'leash-player', map: 'village', object: 'wagon' },
+    ])
+    ui.edit('Effect', 'release-player')
+    ui.submit('Save rules')
+    await ui.flush()
+    expect(ui.read().rules?.actions.travel?.[0]?.effects).toEqual([{ type: 'release-player' }])
   })
 
   it('edits, recovers, saves and clears destination coordinates in Rules', async () => {

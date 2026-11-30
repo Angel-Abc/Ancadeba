@@ -1753,6 +1753,8 @@
   "maps.finishRoute": "Route afronden",
   "rules.spendsPlayerTurn": "Kost een spelersbeurt",
   "rules.moveMapObject": "Kaartobject verplaatsen",
+  "rules.leashPlayer": "Speler aan kaartobject vastmaken",
+  "rules.releasePlayer": "Speler losmaken",
   "maps.objectId": "Object-ID",
   "maps.objectLabel": "Objectlabel",
   "maps.objectX": "Objecttegel X",

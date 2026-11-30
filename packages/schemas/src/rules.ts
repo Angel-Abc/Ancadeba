@@ -27,6 +27,8 @@ export const ruleConditionSchema = z.discriminatedUnion('type', [
 
 export const ruleEffectSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('warn-patrol'), map: id, patrol: id }),
+  z.strictObject({ type: z.literal('leash-player'), map: id, object: id }),
+  z.strictObject({ type: z.literal('release-player') }),
   z.strictObject({ type: z.literal('set-state'), path: pathSchema, value: ruleValueSchema }),
   z
     .strictObject({
@@ -83,12 +85,12 @@ const branchSchema = z
 
     if (
       branch.effects.filter(
-        ({ type }) =>
-          type === 'move-map-object' ||
-          type === 'move-item' ||
-          type === 'collect-items' ||
-          type === 'grant-loot' ||
-          type === 'enter-scene',
+        (effect) =>
+          isMapMovementEffect(effect) ||
+          effect.type === 'move-item' ||
+          effect.type === 'collect-items' ||
+          effect.type === 'grant-loot' ||
+          effect.type === 'enter-scene',
       ).length > 1
     )
       context.addIssue({
@@ -150,6 +152,19 @@ export type GameRulesDefinition = z.infer<typeof gameRulesSchema>
 export type RuleCondition = z.infer<typeof ruleConditionSchema>
 
 export type RuleEffect = z.infer<typeof ruleEffectSchema>
+
+export type MapMovementEffect = Extract<
+  RuleEffect,
+  { type: 'move-map-object' | 'leash-player' | 'release-player' }
+>
+
+export function isMapMovementEffect(effect: RuleEffect): effect is MapMovementEffect {
+  return (
+    effect.type === 'move-map-object' ||
+    effect.type === 'leash-player' ||
+    effect.type === 'release-player'
+  )
+}
 
 export type RuleValue = z.infer<typeof ruleValueSchema>
 

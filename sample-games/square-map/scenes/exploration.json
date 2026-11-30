@@ -185,6 +185,10 @@
         "columnSpan": 1
       },
       "slots": {
+        "3": {
+          "label": "Leave guide",
+          "action": { "type": "request-action", "action": "leave-guide" }
+        },
         "1": {
           "label": "Field book",
           "action": { "type": "request-action", "action": "read-field-book" }

@@ -1,4 +1,5 @@
 import {
+  isMapMovementEffect,
   formField,
   validFormValue,
   type FormValue,
@@ -149,17 +150,14 @@ function prepareSubmission(
 
   if (move && !transfer?.isCurrent()) throw new Error(text('form.items'))
 
-  const moveObject = effects.find((effect) => effect.type === 'move-map-object')
-
-  const step =
-    moveObject &&
-    game.mapMovement?.prepareObjectStep(moveObject.map, moveObject.object, moveObject.direction)
+  const moveObject = effects.find(isMapMovementEffect)
+  const step = moveObject && game.mapMovement?.prepareMapEffect(moveObject)
 
   if (moveObject && !step?.isCurrent()) throw new Error(text('form.destination'))
 
   const storyEffects = effects.filter(
     (effect) =>
-      effect.type !== 'move-map-object' &&
+      !isMapMovementEffect(effect) &&
       effect.type !== 'warn-patrol' &&
       effect.type !== 'move-item' &&
       effect.type !== 'collect-items' &&

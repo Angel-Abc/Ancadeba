@@ -219,6 +219,7 @@ export const gameSaveSchema = z.strictObject({
     ),
   ).optional(),
   playerLocation: z.strictObject({ map: gameIdSchema, position: mapPositionSchema }).optional(),
+  playerLeash: z.strictObject({ map: gameIdSchema, mapView: id, object: gameIdSchema }).optional(),
   nearby: record(id),
   inventorySelection: record(id),
   activeDialogue: id.optional(),

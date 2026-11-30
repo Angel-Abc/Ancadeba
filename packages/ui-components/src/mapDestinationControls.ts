@@ -42,6 +42,7 @@ export function mapDestinationControls(
   let selected: MapPosition | undefined
   let origin = movement.getPosition(scene, view)
   let lastGoal: Readonly<MapPosition> | undefined
+  let wasFollowing = false
   let preview: { selected: MapPosition; distances: MapDistanceMap } | undefined
   let marked: HTMLElement[] = []
 
@@ -77,7 +78,7 @@ export function mapDestinationControls(
   root.append(bar)
 
   function select(tile: MapPosition) {
-    if (movement.isMoving(scene, view)) return
+    if (movement.isMoving(scene, view) || movement.leashTarget(scene, view)) return
     selected = tile
     update()
     root.focus()
@@ -95,9 +96,10 @@ export function mapDestinationControls(
     if (!position) return
     const goal = movement.walkingTo(scene, view)
     const moving = movement.isMoving(scene, view)
+    const leader = movement.leashTarget(scene, view)
     const moved = position !== origin
 
-    if (moved || moving) selected = undefined
+    if (moved || moving || leader) selected = undefined
     origin = position
     const distances = selected && movement.distanceMap(scene, view)
 
@@ -115,12 +117,19 @@ export function mapDestinationControls(
     if (selected) root.dataset.choosingDestination = 'true'
     else delete root.dataset.choosingDestination
     choose.hidden = Boolean(selected || goal)
-    choose.disabled = moving
+    choose.disabled = moving || Boolean(leader)
     confirm.hidden = cancel.hidden = !selected
     confirm.disabled = true
     stop.hidden = !goal
 
-    if (selected) {
+    if (leader) {
+      const appearance =
+        scene.type === 'game' && scene.game.mapObjects?.getAppearance(scene, view, leader.id)
+
+      status.textContent = t('map.following', {
+        leader: appearance ? appearance.label : leader.label,
+      })
+    } else if (selected) {
       const distance = distances?.distanceTo(selected)
       const route = distances?.routeTo(selected)
 
@@ -144,7 +153,8 @@ export function mapDestinationControls(
         position.x === lastGoal.x && position.y === lastGoal.y ? 'map.arrived' : 'map.stopped',
         { x: position.x, y: position.y },
       )
-    } else if (moving || moved) status.textContent = ''
+    } else if (moving || moved || wasFollowing) status.textContent = ''
+    wasFollowing = Boolean(leader)
     lastGoal = goal
   }
 

@@ -46,10 +46,16 @@ export class MapObjectMovement {
     private readonly exploration: MapExploration,
     private readonly timing: IMonotonicClock & ITaskScheduler,
     private readonly read: MapObjectStateReader,
-    private readonly playerOccupies: (map: MapDefinition, point: MapPosition) => boolean,
+    private readonly playerOccupies: (
+      map: MapDefinition,
+      point: MapPosition,
+      moving?: MapObject,
+    ) => boolean,
     private readonly playersOn: (map: MapDefinition) => readonly MapPosition[],
     private readonly requestSighting: (action: string, patrol: string) => boolean,
     private readonly notify: () => void,
+    private readonly leader: () => MapObject | undefined,
+    private readonly follow: (from: MapPosition) => void,
   ) {
     for (const map of maps.values()) {
       for (const owner of map.objects ?? []) {
@@ -76,6 +82,14 @@ export class MapObjectMovement {
 
     return (
       (owner ? this.states.get(owner)?.guardPosition : this.states.get(object)?.position) ?? object
+    )
+  }
+
+  canLead(object: MapObject): boolean {
+    return (
+      !this.guardOwners.has(object) &&
+      this.present(object) &&
+      resolveMapObject(object, this.read).visible !== false
     )
   }
 
@@ -180,8 +194,7 @@ export class MapObjectMovement {
       !this.guardOwners.has(object) &&
       !this.states.get(object)?.engaged &&
       sameTile(this.position(object), from) &&
-      this.tileCost(map, to, this.read, object) !== undefined &&
-      !this.playerOccupies(map, to)
+      this.canStep(map, object, to)
 
     if (!isCurrent()) return
 
@@ -191,13 +204,34 @@ export class MapObjectMovement {
         const state = this.state(object)
 
         if (!isCurrent()) throw new Error('Map object step is no longer available')
-        state.position = Object.freeze(to)
-        state.routeIndex = object.patrol?.route.findIndex((point) => sameTile(point, to)) ?? -1
-        this.finishRoute(object, state)
+        this.commitStep(
+          object,
+          state,
+          to,
+          object.patrol?.route.findIndex((point) => sameTile(point, to)) ?? -1,
+        )
         this.refresh()
       },
       notify: this.notify,
     }
+  }
+
+  private canStep(map: MapDefinition, object: MapObject, to: MapPosition): boolean {
+    return (
+      !this.playerOccupies(map, to, object) &&
+      this.tileCost(map, to, this.read, object) !== undefined &&
+      (object !== this.leader() ||
+        this.tileCost(map, this.position(object), this.read, object) !== undefined)
+    )
+  }
+
+  private commitStep(object: MapObject, state: ObjectState, to: MapPosition, routeIndex: number) {
+    const from = state.position
+    state.position = Object.freeze({ ...to })
+    state.routeIndex = routeIndex
+    this.finishRoute(object, state)
+
+    if (object === this.leader()) this.follow(from)
   }
 
   private advance(map: MapDefinition, object: MapObject): boolean {
@@ -231,12 +265,9 @@ export class MapObjectMovement {
     const next = (state.routeIndex + direction + patrol.route.length) % patrol.route.length
     const to = patrol.route[next]!
 
-    if (this.playerOccupies(map, to) || this.tileCost(map, to, this.read, object) === undefined)
-      return interval > 1
-    state.position = Object.freeze({ ...to })
-    state.routeIndex = next
+    if (!this.canStep(map, object, to)) return interval > 1
     state.direction = direction
-    this.finishRoute(object, state)
+    this.commitStep(object, state, to, next)
     this.updateEncounter(map, object, state)
 
     return true
@@ -301,6 +332,8 @@ export class MapObjectMovement {
 
     if (!approach || state.departed || (state.encounterComplete && !approach.onWarnedApproach))
       return false
+
+    if (object === this.leader()) return this.dismissGuard(state)
     const players = this.playersOn(map)
 
     const near = players.some(
@@ -366,7 +399,10 @@ export class MapObjectMovement {
           changed = this.updateEncounter(map, object, this.state(object)) || changed
         const trigger = object.patrol?.trigger.type
 
-        if ((trigger === 'player-step' && stepMap) || (trigger === 'player-turn' && spendsTurn))
+        if (
+          (trigger === 'player-step' && (stepMap || (spendsTurn && object === this.leader()))) ||
+          (trigger === 'player-turn' && spendsTurn)
+        )
           changed = this.advance(map, object) || changed
       }
     }

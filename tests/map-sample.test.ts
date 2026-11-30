@@ -121,6 +121,46 @@ async function launch(store: GameSaveStore = new SampleSaves(), customRules?: Ga
   return { engine, advance, press, walk, read, visitVillage, applied, appearance, place }
 }
 
+describe('Coast Guide escort', () => {
+  it('follows the guide around corners and through a reversal, resumes from a paused save, and releases in place', async () => {
+    const { engine, walk, press, advance, appearance } = await launch()
+    const life = engine.lifecycle!
+    const view = 'world-map'
+    const movement = () => life.currentGame!.mapMovement!
+    const position = () => movement().getPosition(life.activeScene!, view)
+    walk('KeyD')
+    walk('KeyD')
+    press('KeyE')
+    expect(movement().leashTarget(life.activeScene!, view)?.id).toBe('coast-guide')
+    expect(movement().canMove(life.activeScene!, view, 'west')).toBe(false)
+    expect(movement().walkTo(life.activeScene!, view, { x: 9, y: 4 })).toBe(false)
+    press('KeyA')
+    advance(1200)
+    expect(position()).toEqual({ x: 11, y: 5 })
+    expect(appearance('coast-guide')).toMatchObject({ x: 12, y: 5 })
+    advance(500)
+    life.openMenu!('field-book')
+    advance(6000)
+    expect(engine.saves!.save()).toBe(true)
+    expect(engine.saves!.load()).toBe(true)
+    advance(999)
+    expect(position()).toEqual({ x: 11, y: 5 })
+    advance(1)
+    expect(position()).toEqual({ x: 12, y: 5 })
+
+    for (let i = 0; i < 3; i++) advance(1500)
+    expect(position()).toEqual({ x: 13, y: 7 })
+    expect(appearance('coast-guide')).toMatchObject({ x: 13, y: 6 })
+    life.currentGame!.actionBar!.activate(life.activeScene!, 'movement-bar', '3')
+    advance()
+    expect(movement().leashTarget(life.activeScene!, view)).toBeUndefined()
+    expect(position()).toEqual({ x: 13, y: 7 })
+    advance(1500)
+    expect(position()).toEqual({ x: 13, y: 7 })
+    expect(movement().move(life.activeScene!, view, 'south')).toBe(true)
+  })
+})
+
 describe('Pine Village supply rewards', () => {
   it('restores each source before and after its draw, independently of collection order', async () => {
     const initial = new SampleSaves()

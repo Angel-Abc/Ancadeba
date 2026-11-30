@@ -398,13 +398,19 @@ export function validateRuleSources(
               if (fields.get(effect.path.join('.')) !== 'number')
                 report([...source, 'path'], 'Choose a declared numeric state field')
               break
+            case 'leash-player':
             case 'move-map-object': {
               const map = maps.get(effect.map)
               const object = map?.objects?.find((entry) => entry.id === effect.object)
 
               if (!map || !object) report([...source, 'object'], 'Unknown map object')
               else if (isMapEncounterGuard(map, object))
-                report([...source, 'object'], 'Encounter guards cannot be moved by rules')
+                report(
+                  [...source, 'object'],
+                  effect.type === 'leash-player'
+                    ? 'Choose a map object that can lead the player'
+                    : 'Encounter guards cannot be moved by rules',
+                )
               break
             }
 

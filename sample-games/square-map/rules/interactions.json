@@ -20,6 +20,32 @@
     }
   ],
   "actions": {
+    "follow-guide": [
+      {
+        "when": [],
+        "effects": [
+          { "type": "leash-player", "map": "coast", "object": "coast-guide" },
+          {
+            "type": "set-state",
+            "path": ["interactionMessage"],
+            "value": "The Coast Guide leads you toward the beach. Choose Leave guide to walk on your own."
+          }
+        ]
+      }
+    ],
+    "leave-guide": [
+      {
+        "when": [],
+        "effects": [
+          { "type": "release-player" },
+          {
+            "type": "set-state",
+            "path": ["interactionMessage"],
+            "value": "You can walk on your own."
+          }
+        ]
+      }
+    ],
     "read-field-book": [
       { "when": [], "effects": [{ "type": "open-menu", "scene": "field-book" }] }
     ],

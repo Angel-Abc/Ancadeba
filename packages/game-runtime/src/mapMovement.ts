@@ -10,6 +10,7 @@ import {
   type GameSave,
   type MapEntryTrigger,
   type RuleEffect,
+  type MapMovementEffect,
 } from '@ancadeba/schemas'
 import type { IMonotonicClock, ITaskScheduler } from '@ancadeba/utilities'
 import type { GameInstance, IGameLifecycle, SceneInstance } from './gameLifecycle.js'
@@ -32,18 +33,14 @@ export interface IGameMapMovement {
   getMap(scene: SceneInstance, mapView: string): MapDefinition | undefined
   objectPosition(object: MapObject): Readonly<MapPosition>
   objectPresent(object: MapObject): boolean
+  leashTarget(scene: SceneInstance, mapView: string): MapObject | undefined
+  prepareMapEffect(effect: MapMovementEffect): PreparedMapEffect | undefined
   preparePatrolWarning(map: string, patrol: string): (() => void) | undefined
   prepareObjectStep(
     map: string,
     object: string,
     direction: MapDirection,
-  ):
-    | {
-        isCurrent(): boolean
-        commit(): void
-        notify(): void
-      }
-    | undefined
+  ): PreparedMapEffect | undefined
   getTileCost(
     map: MapDefinition,
     position: MapPosition,
@@ -59,6 +56,26 @@ export interface IGameMapMovement {
   move(scene: SceneInstance, mapView: string, direction: MapDirection): boolean
   place(scene: SceneInstance, mapView: string, position: Readonly<MapPosition>, map?: string): void
   subscribeChanges(listener: () => void): () => void
+}
+
+interface PreparedMapEffect {
+  isCurrent(): boolean
+  commit(): void
+  notify(): void
+}
+
+type SavedLeash = NonNullable<GameSave['playerLeash']>
+
+type SavedLocations = Pick<
+  GameSave,
+  'mapPositions' | 'playerLocation' | 'mapObjectPositions' | 'exploredTiles' | 'playerLeash'
+>
+
+interface PlayerLeash {
+  target: SavedLeash
+  leader: MapObject
+  state: MapState
+  scene: string
 }
 
 interface MapState {
@@ -112,6 +129,7 @@ export class GameMapMovement implements IGameMapMovement {
   private paused = false
   private started = false
   private player: (MapState & { map: string }) | undefined
+  private leash: PlayerLeash | undefined
   private scene: SceneInstance | undefined
   private readonly maps = new Map<string, Map<string, MapState>>()
   private readonly listeners = new Set<() => void>()
@@ -120,9 +138,7 @@ export class GameMapMovement implements IGameMapMovement {
   private disposed = false
 
   /** Paused menus may capture committed tiles without changing the unfinished live step. */
-  saveLocations(
-    allowPending = false,
-  ): Pick<GameSave, 'mapPositions' | 'playerLocation' | 'mapObjectPositions' | 'exploredTiles'> {
+  saveLocations(allowPending = false): SavedLocations {
     if (
       !allowPending &&
       (this.player?.pending ||
@@ -144,6 +160,7 @@ export class GameMapMovement implements IGameMapMovement {
       mapPositions,
       exploredTiles: this.exploration.save(),
       mapObjectPositions: this.objects.save(),
+      ...(this.leash && { playerLeash: { ...this.leash.target } }),
       ...(this.player && {
         playerLocation: { map: this.player.map, position: { ...this.player.position } },
       }),
@@ -158,7 +175,9 @@ export class GameMapMovement implements IGameMapMovement {
       playerLocation,
       mapObjectPositions,
       exploredTiles,
-    }: Pick<GameSave, 'mapPositions' | 'playerLocation' | 'mapObjectPositions' | 'exploredTiles'>,
+      playerLeash,
+      scene,
+    }: SavedLocations & Pick<GameSave, 'scene'>,
   ): void {
     this.objects.restore(mapObjectPositions ?? {})
 
@@ -194,13 +213,35 @@ export class GameMapMovement implements IGameMapMovement {
       restored.set(sceneId, states)
     }
 
-    this.exploration.restore(exploredTiles)
-    this.cancelSteps()
-    this.maps.clear()
-    this.player = playerLocation && {
+    const player = playerLocation && {
       map: playerLocation.map,
       position: Object.freeze({ ...playerLocation.position }),
     }
+
+    let leash: PlayerLeash | undefined
+
+    if (playerLeash) {
+      const view = data.scenes.get(scene)?.components.find(({ id }) => id === playerLeash.mapView)
+
+      if (view?.type !== 'map-view' || !view.playerSpawn || view.interactive === false)
+        throw new Error('Invalid saved leash map view')
+      const state = view.followPlayer ? player : restored.get(scene)?.get(view.id)
+      const mapId = view.followPlayer ? player?.map : view.mapId
+
+      const leader = data.maps
+        ?.get(playerLeash.map)
+        ?.objects?.find(({ id }) => id === playerLeash.object)
+
+      if (mapId !== playerLeash.map || !state || !leader || !this.canAttach(leader, state))
+        throw new Error('Invalid saved player leash')
+      leash = { target: { ...playerLeash }, leader, state, scene }
+    }
+
+    this.exploration.restore(exploredTiles)
+    this.cancelSteps()
+    this.maps.clear()
+    this.player = player
+    this.leash = leash
 
     for (const [scene, maps] of restored) this.maps.set(scene, maps)
   }
@@ -243,12 +284,22 @@ export class GameMapMovement implements IGameMapMovement {
       this.exploration,
       scheduler,
       objectState?.read ?? (() => undefined),
-      (map, point) => this.playerOccupies(map, point),
+      (map, point, moving) => this.playerOccupies(map, point, moving),
       (map) => this.activePlayers(map),
       (action, patrol) => game.actions?.request(action, patrol) !== undefined,
       () => this.notify(),
+      () => this.leash?.leader,
+      (from) => this.followLeader(from),
     )
-    this.unsubscribe = lifecycle.subscribeSceneChanges(({ current }) => {
+    this.unsubscribe = lifecycle.subscribeSceneChanges(({ previous, current }) => {
+      if (
+        this.leash &&
+        previous?.type === 'game' &&
+        previous.game === this.game &&
+        current?.data.id !== this.leash.scene
+      )
+        this.leash = undefined
+
       if (current === this.scene) {
         if (this.refreshMaps()) this.notify()
 
@@ -275,6 +326,7 @@ export class GameMapMovement implements IGameMapMovement {
       Array.from(maps.values()).some((map) => map.objects?.some((object) => object.states?.length))
     )
       this.unsubscribeState = objectState?.subscribe(() => {
+        if (this.leash && !this.objects.canLead(this.leash.leader)) this.leash = undefined
         this.objects.refresh()
         this.notify()
       })
@@ -314,6 +366,98 @@ export class GameMapMovement implements IGameMapMovement {
     return this.objects.prepareStep(map, object, direction)
   }
 
+  leashTarget(scene: SceneInstance, mapView: string) {
+    return this.leash && this.resolve(scene, mapView)?.state === this.leash.state
+      ? this.leash.leader
+      : undefined
+  }
+
+  private canAttach(leader: MapObject, state: MapState) {
+    const tile = this.objects.position(leader)
+
+    return (
+      this.objects.canLead(leader) &&
+      Math.abs(tile.x - state.position.x) + Math.abs(tile.y - state.position.y) === 1
+    )
+  }
+
+  private findLeash(
+    scene: SceneInstance | undefined,
+    mapId: string,
+    object: string,
+  ): PlayerLeash | undefined {
+    if (scene?.type !== 'game' || scene.game !== this.game) return
+    const map = this.game.data.maps?.get(mapId)
+    const leader = map?.objects?.find(({ id }) => id === object)
+
+    if (!leader) return
+    let leash: PlayerLeash | undefined
+
+    for (const view of scene.data.components) {
+      if (view.type !== 'map-view') continue
+      const resolved = this.resolve(scene, view.id)
+
+      if (!resolved || resolved.map !== map || !this.canAttach(leader, resolved.state)) continue
+
+      if (leash && leash.state !== resolved.state) return
+      leash ??= {
+        target: { map: mapId, mapView: view.id, object },
+        scene: scene.data.id,
+        state: resolved.state,
+        leader,
+      }
+    }
+
+    return leash
+  }
+
+  prepareMapEffect(effect: MapMovementEffect): PreparedMapEffect | undefined {
+    if (effect.type === 'move-map-object')
+      return this.prepareObjectStep(effect.map, effect.object, effect.direction)
+
+    if (this.disposed) return
+    const previous = this.leash
+    const scene = this.lifecycle.activeScene
+
+    const next =
+      effect.type === 'leash-player' ? this.findLeash(scene, effect.map, effect.object) : undefined
+
+    if (effect.type === 'leash-player' && !next) return
+
+    const isCurrent = () =>
+      !this.disposed &&
+      this.leash === previous &&
+      scene === this.lifecycle.activeScene &&
+      (!next || this.findLeash(scene, next.target.map, next.target.object)?.state === next.state)
+
+    return {
+      isCurrent,
+      commit: () => {
+        if (!isCurrent()) throw new Error('Player leash is no longer available')
+
+        if (next) cancelStep(next.state)
+        this.leash = next
+        this.objects.refresh()
+      },
+      notify: () => this.notify(),
+    }
+  }
+
+  private followLeader(from: MapPosition) {
+    const leash = this.leash!
+    leash.state.position = from
+
+    if (!this.objects.present(leash.leader)) this.leash = undefined
+
+    const scene = this.lifecycle.activeScene
+
+    const trigger = this.game.data.maps
+      ?.get(leash.target.map)
+      ?.entryTriggers?.find((entry) => entry.x === from.x && entry.y === from.y)
+
+    if (scene && trigger) this.onTileEntry?.(scene, leash.target.mapView, trigger)
+  }
+
   playerTurn(): void {
     if (this.objects.advancePlayer()) this.notify()
   }
@@ -324,11 +468,14 @@ export class GameMapMovement implements IGameMapMovement {
     if (this.refreshMaps()) this.notify()
   }
 
-  private playerOccupies(map: MapDefinition, point: MapPosition): boolean {
+  private playerOccupies(map: MapDefinition, point: MapPosition, moving?: MapObject): boolean {
     const occupies = (position: MapPosition) => position.x === point.x && position.y === point.y
+    // On a reversal, the follower vacates this tile in the same commit as its leader.
+    const vacating = moving && moving === this.leash?.leader ? this.leash.state : undefined
 
     if (
       this.player &&
+      this.player !== vacating &&
       this.game.data.maps?.get(this.player.map) === map &&
       occupies(this.player.position)
     )
@@ -348,7 +495,10 @@ export class GameMapMovement implements IGameMapMovement {
           continue
 
         if (view.followPlayer && this.player) continue
-        const position = this.maps.get(scene.id)?.get(view.id)?.position ?? view.playerSpawn
+        const state = this.maps.get(scene.id)?.get(view.id)
+
+        if (vacating && state === vacating) continue
+        const position = state?.position ?? view.playerSpawn
 
         if (occupies(position)) return true
       }
@@ -465,6 +615,8 @@ export class GameMapMovement implements IGameMapMovement {
 
     if (!resolved?.component.destinationMovement) return
     const { state, map } = resolved
+
+    if (state === this.leash?.state) return
     const cache = this.distanceCaches.get(state)
     const sameOrigin = cache?.origin === state.position && cache.map === map
 
@@ -593,6 +745,8 @@ export class GameMapMovement implements IGameMapMovement {
       throw new Error('Invalid destination map position')
     cancelStep(resolved.state)
 
+    if (resolved.state === this.leash?.state) this.leash = undefined
+
     if (mapId && this.player) this.player.map = mapId
     resolved.state.position = Object.freeze({ ...position })
     this.refreshMaps()
@@ -602,7 +756,7 @@ export class GameMapMovement implements IGameMapMovement {
   private destination(scene: SceneInstance, mapView: string, direction: MapDirection) {
     const resolved = this.resolve(scene, mapView)
 
-    if (!resolved || resolved.state.pending) return
+    if (!resolved || resolved.state.pending || resolved.state === this.leash?.state) return
     const step = mapDirections[direction]
 
     const position = {
@@ -795,6 +949,7 @@ export class GameMapMovement implements IGameMapMovement {
     this.cancelSteps()
     this.maps.clear()
     this.player = undefined
+    this.leash = undefined
     this.listeners.clear()
   }
 }

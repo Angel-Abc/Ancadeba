@@ -1753,6 +1753,8 @@
   "maps.finishRoute": "Finish route",
   "rules.spendsPlayerTurn": "Spends a player turn",
   "rules.moveMapObject": "Move map object",
+  "rules.leashPlayer": "Leash player to map object",
+  "rules.releasePlayer": "Release player leash",
   "maps.objectId": "Object ID",
   "maps.objectLabel": "Object label",
   "maps.objectX": "Object tile X",

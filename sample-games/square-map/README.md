@@ -9,6 +9,11 @@ than the road. Gold tiles are exits. Press **E** or choose **Interact** beside a
 object; clicking the adjacent object's button works too. The feedback below the
 map shows the interaction result and coin balance.
 
+To try the leash, walk two tiles east from the starting point to `(11, 4)`.
+Press **E** when the blue **Coast Guide** is beside you at `(11, 5)`.
+The guide walks to the beach and back, and you follow one tile behind.
+Choose **Leave guide** to regain movement at your current tile.
+
 ## Try the round trip
 
 To replay the journeys in the editor, select **Scenes → Coast Road and Pine Village**

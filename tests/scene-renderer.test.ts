@@ -51,6 +51,7 @@ import {
 import { DomEngineHost } from '../apps/engine/src/engineHost.js'
 import { EditorPreviewHost } from '../apps/editor-ui/src/previewHost.js'
 import { BrowserGameSaveDownload } from '../packages/ui-components/src/browserGameSaveDownload.js'
+import { ExplorationReplayClock } from '../packages/game-runtime/src/explorationReplayClock.js'
 
 // A DOM surface harness verifies renderer ownership and real event listener cleanup.
 // Actual CSS layout is also checked in a browser using this same sample game.
@@ -4452,7 +4453,8 @@ describe('scene renderer', () => {
       ).load()
 
       const { target } = setup(game)
-      const tasks: { callback: () => void; cancelled: boolean }[] = []
+      const tasks: { callback: () => void; cancelled: boolean; delay: number }[] = []
+      const roadSteps = () => tasks.filter((task) => task.delay === 150)
 
       const engine = new Engine(
         { load: async () => game },
@@ -4467,7 +4469,7 @@ describe('scene renderer', () => {
             schedule(callback, delay) {
               if (!delay) return () => {}
 
-              const task = { callback, cancelled: false }
+              const task = { callback, cancelled: false, delay }
               tasks.push(task)
 
               return () => {
@@ -4491,28 +4493,28 @@ describe('scene renderer', () => {
       expect(button('8').unavailable).toBe(true)
       expect(east.unavailable).toBe(true)
       expect(column()).toBe('10')
-      tasks[0]!.callback()
+      roadSteps()[0]!.callback()
       expect(column()).toBe('11')
       expect(east.unavailable).toBe(false)
       engine.input!.pressKey('KeyA')
       engine.input!.releaseKey('KeyA')
       flush(engine)
-      tasks[1]!.callback()
+      roadSteps()[1]!.callback()
       expect(column()).toBe('10')
       const surface = target.find((node) => node.className === 'ancadeba-game')!
       east.focus()
       expect(pressKey(surface, 'ArrowRight')).toBe(true)
-      expect(tasks).toHaveLength(2)
+      expect(roadSteps()).toHaveLength(2)
       flush(engine)
-      expect(tasks).toHaveLength(3)
+      expect(roadSteps()).toHaveLength(3)
       engine.lifecycle!.leaveScene()
       engine.lifecycle!.enterScene('exploration')
-      expect(tasks[2]!.cancelled).toBe(true)
-      tasks[2]!.callback()
+      expect(roadSteps()[2]!.cancelled).toBe(true)
+      roadSteps()[2]!.callback()
       expect(column()).toBe('10')
       engine.stop()
       east.dispatchEvent(new Event('click'))
-      expect(tasks).toHaveLength(3)
+      expect(roadSteps()).toHaveLength(3)
     },
   )
 
@@ -4771,7 +4773,7 @@ describe('scene renderer', () => {
       ).load()
 
       const { target } = setup(game)
-      const tasks: (() => void)[] = []
+      const clock = new ExplorationReplayClock()
       const messages = new MessageBus<EngineMessages>()
       const applied: string[] = []
       messages.subscribe('action.applied', ({ request }) => {
@@ -4786,14 +4788,8 @@ describe('scene renderer', () => {
         logger,
         () => messages,
         {
-          clock: timing.clock,
-          scheduler: {
-            schedule(callback, delay) {
-              if (delay) tasks.push(callback)
-
-              return () => {}
-            },
-          },
+          clock,
+          scheduler: clock,
         },
       )
 
@@ -4822,12 +4818,12 @@ describe('scene renderer', () => {
       expect(button.hidden).toBe(true)
       object.dispatchEvent(new Event('click'))
       flush(engine)
-      tasks.shift()!()
+      clock.advance(150)
       flush(engine)
       expect(object.unavailable).toBe(true)
       expect(applied).toHaveLength(2)
       movement.move(engine.lifecycle!.activeScene!, 'world-map', 'east')
-      tasks.shift()!()
+      clock.advance(150)
       expect(button.hidden).toBe(false)
       engine.lifecycle!.enterScene('exploration', {
         map: 'village',
@@ -4838,6 +4834,27 @@ describe('scene renderer', () => {
       button.dispatchEvent(new Event('click'))
       flush(engine)
       expect(applied).toHaveLength(2)
+
+      const scene = engine.lifecycle!.enterScene('exploration', {
+        map: 'coast',
+        mapView: 'world-map',
+        position: { x: 11, y: 4 },
+      })
+
+      const choose = target.find((element) => element.textContent === 'Choose destination')!
+      choose.click()
+      target.find((element) => element.dataset.mapObject === 'coast-guide')!.click()
+      flush(engine)
+      expect(choose.hidden).toBe(false)
+      expect(choose.disabled).toBe(true)
+      expect(target.textContent).toContain('Following Coast Guide.')
+      clock.advance(1500)
+      expect(movement.getPosition(scene, 'world-map')).toEqual({ x: 11, y: 5 })
+      movement.place(scene, 'world-map', { x: 1, y: 4 }, 'village')
+      expect(movement.leashTarget(scene, 'world-map')).toBeUndefined()
+      expect(target.find((element) => element.textContent === 'Choose destination')!.disabled).toBe(
+        false,
+      )
     },
   )
 

@@ -74,6 +74,7 @@ export class GameActionRuntime implements IGameRuntime {
     | 'mapPositions'
     | 'exploredTiles'
     | 'playerLocation'
+    | 'playerLeash'
     | 'leveling'
     | 'messageHistory'
     | 'worldSchedules'

@@ -160,10 +160,16 @@ export function rulesDefinitionForm(
         return { type, path: parseStatePath(numericFields[0] ?? ''), operation: 'add', value: 1 }
       case 'move-item':
         return { type, item: items[0] ?? '', owner: owners[0] ?? '' }
+      case 'release-player':
+        return { type }
+      case 'leash-player':
       case 'move-map-object': {
-        const map = objectMaps[0] ?? ''
+        const map = objectMaps.find((id) => movableObjectsIn(id).length) ?? ''
+        const object = movableObjectsIn(map)[0] ?? ''
 
-        return { type, map, object: movableObjectsIn(map)[0] ?? '', direction: 'north' }
+        return type === 'leash-player'
+          ? { type, map, object }
+          : { type, map, object, direction: 'north' }
       }
 
       case 'grant-loot':
@@ -708,6 +714,8 @@ export function rulesDefinitionForm(
                 'adjust-state',
                 'move-item',
                 'move-map-object',
+                'leash-player',
+                'release-player',
                 'warn-patrol',
                 'collect-items',
                 'grant-loot',
@@ -788,7 +796,7 @@ export function rulesDefinitionForm(
             ),
           )
 
-        if (entry.type === 'move-map-object') {
+        if (entry.type === 'move-map-object' || entry.type === 'leash-player') {
           const choices = movableObjectsIn(entry.map)
           const selected = choices.includes(entry.object) ? entry.object : ''
 
@@ -801,17 +809,21 @@ export function rulesDefinitionForm(
             select(t('maps.objectPicker'), selected, choices, (id) => {
               entry.object = id
             }),
-            select(
-              t('form.direction'),
-              entry.direction,
-              (['north', 'east', 'south', 'west'] as const).map(
-                (direction) => [direction, t(`component.${direction}`)] as const,
-              ),
-              (direction) => {
-                entry.direction = direction
-              },
-            ),
           )
+
+          if (entry.type === 'move-map-object')
+            field.append(
+              select(
+                t('form.direction'),
+                entry.direction,
+                (['north', 'east', 'south', 'west'] as const).map(
+                  (direction) => [direction, t(`component.${direction}`)] as const,
+                ),
+                (direction) => {
+                  entry.direction = direction
+                },
+              ),
+            )
         }
 
         if (entry.type === 'move-item')

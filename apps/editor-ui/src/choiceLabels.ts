@@ -36,6 +36,8 @@ export const effectTypeLabels = new Map<string, string>([
   ['set-state', 'choices.setState'],
   ['adjust-state', 'choices.adjustState'],
   ['move-map-object', 'rules.moveMapObject'],
+  ['leash-player', 'rules.leashPlayer'],
+  ['release-player', 'rules.releasePlayer'],
   ['warn-patrol', 'rules.warnPatrol'],
   ['move-item', 'choices.moveItem'],
   ['collect-items', 'choices.collectItems'],

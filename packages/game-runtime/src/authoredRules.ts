@@ -1,4 +1,5 @@
 import {
+  isMapMovementEffect,
   sceneEntrance,
   ruleStateType,
   type GameRulesDefinition,
@@ -346,7 +347,7 @@ export class AuthoredPlaythrough {
                 !origin ||
                 branch.effects.some(
                   (effect) =>
-                    effect.type === 'move-map-object' ||
+                    isMapMovementEffect(effect) ||
                     effect.type === 'move-item' ||
                     effect.type === 'collect-items' ||
                     effect.type === 'grant-loot' ||
@@ -358,7 +359,7 @@ export class AuthoredPlaythrough {
               const effects = branch.effects.filter(
                 (effect) =>
                   effect.type !== 'append-log' &&
-                  effect.type !== 'move-map-object' &&
+                  !isMapMovementEffect(effect) &&
                   effect.type !== 'warn-patrol' &&
                   effect.type !== 'move-item' &&
                   effect.type !== 'collect-items' &&
@@ -387,24 +388,22 @@ export class AuthoredPlaythrough {
 
             const external = branch.effects.find(
               (effect) =>
-                effect.type === 'move-map-object' ||
+                isMapMovementEffect(effect) ||
                 effect.type === 'move-item' ||
                 effect.type === 'collect-items' ||
                 effect.type === 'grant-loot' ||
                 effect.type === 'enter-scene',
             )
 
-            const step =
-              external?.type === 'move-map-object'
-                ? game.mapMovement?.prepareObjectStep(
-                    external.map,
-                    external.object,
-                    external.direction,
-                  )
-                : undefined
+            const movement = external && isMapMovementEffect(external) ? external : undefined
+            const step = movement && game.mapMovement?.prepareMapEffect(movement)
 
-            if (external?.type === 'move-map-object' && !step?.isCurrent())
-              return rejected('Map object cannot enter that tile')
+            if (movement && !step?.isCurrent())
+              return rejected(
+                movement.type === 'move-map-object'
+                  ? 'Map object cannot enter that tile'
+                  : 'Player leash is unavailable',
+              )
 
             if (external?.type === 'enter-scene') {
               const destination = data.scenes.get(external.scene)

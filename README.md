@@ -777,6 +777,16 @@ A blocked step rejects the branch before state or log changes commit. Stepping
 off the route suspends a patrol until another scripted step returns it to the route.
 The Square Map village demonstrates all three triggers and a scripted detour.
 
+In **Rules → Effects**, choose **Leash player to map object** and select the map
+and NPC. For example, `{ "type": "leash-player", "map": "coast", "object": "coast-guide" }`
+attaches the player when standing directly beside the Coast Guide. Each time the
+guide steps, the player enters its previous tile. Direction controls and destination
+walking are locked, and tile-entry actions still fire. For a patrol driven by
+player steps or turns, a turn-spending action such as **Wait** advances the escort.
+The leash survives a pause or save. **Release player leash**
+(`{ "type": "release-player" }`) restores movement. The leash also ends when
+the leader disappears or the player moves to another scene or entrance.
+
 Pickups can transfer real items into the player's inventory with an authored
 `collect-items` effect:
 

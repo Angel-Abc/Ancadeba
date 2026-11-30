@@ -23,6 +23,7 @@
       "walkable": true,
       "movementCostMs": 150
     },
+    "guide": { "color": "#27678a" },
     "signpost": {
       "color": "#bd8c55",
       "walkable": false
@@ -227,6 +228,26 @@
       "terrain": "signpost",
       "action": "read-signpost",
       "blocking": true
+    },
+    {
+      "id": "coast-guide",
+      "label": "Coast Guide",
+      "blocking": false,
+      "x": 11,
+      "y": 5,
+      "terrain": "guide",
+      "action": "follow-guide",
+      "patrol": {
+        "mode": "reverse",
+        "trigger": { "type": "timer", "intervalMs": 1500 },
+        "route": [
+          { "x": 11, "y": 5 },
+          { "x": 12, "y": 5 },
+          { "x": 12, "y": 6 },
+          { "x": 13, "y": 6 },
+          { "x": 13, "y": 7 }
+        ]
+      }
     }
   ]
 }

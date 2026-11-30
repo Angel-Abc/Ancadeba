@@ -3,7 +3,7 @@ import { dialogueSchema, questSchema, questRewardItemId } from './story.js'
 import type { WorldCondition } from './storyConditions.js'
 import type { SceneDefinition } from './scene.js'
 import type { GameRulesDefinition } from './rules.js'
-import { ruleStateType, ruleValueType } from './rules.js'
+import { isMapMovementEffect, ruleStateType, ruleValueType } from './rules.js'
 import { inventoryIssues } from './inventory.js'
 import type { AssetCatalog } from './assets.js'
 import { levelingBindingFields, type LevelingProfile } from './leveling.js'
@@ -244,7 +244,7 @@ export function storyIssues(sources: StorySources) {
         ) &&
         branch.effects.some(
           (value) =>
-            value.type === 'move-map-object' ||
+            isMapMovementEffect(value) ||
             value.type === 'move-item' ||
             value.type === 'collect-items' ||
             value.type === 'grant-loot' ||

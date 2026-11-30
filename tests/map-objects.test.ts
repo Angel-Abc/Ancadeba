@@ -843,6 +843,80 @@ describe('map object patrol validation', () => {
   const spawn = { x: 2, y: 1 }
   const east = { x: 3, y: 1 }
 
+  it('cancels a pending player step, follows scripted steps into entry triggers, and releases when the leader hides', async () => {
+    const candidate = structuredClone(map)
+    candidate.objects![0]!.states = [
+      { id: 'hidden', when: { path: ['read'], value: true }, visible: false },
+    ]
+    candidate.entryTriggers = [{ ...spawn, id: 'arrival', action: 'arrive' }]
+    const actions = structuredClone(rules)
+    actions.actions.attach = [
+      { when: [], effects: [{ type: 'leash-player', map: 'world', object: 'sign' }] },
+    ]
+    actions.actions.shift = [
+      {
+        when: [],
+        effects: [{ type: 'move-map-object', map: 'world', object: 'sign', direction: 'east' }],
+      },
+    ]
+    actions.actions.arrive = [
+      { when: [], effects: [{ type: 'set-state', path: ['read'], value: true }] },
+    ]
+    const { game, movement, scene, flush, tasks, applied } = await setup(candidate, actions)
+    expect(movement.move(scene, 'map', 'south')).toBe(true)
+    game.actions!.request('attach')
+    flush()
+    expect(movement.isMoving(scene, 'map')).toBe(false)
+    expect(movement.move(scene, 'map', 'north')).toBe(false)
+    expect(movement.leashTarget(scene, 'other-map')).toBeUndefined()
+    tasks[0]!()
+    expect(movement.getPosition(scene, 'map')).toEqual({ x: 1, y: 1 })
+    game.actions!.request('shift')
+    flush()
+    expect(applied).toEqual(['attach', 'shift', 'arrive'])
+    expect(movement.getPosition(scene, 'map')).toEqual(spawn)
+    expect(movement.getPosition(scene, 'other-map')).toEqual({ x: 0, y: 0 })
+    expect(movement.leashTarget(scene, 'map')).toBeUndefined()
+    expect(movement.move(scene, 'map', 'north')).toBe(true)
+  })
+
+  it.each(['player-step', 'player-turn'] as const)(
+    'keeps a leashed %s patrol together when blocked and releases on departure',
+    async (type) => {
+      const candidate = structuredClone(map)
+      candidate.objects![0]!.patrol = { mode: 'one-way', trigger: { type }, route: [spawn, east] }
+
+      const { game, movement, scene, flush } = await setup(candidate, {
+        ...rules,
+        actions: {
+          ...rules.actions,
+          attach: [{ when: [], effects: [{ type: 'leash-player', map: 'world', object: 'sign' }] }],
+          wait: [{ when: [], effects: [], spendsPlayerTurn: true }],
+        },
+      })
+
+      movement.place(scene, 'other-map', east)
+      game.actions!.request('attach')
+      flush()
+      // Both views are adjacent. The action must not choose a player arbitrarily.
+      expect(movement.leashTarget(scene, 'map')).toBeUndefined()
+      movement.place(scene, 'other-map', { x: 0, y: 0 })
+      game.actions!.request('attach')
+      flush()
+      expect(movement.leashTarget(scene, 'map')?.id).toBe('sign')
+      movement.place(scene, 'other-map', east)
+      game.actions!.request('wait')
+      flush()
+      expect(movement.getPosition(scene, 'map')).toEqual({ x: 1, y: 1 })
+      movement.place(scene, 'other-map', { x: 0, y: 0 })
+      game.actions!.request('wait')
+      flush()
+      expect(movement.getPosition(scene, 'map')).toEqual(spawn)
+      expect(movement.leashTarget(scene, 'map')).toBeUndefined()
+      expect(movement.canMove(scene, 'map', 'north')).toBe(true)
+    },
+  )
+
   const routeMap = (route: { x: number; y: number }[], mode = 'reverse', intervalMs = 100) => ({
     ...map,
     objects: [
