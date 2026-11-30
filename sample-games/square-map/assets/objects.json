@@ -1,6 +1,11 @@
 {
   "schema-version": "1.0.0",
   "images": {
+    "field-book": {
+      "format": "webp",
+      "source": "assets/field-book.webp",
+      "bounds": { "x": 0, "y": 0, "width": 1536, "height": 1024 }
+    },
     "chests": {
       "format": "svg",
       "source": "assets/chests.svg",

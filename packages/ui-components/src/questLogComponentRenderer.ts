@@ -11,7 +11,8 @@ export class QuestLogComponentRenderer implements IComponentRenderer<QuestLogCom
     context: ComponentRenderContext,
   ): RenderedComponent {
     const { document, scene } = context
-    const quests = scene?.type === 'game' ? scene.game.quests : undefined
+    const game = scene?.type === 'game' ? scene.game : scene?.data.overlay && context.suspendedGame
+    const quests = game?.quests
     const root = document.createElement('section')
     root.className = 'ancadeba-quest-log ancadeba-nearby'
     root.setAttribute('aria-label', component.label)
@@ -23,8 +24,7 @@ export class QuestLogComponentRenderer implements IComponentRenderer<QuestLogCom
     const rows = new Map<string, HTMLButtonElement>()
     let active = true
 
-    for (const id of component.quests ??
-      (scene?.type === 'game' ? [...(scene.game.data.quests?.keys() ?? [])] : [])) {
+    for (const id of component.quests ?? game?.data.quests?.keys() ?? []) {
       const button = document.createElement('button')
       button.type = 'button'
       button.dataset.quest = id
@@ -35,7 +35,9 @@ export class QuestLogComponentRenderer implements IComponentRenderer<QuestLogCom
       list.append(button)
     }
 
-    root.append(heading, list, details)
+    root.append(heading, list)
+
+    if (!component.textTarget || !scene?.data.overlay) root.append(details)
 
     const update = () => {
       if (!active) return

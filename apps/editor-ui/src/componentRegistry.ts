@@ -64,6 +64,8 @@ export function componentUnavailable(
   scene: Scene,
   view: ProjectView,
 ): string | undefined {
+  if (type === 'quest-log' && scene.type !== 'game' && !scene.overlay) return 'overlay.journalScene'
+
   if (
     scene.type !== 'game' &&
     [

@@ -24,10 +24,11 @@ export function bindSceneInput(
   surface: HTMLElement,
   toggleMenu?: () => void,
   overrides?: InputData['sceneKeys'],
+  shortcuts: ReadonlyMap<string, () => void> = new Map(),
 ) {
   const document = surface.ownerDocument
 
-  if (!maps.length && !toggleMenu) return
+  if (!maps.length && !toggleMenu && !shortcuts.size) return
 
   const keyboard = new Map<string, string>()
   const preferred = new Set<string>()
@@ -40,12 +41,20 @@ export function bindSceneInput(
     if (code !== defaultSceneKeys[control]) preferred.add(code)
   }
 
+  for (const code of shortcuts.keys()) {
+    if (keyboard.has(code)) continue
+    keyboard.set(code, 'open-menu.' + code)
+    preferred.add(code)
+  }
+
   const bindings: SceneKeyBindings = {
     keyboard,
     preferred,
     ...(keyboard.get('Escape') === 'menu.toggle' && { reserved: new Set(['Escape']) }),
     capture(id) {
       if (id === 'menu.toggle') return toggleMenu
+
+      if (id.startsWith('open-menu.')) return shortcuts.get(id.slice('open-menu.'.length))
       const direction = directions.get(id)
 
       if (!direction || !maps.length) return

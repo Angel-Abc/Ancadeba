@@ -1,0 +1,60 @@
+.ancadeba-overlay-surface:has([data-scene-id='field-book']) {
+  width: min(94cqw, 121cqh);
+  height: auto;
+  background: transparent;
+  font-family: Georgia, serif;
+}
+.ancadeba-overlay-surface > [data-scene-id='field-book'] {
+  flex: none;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  --ge-scene-color: #382a1f;
+  --ge-scene-font-family: Georgia, serif;
+  --ge-scene-font-size: min(2cqw, 2.55cqh);
+  --ge-scene-line-height: 1.5;
+  --ge-scene-heading-size: 1.5em;
+  --ge-scene-text-padding: 0;
+}
+[data-scene-id='field-book'] h2 {
+  font-family: Georgia, serif;
+  font-size: 1.5em;
+  font-weight: 500;
+}
+[data-scene-id='field-book'] .ancadeba-quest-log button {
+  padding: 0.5em 0;
+  border: 0;
+  border-block: 0.0625em solid #9a7955;
+  border-radius: 0;
+  text-align: start;
+  box-shadow: none;
+  cursor: pointer;
+}
+.ancadeba-overlay-surface:has([data-scene-id='field-book']) .ancadeba-overlay-toolbar {
+  padding-inline: 4%;
+  align-items: end;
+}
+.ancadeba-overlay-surface:has([data-scene-id='field-book']) .ancadeba-overlay-toolbar button {
+  color: #fff6e4;
+  background: #4d5944;
+  border: 0.0625em solid #807558;
+  border-radius: 0.4em 0.4em 0 0;
+}
+.ancadeba-overlay-surface:has([data-scene-id='field-book'])
+  .ancadeba-overlay-toolbar
+  button[aria-selected='true'] {
+  background: #904e31;
+}
+@container ge-scene (max-aspect-ratio: 3 / 4) {
+  .ancadeba-overlay-surface:has([data-scene-id='field-book']) {
+    width: 96%;
+  }
+  .ancadeba-overlay-surface > [data-scene-id='field-book'] {
+    aspect-ratio: auto;
+    height: 65cqh;
+    --ge-scene-font-size: 3.5cqw;
+    --ge-scene-heading-size: 1.15em;
+  }
+  [data-scene-id='field-book'] h2 {
+    font-size: 1.15em;
+  }
+}

@@ -9,7 +9,7 @@ async function squareMap() {
   const root = new URL('../sample-games/square-map/', import.meta.url)
 
   const files = (await readdir(root, { recursive: true })).filter(
-    (file) => file.endsWith('.json') || file.endsWith('.svg'),
+    (file) => file.endsWith('.json') || file.endsWith('.svg') || file.endsWith('.css'),
   )
 
   const documents = Object.fromEntries(

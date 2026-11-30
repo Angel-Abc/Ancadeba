@@ -156,6 +156,7 @@ export interface SceneData {
   readonly title: string
   readonly description: string
   readonly type: SceneDefinition['type']
+  readonly overlay?: SceneDefinition['overlay']
   readonly screen: {
     readonly type: 'grid'
     readonly grid: {
@@ -435,6 +436,11 @@ export function assembleGameData(
       title: scene.title,
       description: scene.description,
       type: scene.type,
+      ...(scene.overlay && {
+        overlay: {
+          tabs: scene.overlay.tabs.map((tab) => ({ ...tab, components: [...tab.components] })),
+        },
+      }),
       screen: {
         type: scene.screen.type,
         grid: { rows, columns },

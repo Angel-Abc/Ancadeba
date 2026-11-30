@@ -84,17 +84,17 @@
   "screen": {
     "type": "grid",
     "grid": {
-      "rows": 24,
+      "rows": 22,
       "columns": 1
     }
   },
   "components": [
     {
-      "id": "journal",
-      "type": "quest-log",
-      "label": "Quest journal",
-      "quests": ["ranger-berries"],
-      "placement": { "row": 21, "column": 1, "rowSpan": 4 }
+      "id": "open-book",
+      "type": "button",
+      "label": "Field book · J",
+      "action": { "type": "open-menu", "scene": "field-book", "shortcut": "KeyJ" },
+      "placement": { "row": 21, "column": 1, "rowSpan": 2 }
     },
     {
       "id": "backpack",

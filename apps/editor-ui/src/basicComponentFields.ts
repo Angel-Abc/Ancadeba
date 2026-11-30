@@ -81,7 +81,7 @@ export function basicComponentFields(
       view,
       draft,
       bindingPending,
-      view.scenes.find((scene) => scene.id === sceneId)?.type === 'game',
+      view.scenes.some((scene) => scene.id === sceneId && (scene.type === 'game' || scene.overlay)),
       render,
       (placeholder) => {
         draft.text += `${draft.text && !/\s$/.test(draft.text) ? ' ' : ''}${placeholder}`
@@ -639,6 +639,13 @@ export function basicComponentFields(
           ),
           ...(action.type === 'enter-scene'
             ? sceneEntranceFields(controls, view, action, render)
+            : []),
+          ...(action.type === 'open-menu'
+            ? [
+                input(t('overlay.shortcut'), action.shortcut ?? '', (value) => {
+                  action.shortcut = value.trim() || undefined
+                }),
+              ]
             : []),
         ]
       : action?.type === 'request-action'

@@ -32,6 +32,46 @@ export interface GameViewOptions extends SceneRendererOptions {
   }
 }
 
+/** Preview an overlay against a playable scene even when the game starts at a title screen. */
+export function enterPreviewScene(
+  game: GameData,
+  session: GameViewSession,
+  scene: SceneData,
+): void {
+  const { lifecycle } = session
+
+  if (scene.overlay) {
+    if (lifecycle.activeScene?.type !== 'game' && !lifecycle.suspendedScene) {
+      const candidates = [...game.scenes.values()].filter((entry) => entry.type === 'game')
+
+      const origin =
+        candidates.find((entry) =>
+          entry.components.some(
+            (component) =>
+              component.type === 'button' &&
+              component.action?.type === 'open-menu' &&
+              component.action.scene === scene.id,
+          ),
+        ) ?? candidates[0]
+
+      if (origin) {
+        if (!lifecycle.currentGame) lifecycle.startGame()
+        lifecycle.enterScene(origin.id)
+      }
+    }
+
+    if (lifecycle.activeScene?.type === 'game' || lifecycle.suspendedScene) {
+      session.input?.reset()
+      lifecycle.openMenu?.(scene.id)
+
+      return
+    }
+  }
+
+  if (scene.type === 'game' && !lifecycle.currentGame) lifecycle.startGame()
+  lifecycle.enterScene(scene.id)
+}
+
 /** Shared browser surface for the standalone engine and the editor preview. */
 export function mountGameView(
   target: HTMLElement,
@@ -120,11 +160,18 @@ export function mountGameView(
   }
 
   const openMenu = (id: string, stillCurrent?: () => boolean) => {
+    const origin = session.lifecycle.activeScene
     session.input?.reset()
 
-    if (session.prepareMenu?.() === false || stillCurrent?.() === false) return
+    if (
+      session.prepareMenu?.() === false ||
+      stillCurrent?.() === false ||
+      session.lifecycle.activeScene !== origin
+    )
+      return
     session.lifecycle.openMenu?.(id)
-    root.focus()
+
+    if (!session.lifecycle.activeScene?.data.overlay) root.focus()
   }
 
   const resume = () => {
@@ -133,9 +180,9 @@ export function mountGameView(
     root.focus()
   }
 
-  const menuShortcutFor = (scene: SceneInstance) => {
+  const menuShortcutFor = (scene: SceneInstance, targetMenu?: string) => {
     const suspended = session.lifecycle.suspendedScene
-    const menu = game.menuScene
+    const menu = targetMenu ?? game.menuScene
 
     if (!suspended && (!menu || scene.type !== 'game')) return
 
@@ -147,7 +194,7 @@ export function mountGameView(
       queueMicrotask(() => {
         if (!stillCurrent()) return
 
-        if (suspended) resume()
+        if (suspended && !targetMenu) resume()
         else if (menu) openMenu(menu, stillCurrent)
       })
   }
@@ -227,7 +274,7 @@ export function mountGameView(
           else {
             const scene = game.scenes.get(select.value)
 
-            if (scene) enter(scene)
+            if (scene) enterPreviewScene(game, session, scene)
           }
         } finally {
           syncSelection()
@@ -301,7 +348,10 @@ export function mountGameView(
 
         if (action.type === 'main-menu') session.lifecycle.endGame()
 
-        if (session.lifecycle.suspendedScene && scene.type === 'stand-alone') {
+        if (
+          (session.lifecycle.suspendedScene && scene.type === 'stand-alone') ||
+          (scene.overlay && session.lifecycle.activeScene?.type === 'game')
+        ) {
           openMenu(scene.id)
 
           return

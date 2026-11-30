@@ -45,6 +45,14 @@ export function localizeDefinitions(
         sceneSchema.parse({
           ...scene,
           ...metadata(scene),
+          ...(scene.overlay && {
+            overlay: {
+              tabs: scene.overlay.tabs.map((tab) => ({
+                ...tab,
+                label: text(tab.labelKey, tab.label, true),
+              })),
+            },
+          }),
           components: scene.components.map((component) =>
             component.type === 'combat' ||
             component.type === 'character-progression' ||
@@ -190,6 +198,7 @@ export function assertGameLanguages(
       (scene) =>
         scene.titleKey !== undefined ||
         scene.descriptionKey !== undefined ||
+        scene.overlay?.tabs.some((tab) => tab.labelKey !== undefined) ||
         scene.components.some((component) =>
           component.type === 'combat' ||
           component.type === 'character-progression' ||

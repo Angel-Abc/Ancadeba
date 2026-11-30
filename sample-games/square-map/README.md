@@ -196,3 +196,10 @@ inspect the label, appearance, action, blocking flag, and **Object states** cont
 The editor grid shows the default closed appearance; play the preview to see it open.
 Inspect the **Interact**
 slot and input configuration to see how the E key is connected.
+
+## Field book
+
+During exploration, press **J** or choose **Field book**. The **Journal** bookmark
+shows the ranger's request and its current progress. **Field Notes** opens a
+two-page guide to Coast Road and Pine Village. **Close** or **Esc** returns to
+the same spot. The book remembers the last bookmark during the playthrough.

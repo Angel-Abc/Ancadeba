@@ -113,6 +113,7 @@ export class GameQuests implements IGameQuests {
   private readonly choosers = new Set<(scene: SceneInstance, quest: string) => void>()
   private tracked: string | undefined
   private readonly selections = new WeakMap<SceneInstance, Map<string, string>>()
+  private readonly overlaySelections = new Map<string, Map<string, string>>()
   private readonly listeners = new Set<() => void>()
   private readonly cleanups: (() => void)[] = []
   private queued = false
@@ -255,7 +256,7 @@ export class GameQuests implements IGameQuests {
   private status(
     definition: QuestDefinition,
     records = this.records,
-    scene = this.lifecycle.activeScene,
+    scene = this.lifecycle.suspendedScene ?? this.lifecycle.activeScene,
     values?: ReadonlyMap<string, BindingValue>,
     inventory?: ReadonlyMap<string, InventoryItem>,
   ): QuestSnapshot['status'] {
@@ -294,10 +295,16 @@ export class GameQuests implements IGameQuests {
       outcome: record?.outcome,
       tracked: this.tracked === id,
       objectives: Object.freeze(
-        record ? this.objectives(definition, record, this.lifecycle.activeScene) : [],
+        record
+          ? this.objectives(
+              definition,
+              record,
+              this.lifecycle.suspendedScene ?? this.lifecycle.activeScene,
+            )
+          : [],
       ),
       reason:
-        status === 'ready' && this.lifecycle.activeScene
+        status === 'ready' && !this.lifecycle.suspendedScene && this.lifecycle.activeScene
           ? this.reason(this.lifecycle.activeScene, id, 'turn-in')
           : undefined,
     })
@@ -323,10 +330,33 @@ export class GameQuests implements IGameQuests {
   }
 
   selected(scene: SceneInstance, journal: string): string | undefined {
-    return this.selections.get(scene)?.get(journal)
+    if (!scene.data.overlay) return this.selections.get(scene)?.get(journal)
+    const component = scene.data.components.find((entry) => entry.id === journal)
+
+    if (component?.type !== 'quest-log') return
+
+    const visible = (id: string) => {
+      const snapshot = this.snapshot(id)
+
+      return snapshot && component.statuses.includes(snapshot.status)
+    }
+
+    const selected = this.overlaySelections.get(scene.data.id)?.get(journal)
+
+    if (selected && visible(selected)) return selected
+
+    return (component.quests ?? [...(this.game.data.quests?.keys() ?? [])]).find(visible)
   }
   select(scene: SceneInstance, journal: string, quest?: string): void {
-    if (!this.validScene(scene)) return
+    const overlay =
+      scene.data.overlay &&
+      !this.disposed &&
+      !scene.disposed &&
+      scene === this.lifecycle.activeScene &&
+      this.lifecycle.currentGame === this.game &&
+      this.lifecycle.suspendedScene?.type === 'game'
+
+    if (!overlay && !this.validScene(scene)) return
 
     const component = scene.data.components.find(
       (entry) => entry.type === 'quest-log' && entry.id === journal,
@@ -338,11 +368,16 @@ export class GameQuests implements IGameQuests {
         (!this.definition(quest) || (component.quests && !component.quests.includes(quest))))
     )
       return
-    const selections = this.selections.get(scene) ?? new Map<string, string>()
+
+    const selections =
+      (overlay ? this.overlaySelections.get(scene.data.id) : this.selections.get(scene)) ??
+      new Map<string, string>()
 
     if (quest) selections.set(journal, quest)
     else selections.delete(journal)
-    this.selections.set(scene, selections)
+
+    if (overlay) this.overlaySelections.set(scene.data.id, selections)
+    else this.selections.set(scene, selections)
     notifyStory(this.listeners)
   }
 
@@ -797,7 +832,7 @@ export class GameQuests implements IGameQuests {
   }
   private evaluate(): void {
     const records = new Map(this.records)
-    this.advance(records, this.lifecycle.activeScene)
+    this.advance(records, this.lifecycle.suspendedScene ?? this.lifecycle.activeScene)
     const changed = [...records].some(([id, record]) => record !== this.records.get(id))
     this.records = records
 

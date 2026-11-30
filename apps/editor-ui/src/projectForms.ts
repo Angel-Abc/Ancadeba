@@ -6,9 +6,10 @@ import type { Translate } from '@ancadeba/utilities'
 import type { ProjectEditorState } from './projectController.js'
 import { registerEditorDraft } from './editorDraftState.js'
 import { bindMetadataTranslations } from './metadataTranslations.js'
+import { sceneOverlayForm } from './sceneOverlayForm.js'
 import { bindFormSaveBar } from './formSaveStatus.js'
 import { sceneTitle } from './projectTree.js'
-import { languageWatcher } from './ruleFormControls.js'
+import { languageWatcher, ruleFormControls } from './ruleFormControls.js'
 import { bindCharacterProfileForm } from './characterProfileForm.js'
 
 import { bindAppearanceLibrary } from './appearanceLibraryForm.js'
@@ -150,6 +151,22 @@ export function bindProjectForms(
     scenes.disabled = true
   })
 
+  const overlayRoot = root.querySelector<HTMLElement>('#scene-overlay')
+
+  const overlay =
+    overlayRoot &&
+    sceneOverlayForm(
+      overlayRoot,
+      ruleFormControls(
+        root.ownerDocument,
+        () => {
+          dirtyForms.add(sceneMetadata.id)
+          scenes.disabled = true
+        },
+        t,
+      ),
+    )
+
   const fillScene = () => {
     const scene = view?.scenes.find((scene) => scene.id === scenes.value)
 
@@ -159,6 +176,7 @@ export function bindProjectForms(
     if (!scene) return
 
     sceneTranslations.render(view, scene, !dirtyForms.has(sceneMetadata.id))
+    overlay?.render(view, scene, !dirtyForms.has(sceneMetadata.id))
 
     if (!dirtyForms.has(sceneMetadata.id)) {
       set('scene-title', scene.title)
@@ -248,6 +266,19 @@ export function bindProjectForms(
       dirty: z.array(z.string()),
       scene: z.string(),
       gridVisible: z.boolean(),
+      overlay: z
+        .object({
+          tabs: z.array(
+            z.object({
+              id: z.string(),
+              label: z.string(),
+              labelKey: z.string().optional(),
+              components: z.array(z.string()),
+            }),
+          ),
+        })
+        .nullable()
+        .optional(),
       profile: z.string().optional(),
       projectTab: z.string(),
       appearances: appearanceLibrarySchema.optional(),
@@ -260,6 +291,7 @@ export function bindProjectForms(
             dirty: [...dirtyForms],
             scene: scenes.value,
             gridVisible,
+            overlay: overlay?.read() ?? null,
             profile: profile?.snapshot(),
             projectTab,
             appearances: appearances?.read(),
@@ -273,6 +305,8 @@ export function bindProjectForms(
         if ([metadata.id, sceneMetadata.id, layout.id, create.id].includes(id)) dirtyForms.add(id)
       scenes.value = saved.scene
       sceneViewId = saved.scene
+
+      if (saved.overlay !== undefined) overlay?.restore(saved.overlay ?? undefined)
       gridVisible = saved.gridVisible
       showSceneView()
 
@@ -404,6 +438,10 @@ export function bindProjectForms(
       sceneId: scenes.value,
       title: value('scene-title'),
       description: value('scene-description'),
+      ...(overlay &&
+        (overlay.read() || view?.scenes.find((scene) => scene.id === scenes.value)?.overlay) && {
+          overlay: overlay.read() ?? null,
+        }),
       ...sceneTranslations.read(),
     })
   })
@@ -425,6 +463,7 @@ export function bindProjectForms(
         title: value('new-scene-title'),
         description: '',
         type: find<HTMLSelectElement>('new-scene-type').value === 'game' ? 'game' : 'stand-alone',
+        ...(value('new-scene-type') === 'overlay' && { overlay: { tabs: [] } }),
         screen: {
           type: 'grid',
           grid: {
@@ -487,13 +526,16 @@ export function bindProjectForms(
       fillScene()
     },
     refreshTranslations() {
+      const scene = view?.scenes.find((scene) => scene.id === scenes.value)
+
       if (languageChanged() && view) {
         showProfileFields(false)
         appearances?.draw()
+
+        if (scene) overlay?.render(view, scene, !dirtyForms.has(sceneMetadata.id))
       }
 
       projectTranslations.render(view, view?.game ?? undefined, false)
-      const scene = view?.scenes.find((scene) => scene.id === scenes.value)
 
       if (scene) sceneTranslations.render(view, scene, false)
     },

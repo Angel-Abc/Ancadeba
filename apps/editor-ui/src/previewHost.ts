@@ -1,6 +1,7 @@
 import type { EngineHostSession, GameData, IEngineHost } from '@ancadeba/game-runtime'
 import {
   mountGameView,
+  enterPreviewScene,
   BrowserGraphicResources,
   createGraphicPlatform,
 } from '@ancadeba/ui-components'
@@ -92,7 +93,6 @@ export class EditorPreviewHost implements IEngineHost {
 
     if (!scene || lifecycle.activeScene?.data.id === scene.id) return
 
-    if (scene.type === 'game' && !lifecycle.currentGame) lifecycle.startGame()
-    lifecycle.enterScene(scene.id)
+    enterPreviewScene(game, session, scene)
   }
 }

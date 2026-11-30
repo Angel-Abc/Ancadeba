@@ -336,7 +336,8 @@ export function storyIssues(sources: StorySources) {
         )
           add(file, 'Unknown quest journal main-text target')
 
-        if (scene.type !== 'game') add(file, 'Quest journals require a game scene')
+        if (scene.type !== 'game' && !scene.overlay)
+          add(file, 'Quest journals require a game scene or overlay')
       }
 
       if (component.type === 'action-bar')

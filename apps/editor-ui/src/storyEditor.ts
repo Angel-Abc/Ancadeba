@@ -240,7 +240,13 @@ export function bindStoryEditor(
       journalControls.select(
         t('story.journalScene'),
         journalScene,
-        [['', t('story.noJournal')], ...sceneChoices(view, 'game')],
+        [
+          ['', t('story.noJournal')],
+          ...sceneChoices({
+            ...view,
+            scenes: view.scenes.filter((entry) => entry.type === 'game' || entry.overlay),
+          }),
+        ],
         (value) => {
           if (journalDirty && value !== journalScene) {
             const picker = journals.querySelector('select')

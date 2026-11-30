@@ -49,6 +49,7 @@ import { buildProjectTree, flattenProjectTree } from '../apps/editor-ui/src/proj
 import { componentUnavailable, inspectorTypes } from '../apps/editor-ui/src/componentRegistry.js'
 import { bindComponentEditor } from '../apps/editor-ui/src/componentEditor.js'
 import { bindSceneControls } from '../apps/editor-ui/src/sceneControls.js'
+import { sceneOverlayForm } from '../apps/editor-ui/src/sceneOverlayForm.js'
 import { bindInspectorActions } from '../apps/editor-ui/src/sceneNavigation.js'
 import { bindComponentClipboard } from '../apps/editor-ui/src/componentClipboard.js'
 import { editorLocalization } from '../apps/editor-ui/src/localization.js'
@@ -643,6 +644,45 @@ function panel(withInput = true, document = new ControlDocument()) {
 
   return { controls, commands, root, initial, field, edit, button, click, submit }
 }
+
+it('authors a tabbed overlay and keeps shared components on the spread', () => {
+  const ui = panel(false)
+
+  const projectWithBook = applyCommand(project(false), {
+    type: 'scene.create',
+    scene: sceneSchema.parse({ ...ui.initial.view!.scenes[0], id: 'book', type: 'stand-alone' }),
+  }).project
+
+  const view = inspectProject(projectWithBook)
+  const book = view.scenes.find((scene) => scene.id === 'book')!
+  const controls = ruleFormControls(ui.root.ownerDocument.asDocument(), () => {})
+  const fields = sceneOverlayForm(ui.root.asElement(), controls)
+  fields.render(view, book, true)
+  ui.edit('Scene presentation', 'overlay')
+  ui.click('Add tab')
+  ui.edit('Tab label', 'Journal', 'tab-1')
+  ui.click('Add tab')
+  ui.edit('Tab label', 'Field Notes', 'tab-2')
+  ui.edit('description', 'tab-2', 'Show components on tabs')
+
+  const saved = applyCommand(projectWithBook, {
+    type: 'scene.updateMetadata',
+    sceneId: 'book',
+    title: 'Book',
+    description: '',
+    overlay: fields.read(),
+  })
+
+  const updated = inspectProject(saved.project).scenes.find((scene) => scene.id === 'book')!
+  expect(updated.overlay?.tabs).toEqual([
+    { id: 'tab-1', label: 'Journal', components: [] },
+    { id: 'tab-2', label: 'Field Notes', components: ['description'] },
+  ])
+  fields.render(view, updated, true)
+  expect(ui.field('description', 'Show components on tabs').value).toBe('tab-2')
+  ui.edit('description', '', 'Show components on tabs')
+  expect(fields.read()?.tabs[1]?.components).toEqual([])
+})
 
 describe('folded form sections', () => {
   it('keeps a fold as the author left it across re-renders and separates repeated forms', () => {

@@ -231,6 +231,7 @@ export function applyCommand(project: ProjectSnapshot, input: EditorCommand): Co
         ...source,
         title: command.title,
         description: command.description,
+        ...(command.overlay !== undefined && { overlay: command.overlay ?? undefined }),
         titleKey: command.titleKey ?? undefined,
         descriptionKey: command.descriptionKey ?? undefined,
       }

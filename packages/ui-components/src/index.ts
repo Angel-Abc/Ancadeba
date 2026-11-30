@@ -45,7 +45,12 @@ export type {
   RenderedComponent,
 } from './componentRendering.js'
 
-export { mountGameView, type GameViewSession, type GameViewOptions } from './gameView.js'
+export {
+  enterPreviewScene,
+  mountGameView,
+  type GameViewSession,
+  type GameViewOptions,
+} from './gameView.js'
 
 export { mountGameStylesheet } from './gameStylesheet.js'
 

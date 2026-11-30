@@ -4,6 +4,7 @@ import {
   dialogueSchema,
   questSchema,
   questLogComponentSchema,
+  sceneOverlaySchema,
   craftingComponentSchema,
   levelingProfileSchema,
   characterProgressionComponentSchema,
@@ -118,6 +119,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('scene.updateMetadata'),
     sceneId: gameIdSchema,
+    overlay: sceneOverlaySchema.nullable().optional(),
     ...metadata,
   }),
   z.strictObject({

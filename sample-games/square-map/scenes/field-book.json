@@ -1,0 +1,66 @@
+{
+  "schema-version": "1.0.0",
+  "id": "field-book",
+  "title": "Coast Road field book",
+  "type": "stand-alone",
+  "overlay": {
+    "tabs": [
+      { "id": "journal", "label": "Journal", "components": ["journal", "entry"] },
+      {
+        "id": "field-notes",
+        "label": "Field Notes",
+        "components": ["coast-title", "coast-notes", "village-title", "village-notes"]
+      }
+    ]
+  },
+  "screen": { "type": "grid", "grid": { "rows": 16, "columns": 24 } },
+  "components": [
+    {
+      "id": "paper",
+      "type": "background-image",
+      "image": "field-book",
+      "fit": "cover",
+      "placement": { "row": 1, "column": 1, "rowSpan": 16, "columnSpan": 24 }
+    },
+    {
+      "id": "journal",
+      "type": "quest-log",
+      "label": "Quest journal",
+      "quests": ["ranger-berries"],
+      "statuses": ["not-started", "active", "ready", "completed"],
+      "textTarget": "entry",
+      "placement": { "row": 3, "column": 3, "rowSpan": 12, "columnSpan": 9 }
+    },
+    {
+      "id": "entry",
+      "type": "text",
+      "placement": { "row": 3, "column": 14, "rowSpan": 12, "columnSpan": 9 }
+    },
+    {
+      "id": "coast-title",
+      "type": "text",
+      "text": "Coast Road",
+      "presentation": { "variant": "heading" },
+      "placement": { "row": 3, "column": 3, "rowSpan": 2, "columnSpan": 9 }
+    },
+    {
+      "id": "coast-notes",
+      "type": "text",
+      "text": "The signpost marks the way inland. From its foot, look northwest for the gold gate. Beyond it lies Pine Village.\n\nI walked the road a second time just to watch the caravan go by.",
+      "placement": { "row": 5, "column": 3, "rowSpan": 10, "columnSpan": 9 }
+    },
+    {
+      "id": "village-title",
+      "type": "text",
+      "text": "Pine Village",
+      "presentation": { "variant": "heading" },
+      "placement": { "row": 3, "column": 14, "rowSpan": 2, "columnSpan": 9 }
+    },
+    {
+      "id": "village-notes",
+      "type": "text",
+      "text": "There is a chest one step east of the village entrance, just off the path to the north.\n\nFarther east, a basket of purple berries sits beside the road. The ranger has been asking after them.",
+      "placement": { "row": 5, "column": 14, "rowSpan": 10, "columnSpan": 9 }
+    }
+  ]
+}

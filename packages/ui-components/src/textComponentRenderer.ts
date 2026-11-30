@@ -29,7 +29,11 @@ export class TextComponentRenderer implements IComponentRenderer<TextComponentDa
     let latest: TextResolution = { text: component.text, diagnostics: [] }
     const scene = context.scene
     const dialogue = scene?.type === 'game' ? scene.game.dialogue : undefined
-    const quests = scene?.type === 'game' ? scene.game.quests : undefined
+
+    const quests =
+      scene?.type === 'game'
+        ? scene.game.quests
+        : scene?.data.overlay && context.suspendedGame?.quests
 
     const journals =
       scene?.data.components.filter(

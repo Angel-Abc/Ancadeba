@@ -108,7 +108,11 @@ export const buttonActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('delete-save') }),
   z.object({ type: z.literal('export-save') }),
   z.object({ type: z.literal('import-save') }),
-  z.object({ type: z.literal('open-menu'), scene: gameIdSchema }),
+  z.object({
+    type: z.literal('open-menu'),
+    scene: gameIdSchema,
+    shortcut: z.string().trim().min(1).optional(),
+  }),
   z.object({ type: z.literal('resume-game') }),
   z.object({ type: z.literal('main-menu'), scene: gameIdSchema }),
 ])
@@ -722,6 +726,19 @@ export const sceneComponentSchema = z.discriminatedUnion('type', [
   shopComponentSchema,
 ])
 
+export const sceneOverlaySchema = z.object({
+  tabs: z
+    .array(
+      z.object({
+        id: gameIdSchema,
+        label: z.string().trim().min(1),
+        labelKey: translationKeySchema.optional(),
+        components: z.array(gameIdSchema),
+      }),
+    )
+    .default([]),
+})
+
 export const sceneSchema = z
   .object({
     'schema-version': z.literal('1.0.0'),
@@ -731,6 +748,7 @@ export const sceneSchema = z
     titleKey: translationKeySchema.optional(),
     descriptionKey: translationKeySchema.optional(),
     type: z.enum(['stand-alone', 'game']),
+    overlay: sceneOverlaySchema.optional(),
     screen: z.object({
       type: z.literal('grid'),
       grid: z.object({
@@ -745,6 +763,38 @@ export const sceneSchema = z
   })
   .superRefine((scene, context) => {
     const { rows, columns } = scene.screen.grid
+
+    if (scene.overlay) {
+      if (scene.type !== 'stand-alone')
+        context.addIssue({
+          code: 'custom',
+          path: ['overlay'],
+          message: 'Overlays require a stand-alone scene',
+        })
+      const tabs = new Set<string>()
+      const assigned = new Set<string>()
+      const components = new Set(scene.components.map(({ id }) => id))
+
+      for (const [index, tab] of scene.overlay.tabs.entries()) {
+        if (tabs.has(tab.id))
+          context.addIssue({
+            code: 'custom',
+            path: ['overlay', 'tabs', index, 'id'],
+            message: 'Tab IDs must be unique',
+          })
+        tabs.add(tab.id)
+
+        for (const id of tab.components) {
+          if (!components.has(id) || assigned.has(id))
+            context.addIssue({
+              code: 'custom',
+              path: ['overlay', 'tabs', index, 'components'],
+              message: `Choose an unassigned component in this scene: ${id}`,
+            })
+          assigned.add(id)
+        }
+      }
+    }
 
     if (scene.explorationScenarios && scene.type !== 'game')
       context.addIssue({
@@ -764,7 +814,24 @@ export const sceneSchema = z
     let hasShop = false
     let hasCombat = false
     const descriptionTargets = new Set<string>()
+    const menuShortcuts = new Set<string>()
     scene.components.forEach((component, index) => {
+      if (
+        component.type === 'button' &&
+        component.action?.type === 'open-menu' &&
+        component.action.shortcut
+      ) {
+        const code = component.action.shortcut
+
+        if (menuShortcuts.has(code))
+          context.addIssue({
+            code: 'custom',
+            path: ['components', index, 'action', 'shortcut'],
+            message: 'Menu shortcuts must be unique within the scene',
+          })
+        menuShortcuts.add(code)
+      }
+
       if (
         component.type === 'map-view' &&
         component.destinationMovement &&
@@ -1035,6 +1102,7 @@ export const sceneSchema = z
 
       if (
         scene.type === 'stand-alone' &&
+        !scene.overlay &&
         component.type === 'text' &&
         Object.keys(component.bindings ?? {}).length > 0
       )

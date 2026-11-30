@@ -133,6 +133,18 @@ class TestElement extends EventTarget {
   removeAttribute(name: string): void {
     this.attributes.delete(name)
   }
+  cloneNode(deep: boolean): TestElement {
+    const copy = this.ownerDocument.createElement(this.tagName)
+    copy.className = this.className
+    copy.textContent = this.content
+    Object.assign(copy.dataset, this.dataset)
+
+    for (const [key, value] of this.attributes) copy.setAttribute(key, value)
+
+    if (deep) copy.append(...this.children.map((child) => child.cloneNode(true)))
+
+    return copy
+  }
 
   getAttribute(name: string): string | null {
     if (name.startsWith('data-')) {
@@ -1224,6 +1236,71 @@ describe('character creation and stat discovery', () => {
 })
 
 describe('authored game menus', () => {
+  it.each([false, true])(
+    'opens and resumes the square-map field book in preview=%s',
+    async (preview) => {
+      const document = new TestDocument()
+      const target = document.createElement('main')
+
+      const engine = new Engine(
+        new GameLoader(new JsonResourceLoader(squareMapSource, logger)),
+        preview ? new EditorPreviewHost(target.asElement()) : new DomEngineHost(target.asElement()),
+        logger,
+        () => new MessageBus<EngineMessages>(),
+        timing,
+      )
+
+      onTestFinished(() => engine.stop())
+      await engine.start()
+      const lifecycle = engine.lifecycle!
+      const origin = lifecycle.activeScene!
+      const game = lifecycle.currentGame!
+      game.mapMovement!.place(origin, 'world-map', { x: 7, y: 4 }, 'village')
+      game.mapObjects!.interact(origin, 'world-map', 'ranger')
+      flush(engine)
+      expect(game.quests!.snapshot('ranger-berries')?.status).toBe('active')
+
+      const press = async (code: string) => {
+        engine.input!.pressKey(code)
+        engine.input!.releaseKey(code)
+        flush(engine)
+        await Promise.resolve()
+      }
+
+      await press('KeyJ')
+      const book = () => target.find((node) => node.getAttribute('role') === 'dialog')!
+
+      const tab = (label: string) =>
+        book().find((node) => node.getAttribute('role') === 'tab' && node.textContent === label)!
+
+      const component = (id: string) => book().find((node) => node.dataset.componentId === id)!
+      expect(lifecycle.suspendedScene).toBe(origin)
+      expect(document.activeElement).toBe(tab('Journal'))
+      expect(component('entry').textContent).toContain('Gather wild berries')
+      expect(component('journal').textContent).not.toContain('Gather wild berries')
+      book()
+        .find((node) => node.dataset.quest === 'ranger-berries')!
+        .click()
+      const clock = game.actions!.progression.worldTimeMs
+      await press('KeyW')
+      expect(game.actions!.progression.worldTimeMs).toBe(clock)
+      const paper = component('paper')
+      tab('Field Notes').click()
+      expect(component('entry').parent!.hidden).toBe(true)
+      expect(component('coast-notes').parent!.hidden).toBe(false)
+      expect(component('paper')).toBe(paper)
+      await press('Escape')
+      expect(lifecycle.activeScene).toBe(origin)
+      expect(game.mapMovement!.getPosition(origin, 'world-map')).toMatchObject({ x: 7, y: 4 })
+      target.find((node) => node.dataset.componentId === 'open-book')!.click()
+      expect(tab('Field Notes').getAttribute('aria-selected')).toBe('true')
+      book()
+        .find((node) => node.textContent === 'Close')!
+        .click()
+      expect(lifecycle.activeScene).toBe(origin)
+      expect(book()).toBeUndefined()
+    },
+  )
   it.each(['slot', 'scene', 'unmount'] as const)(
     'cancels a pending load after %s changes',
     async (change) => {
@@ -4459,6 +4536,7 @@ describe('scene renderer', () => {
                 'utf8',
               )
 
+              if (!path.endsWith('.json')) return text
               const value = JSON.parse(text)
 
               if (path === 'game.json') value.rules.push('objects')

@@ -4,6 +4,8 @@ import { ComponentRenderer } from './componentRenderer.js'
 import { ActionInfo } from './actionInfo.js'
 import { bindSceneInput } from './sceneInput.js'
 import { bindQuestOutcomeChooser } from './questOutcomeChooser.js'
+import { createSceneOverlay } from './sceneOverlay.js'
+import { componentRuntimeText } from './runtimeText.js'
 import type {
   ComponentRenderContext,
   ComponentRendererOptions,
@@ -14,13 +16,15 @@ import type {
 export interface SceneRendererOptions extends ComponentRendererOptions {
   readonly onActionBarFocusLost?: () => void
   readonly keyboardSurface?: HTMLElement
-  readonly menuShortcutFor?: (scene: SceneInstance) => (() => void) | undefined
+  readonly menuShortcutFor?: (scene: SceneInstance, targetMenu?: string) => (() => void) | undefined
 }
 
 /** Renders only the active scene. Geometry comes from data; appearance comes from CSS. */
 export class SceneRenderer {
   private readonly formDrafts = new WeakMap<SceneInstance, Map<string, FormDraft>>()
   private scene: RenderedComponent | undefined
+  private backdrop: { scene: SceneInstance; element: HTMLElement } | undefined
+  private readonly bookmarks = new WeakMap<object, Map<string, string>>()
   private unsubscribe: (() => void) | undefined
   private unsubscribeLanguage: (() => void) | undefined
   private disposed = false
@@ -53,6 +57,7 @@ export class SceneRenderer {
     const scene = this.scene
     this.scene = undefined
     scene?.dispose()
+    this.backdrop = undefined
   }
 
   private render(scene: SceneInstance | undefined): void {
@@ -68,6 +73,24 @@ export class SceneRenderer {
         ? (focused as HTMLElement).dataset.componentId
         : undefined
 
+    const suspended = this.lifecycle.suspendedScene
+
+    if (this.backdrop?.scene !== suspended) this.backdrop = undefined
+
+    if (
+      suspended &&
+      !this.backdrop &&
+      this.scene?.element.dataset.sceneId === suspended.data.id &&
+      [...(this.lifecycle.currentGame?.data.scenes.values() ?? [])].some((entry) => entry.overlay)
+    ) {
+      // A visual snapshot has no game listeners or keyboard bindings.
+      // SAFETY: cloning the rendered HTML scene preserves its HTML element type.
+      const element = this.scene.element.cloneNode(true) as HTMLElement
+      element.inert = true
+      element.setAttribute('aria-hidden', 'true')
+      this.backdrop = { scene: suspended, element }
+    }
+
     const next = scene ? this.createScene(scene) : undefined
     const previous = this.scene
     this.scene = undefined
@@ -77,6 +100,13 @@ export class SceneRenderer {
 
       if (next) this.target.append(next.element)
       this.scene = next
+
+      if (next?.overlay) {
+        if (this.backdrop) next.element.prepend(this.backdrop.element)
+        next.overlay.focusTarget.focus()
+
+        return
+      }
 
       if (focusedId)
         next?.element
@@ -161,13 +191,42 @@ export class SceneRenderer {
         ? new ActionInfo()
         : undefined,
       onActionBarFocusLost: this.options.onActionBarFocusLost,
-      bindings: scene.type === 'game' ? scene.game.bindings : undefined,
+      bindings:
+        scene.type === 'game'
+          ? scene.game.bindings
+          : data.overlay && suspended?.type === 'game'
+            ? suspended.game.bindings
+            : undefined,
       actions: scene.type === 'game' ? scene.game.actions : undefined,
       inventory: scene.type === 'game' ? scene.game.inventory : undefined,
       inventoryDefinition: scene.type === 'game' ? scene.game.data.inventory : undefined,
     }
 
     try {
+      let overlay: ReturnType<typeof createSceneOverlay> | undefined
+
+      if (data.overlay) {
+        const owner = this.lifecycle.currentGame ?? scene
+        const bookmarks = this.bookmarks.get(owner) ?? new Map<string, string>()
+        this.bookmarks.set(owner, bookmarks)
+        overlay = createSceneOverlay(
+          root,
+          data,
+          bookmarks.get(data.id),
+          (id) => bookmarks.set(data.id, id),
+          componentRuntimeText(context)('overlay.close'),
+          suspended
+            ? () => {
+                if (this.options.onButtonActivate)
+                  this.options.onButtonActivate({ type: 'resume-game' })
+                else this.lifecycle.resumeGame?.()
+              }
+            : undefined,
+        )
+      }
+
+      const shortcuts = new Map<string, () => void>()
+
       for (const component of data.components) {
         const rendered = this.components.render(component, context)
         components.push(rendered)
@@ -187,7 +246,22 @@ export class SceneRenderer {
         element.style.setProperty('--ge-component-column', String(column))
         element.style.setProperty('--ge-component-row-span', String(rowSpan))
         element.style.setProperty('--ge-component-column-span', String(columnSpan))
-        root.append(element)
+        const panel = overlay?.parents.get(component.id)
+        const parent = panel ?? root
+        parent.append(element)
+
+        if (
+          component.type === 'button' &&
+          component.action?.type === 'open-menu' &&
+          component.action.shortcut
+        ) {
+          const open = this.options.menuShortcutFor?.(scene, component.action.scene)
+
+          if (open)
+            shortcuts.set(component.action.shortcut, () => {
+              if (active && !panel?.hidden && this.options.canOpenMenu?.()) open()
+            })
+        }
       }
 
       const maps = components.filter((component) => component.moveMap)
@@ -198,9 +272,21 @@ export class SceneRenderer {
         this.options.keyboardSurface ?? this.target,
         this.options.menuShortcutFor?.(scene),
         (this.options.game ?? this.lifecycle.currentGame?.data)?.input?.sceneKeys,
+        shortcuts,
       )
 
-      return { ...rendered, hasMapInput: maps.length > 0 && Boolean(unbindInput) }
+      return {
+        element: overlay?.layer ?? root,
+        overlay,
+        hasMapInput: maps.length > 0 && Boolean(unbindInput),
+        dispose() {
+          try {
+            rendered.dispose()
+          } finally {
+            overlay?.dispose()
+          }
+        },
+      }
     } catch (error) {
       rendered.dispose()
       throw error
