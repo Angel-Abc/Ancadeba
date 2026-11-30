@@ -29,7 +29,7 @@ so a global `vp` installation is optional. Scripts resolve the local CLI.
 | `packages/ui-components` | `@ancadeba/ui-components` | Browser UI components, retained from the earlier layout | —                     |
 | `tests`                  | —                         | All tests, helpers, and fixtures                        | —                     |
 | `docs`                   | —                         | Project documentation                                   | —                     |
-| `sample-games`           | —                         | Sample game projects                                    | —                     |
+| `sample-games`           | —                         | [Sample game feature guide](sample-games/README.md)     | —                     |
 
 Every app depends on schemas, game-runtime, and utilities through `workspace:*`.
 Both web apps also depend on ui-components, which depends on game-runtime. Game-runtime depends on schemas and
