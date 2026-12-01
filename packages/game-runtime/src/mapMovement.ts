@@ -445,15 +445,18 @@ export class GameMapMovement implements IGameMapMovement {
 
   private followLeader(from: MapPosition) {
     const leash = this.leash!
+    const scene = this.lifecycle.activeScene
+    const map = this.game.data.maps?.get(leash.target.map)
+
+    const checkWarnings =
+      scene && map && this.preparePatrolArrival(scene, leash.target.mapView, map, leash.state, from)
+
     leash.state.position = from
 
     if (!this.objects.present(leash.leader)) this.leash = undefined
 
-    const scene = this.lifecycle.activeScene
-
-    const trigger = this.game.data.maps
-      ?.get(leash.target.map)
-      ?.entryTriggers?.find((entry) => entry.x === from.x && entry.y === from.y)
+    checkWarnings?.()
+    const trigger = map?.entryTriggers?.find((entry) => entry.x === from.x && entry.y === from.y)
 
     if (scene && trigger) this.onTileEntry?.(scene, leash.target.mapView, trigger)
   }
@@ -787,6 +790,25 @@ export class GameMapMovement implements IGameMapMovement {
     return this.step(scene, mapView, destination)
   }
 
+  private preparePatrolArrival(
+    scene: SceneInstance,
+    mapView: string,
+    map: MapDefinition,
+    state: MapState,
+    position: MapPosition,
+  ) {
+    const reactions = this.objects.prepareWarnedApproaches(map, state.position, position)
+    const walk = state.walk
+
+    return () => {
+      for (const reaction of reactions)
+        if (reaction.consume()) {
+          if (state.walk === walk) state.walk = undefined
+          this.onWarnedApproach?.(scene, mapView, reaction.action, reaction.patrol)
+        }
+    }
+  }
+
   private step(
     scene: SceneInstance,
     mapView: string,
@@ -794,7 +816,7 @@ export class GameMapMovement implements IGameMapMovement {
     walk?: DestinationWalk,
   ): boolean {
     const { state, map, position, duration } = destination
-    const reactions = this.objects.prepareWarnedApproaches(map, state.position, position)
+    const checkWarnings = this.preparePatrolArrival(scene, mapView, map, state, position)
 
     const arrive = () => {
       const progression = this.prepareProgression?.(duration)
@@ -820,11 +842,7 @@ export class GameMapMovement implements IGameMapMovement {
 
       progression?.commit()
 
-      for (const reaction of reactions)
-        if (reaction.consume()) {
-          if (state.walk === walk) state.walk = undefined
-          this.onWarnedApproach?.(scene, mapView, reaction.action, reaction.patrol)
-        }
+      checkWarnings()
 
       this.objects.advancePlayer(map, !this.actorTurns)
       const errors: unknown[] = []

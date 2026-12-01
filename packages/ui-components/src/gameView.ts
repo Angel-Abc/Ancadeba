@@ -1,5 +1,6 @@
 import type {
   GameData,
+  EngineHostSession,
   IGameLifecycle,
   SceneData,
   SceneInstance,
@@ -16,7 +17,7 @@ import { GameConfirmationDialog } from './gameConfirmationDialog.js'
 
 export interface GameViewSession {
   readonly submitForm?: SubmitForm | undefined
-  readonly prepareMenu?: () => boolean
+  readonly prepareMenu?: EngineHostSession['prepareMenu']
   readonly saves?: IGameSaves | undefined
   readonly lifecycle: IGameLifecycle
   readonly input: KeyboardInputSink | undefined
@@ -163,15 +164,15 @@ export function mountGameView(
     const origin = session.lifecycle.activeScene
     session.input?.reset()
 
-    if (
-      session.prepareMenu?.() === false ||
-      stillCurrent?.() === false ||
-      session.lifecycle.activeScene !== origin
-    )
-      return
-    session.lifecycle.openMenu?.(id)
+    const open = () => {
+      if (disposed || stillCurrent?.() === false || session.lifecycle.activeScene !== origin) return
+      session.lifecycle.openMenu?.(id)
 
-    if (!session.lifecycle.activeScene?.data.overlay) root.focus()
+      if (!session.lifecycle.activeScene?.data.overlay) root.focus()
+    }
+
+    if (session.prepareMenu) session.prepareMenu(open)
+    else open()
   }
 
   const resume = () => {

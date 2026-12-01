@@ -59,8 +59,8 @@ export class ScheduledMessageBus<Topics> implements IMessageBus<Topics> {
 
   /** Run after the current message and all messages it produces have been delivered. */
   whenSettled(run: () => void): void {
-    if (this.flushing) this.checkpoints.push(run)
-    else if (this.settle()) run()
+    if (this.settle()) run()
+    else this.checkpoints.push(run)
   }
 
   /** Drain deferred batches up to a bounded checkpoint, without reentering an active dispatch. */

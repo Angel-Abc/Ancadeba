@@ -46,6 +46,25 @@ describe('scheduled message bus', () => {
     expect(calls).toEqual([1, 2, 3, 4, 5])
     expect(nested).toEqual([false, false, false, false, false])
   })
+  it('runs a settlement callback once after a long chain resumes on the scheduler', () => {
+    const { bus, tasks } = setup()
+    let delivered = 0
+    const settled = vi.fn(() => delivered)
+    bus.subscribe('work', (value) => {
+      delivered = value
+
+      if (value < 1001) bus.publish('work', value + 1)
+    })
+    bus.publish('work', 1)
+    bus.whenSettled(settled)
+    expect(delivered).toBe(1000)
+    expect(settled).not.toHaveBeenCalled()
+    tasks.at(-1)!.run()
+    expect(settled).toHaveReturnedWith(1001)
+    bus.flush()
+    expect(settled).toHaveBeenCalledTimes(1)
+  })
+
   it('defers delivery, coalesces publications, and stays idle after one snapshot batch', () => {
     const { bus, tasks } = setup()
     const calls: (number | string)[] = []

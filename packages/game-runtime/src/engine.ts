@@ -40,7 +40,7 @@ export interface EngineRuntimeServices {
 
 export interface EngineHostSession {
   readonly submitForm?: SubmitForm | undefined
-  readonly prepareMenu?: () => boolean
+  readonly prepareMenu?: (open: () => void) => void
   readonly saves?: IGameSaves | undefined
   readonly lifecycle: IGameLifecycle
   readonly actions: IGameActions | undefined
@@ -395,7 +395,7 @@ export class Engine implements IEngine {
               game,
             ),
           }),
-        prepareMenu: settleMessages,
+        prepareMenu: (open) => session.messages.whenSettled(open),
         ...(session.saves ? { saves: session.saves } : {}),
         lifecycle,
         get actions() {

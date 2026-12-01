@@ -840,6 +840,53 @@ describe('map object patrol validation', () => {
     expect(applied).toEqual(['warn', 'warn', 'stop'])
   })
 
+  it.each(['walking', 'following'])(
+    'fires the armed patrol warning when %s closer',
+    async (mode) => {
+      const candidate = structuredClone(map)
+      const [wagon, guard, guide] = candidate.objects!
+      Object.assign(wagon!, { x: 3, y: 2 })
+      wagon!.patrol = {
+        mode: 'one-way',
+        trigger: { type: 'player-step' },
+        route: [
+          { x: 3, y: 2 },
+          { x: 4, y: 2 },
+        ],
+        approach: { guard: guard!.id, radius: 3, onWarnedApproach: 'stop' },
+      }
+      Object.assign(guide!, { x: 1, y: 2 })
+
+      const { movement, scene, game, tasks, applied, flush } = await setup(candidate, {
+        ...rules,
+        actions: {
+          ...rules.actions,
+          warn: [{ when: [], effects: [{ type: 'warn-patrol', map: 'world', patrol: wagon!.id }] }],
+          stop: [{ when: [{ type: 'payload-is-target', target: wagon!.id }], effects: [] }],
+          attach: [
+            { when: [], effects: [{ type: 'leash-player', map: 'world', object: guide!.id }] },
+          ],
+        },
+      })
+
+      game.actions!.request('warn')
+      flush()
+
+      if (mode === 'walking') {
+        expect(movement.move(scene, 'map', 'south')).toBe(true)
+        tasks.at(-1)!()
+      } else {
+        game.actions!.request('attach')
+        flush()
+        movement.prepareObjectStep('world', guide!.id, 'south')!.commit()
+      }
+
+      flush()
+      expect(movement.getPosition(scene, 'map')).toEqual({ x: 1, y: 2 })
+      expect(applied.filter((action) => action === 'stop')).toHaveLength(1)
+    },
+  )
+
   const spawn = { x: 2, y: 1 }
   const east = { x: 3, y: 1 }
 

@@ -1058,6 +1058,33 @@ describe('character creation and stat discovery', () => {
     },
   )
 
+  it('opens the requested menu after a long chain of gameplay actions finishes', async () => {
+    const { engine, lifecycle, target } = await launch(false)
+    const game = lifecycle.startGame()
+    const origin = lifecycle.enterScene('adventure')
+    let completed = 0
+    engine.messages!.subscribe('action.applied', ({ request }) => {
+      if (request.action !== 'check') return
+      completed++
+
+      if (completed < 501) game.actions!.request('check')
+    })
+    game.actions!.request('check')
+    click(target, 'Game menu (Escape)')
+    expect(lifecycle.activeScene).toBe(origin)
+    expect(completed).toBeLessThan(501)
+
+    while (completed < 501 && lifecycle.activeScene === origin) {
+      const before = completed
+      flush(engine)
+      expect(completed).toBeGreaterThan(before)
+    }
+
+    expect(completed).toBe(501)
+    expect(lifecycle.activeScene?.data.id).toBe('game-menu')
+    expect(lifecycle.suspendedScene).toBe(origin)
+  })
+
   it.each([true, false])(
     'delivers map arrows through virtual input in preview mode %s',
     async (preview) => {
