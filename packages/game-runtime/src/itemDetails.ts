@@ -53,7 +53,7 @@ export function selectedItemDetails(scene: SceneInstance, panel: string, preview
       id,
     ) ?? ''
 
-  return { item, type, location, properties, useDetails }
+  return { item, type, owner, location, properties, useDetails }
 }
 
 export function itemDetailsText(details: ReturnType<typeof selectedItemDetails>): string {

@@ -93,9 +93,16 @@ export class ItemDetailsComponentRenderer implements IComponentRenderer<ItemDeta
       if (component.showCombatStats && scene?.type === 'game') {
         const effects = document.createElement('dl')
 
-        const labels = Object.values(scene.game.data.inventory?.owners ?? {}).find(
-          (owner) => owner.combatStats,
-        )?.combatStats?.messages
+        const equipment = scene.data.components.find(
+          (entry) => entry.type === 'equipment' && entry.id === component.equipment,
+        )
+
+        const owner =
+          equipment?.type === 'equipment'
+            ? scene.game.data.inventory?.owners[equipment.owner]
+            : details.owner
+
+        const labels = owner?.combatStats?.messages
 
         for (const stat of combatStatNames)
           if (type.combatBonuses?.[stat]) {
@@ -108,10 +115,6 @@ export class ItemDetailsComponentRenderer implements IComponentRenderer<ItemDeta
           }
 
         root.append(effects)
-
-        const equipment = scene.data.components.find(
-          (c) => c.id === component.equipment && c.type === 'equipment',
-        )
 
         if (equipment?.type === 'equipment')
           root.append(equipmentStatsView(document, scene, equipment, previewItem))

@@ -499,6 +499,52 @@ it.each(['item-owned-by', 'item-carried-by'] as const)(
   },
 )
 
+it('settles consecutive hand-ins and rewards in one inventory commit', async () => {
+  const { game, action } = await setup('transfer', false, (definitions) => {
+    definitions.a = questSchema.parse({
+      ...definitions.a,
+      rewards: { recipient: 'giver', items: [{ id: 'receipt', itemType: 'letter' }] },
+    })
+    definitions.b = questSchema.parse({
+      ...definitions.b,
+      stages: [{ id: 'receipt' }],
+      handIns: [
+        { item: 'letter', owner: 'giver', operation: 'consume' },
+        {
+          itemType: 'letter',
+          quantity: 1,
+          owner: 'giver',
+          operation: 'transfer',
+          recipient: 'player',
+        },
+      ],
+    })
+    custom(definitions, [
+      { type: 'complete-quest', quest: 'a' },
+      { type: 'complete-quest', quest: 'b' },
+    ])
+  })
+
+  action('startA')
+  action('startB')
+  const observed: unknown[] = []
+  game.inventory!.subscribeChanges(() => {
+    observed.push({
+      items: game.inventory!.snapshot.map(({ id, placement }) => ({ id, placement })),
+      quests: ['a', 'b'].map((id) => game.quests!.snapshot(id)?.status),
+    })
+  })
+  action('custom')
+  expect(observed).toEqual([
+    {
+      items: [
+        { id: questRewardItemId('a', 'receipt'), placement: { type: 'carried', owner: 'player' } },
+      ],
+      quests: ['completed', 'completed'],
+    },
+  ])
+})
+
 it('advances from a newly created reward before publishing inventory changes', async () => {
   const item = questRewardItemId('a', 'gift')
 

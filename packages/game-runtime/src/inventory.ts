@@ -89,7 +89,7 @@ export interface PreparedInventoryTransfer {
   notify(): void
 }
 
-function samePlacement(from: InventoryPlacement, to: InventoryPlacement): boolean {
+export function samePlacement(from: InventoryPlacement, to: InventoryPlacement): boolean {
   if (from.type === 'inside') return to.type === 'inside' && from.container === to.container
 
   if (from.type === 'carried') return to.type === 'carried' && from.owner === to.owner

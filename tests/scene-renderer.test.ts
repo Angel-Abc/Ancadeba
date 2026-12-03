@@ -6725,6 +6725,97 @@ describe('editor scene picker', () => {
       expect(target.children).toHaveLength(0)
     },
   )
+  it('labels item bonuses for the linked equipment owner or the owner of the containing bag', async () => {
+    const resources: IResourceSource = {
+      ...source,
+      async readText(path) {
+        const raw = await source.readText(path)
+
+        if (path === 'inventory/museum.json') {
+          const inventory = JSON.parse(raw)
+          const owners = inventory.owners
+
+          for (const [id, label] of [
+            ['advanced-keeper', 'Harpoon'],
+            ['advanced-sentinel', 'Archery'],
+          ] as const) {
+            owners[id].combatStats.messages = { attack: label }
+            delete owners[id].combatStats.messageKeys.attack
+          }
+
+          inventory.itemTypes.bag = { label: 'Bag', container: true }
+          inventory.items.bag = {
+            itemType: 'bag',
+            placement: { type: 'carried', owner: 'advanced-keeper' },
+          }
+          inventory.items.token = {
+            itemType: 'training-token',
+            placement: { type: 'inside', container: 'bag' },
+          }
+
+          return JSON.stringify(inventory)
+        }
+
+        if (path !== 'scenes/inventory.json') return raw
+        const scene = JSON.parse(raw)
+        const placement = { row: 1, column: 1 }
+
+        const inventory = {
+          id: 'items',
+          type: 'inventory',
+          owners: ['advanced-sentinel', 'advanced-keeper'],
+          placement,
+        }
+
+        const details = {
+          id: 'details',
+          type: 'item-details',
+          label: 'Details',
+          inventory: 'items',
+          showCombatStats: true,
+          placement,
+        }
+
+        scene.components = [
+          inventory,
+          {
+            id: 'gear',
+            type: 'equipment',
+            inventory: 'items',
+            owner: 'advanced-sentinel',
+            placement,
+          },
+          details,
+          { ...details, id: 'comparison', equipment: 'gear' },
+        ]
+
+        return JSON.stringify(scene)
+      },
+    }
+
+    const target = new TestDocument().createElement('main')
+
+    const engine = new Engine(
+      new GameLoader(new JsonResourceLoader(resources, logger), ['en']),
+      new DomEngineHost(target.asElement()),
+      logger,
+      () => new MessageBus<EngineMessages>(),
+      timing,
+    )
+
+    onTestFinished(() => engine.stop())
+    await engine.start()
+    startSampleGame(target)
+    const scene = engine.lifecycle!.enterScene('inventory')
+    engine.lifecycle!.currentGame!.inventorySelection!.select(scene, 'items', 'token')
+
+    const bonuses = (id: string) =>
+      target.find((node) => node.dataset.componentId === id)!.textContent
+
+    expect(bonuses('comparison')).toContain('Archery+1')
+    expect(bonuses('details')).toContain('Harpoon+1')
+  })
+
   it.each([false, true])(
     'trades with synchronized quotes, details and localized feedback in preview=%s',
     async (preview) => {

@@ -6,12 +6,13 @@ import {
   type StoryEffect,
   type RuleText,
   type InventoryItem,
+  type InventoryPlacement,
 } from '@ancadeba/schemas'
 import type { GameInstance, IGameLifecycle, SceneInstance } from './gameLifecycle.js'
 import type { IGameBindings, BindingValue } from './gameBindings.js'
 import type { IStateTransactions } from './stateTransactions.js'
 import type { IStoryStateTransactions, StoryStateWrite } from './storyState.js'
-import type { InventoryItemSnapshot } from './inventory.js'
+import { samePlacement, type InventoryItemSnapshot } from './inventory.js'
 import type { IMessageBus } from '@ancadeba/utilities'
 import type { EngineMessages } from './messages.js'
 import type { ActionOrigin } from './actions.js'
@@ -546,14 +547,12 @@ export class GameQuests implements IGameQuests {
     if (!currentScene()) return
     const records = new Map(this.records)
     const values = new Map(proposal?.answers)
-    const items = new Map(this.game.inventory?.snapshot.map((item) => [item.id, item]))
+    const originalItems = new Map(this.game.inventory?.snapshot.map((item) => [item.id, item]))
+    const items = new Map(originalItems)
     const paths = new Map<string, readonly string[]>()
     const originals = new Map<string, BindingValue | undefined>()
     const stats = new Set<string>()
-    const create: InventoryItemSnapshot[] = []
     const draws: PreparedLootDraw[] = []
-    const remove: string[] = []
-    const transfers: { item: string; destination: { type: 'carried'; owner: string } }[] = []
     const logs: string[] = []
 
     const isCounter = (value: BindingValue | undefined): value is number =>
@@ -660,12 +659,9 @@ export class GameQuests implements IGameQuests {
 
         for (const { entry, ids } of matches) {
           for (const id of ids) {
-            if (entry.operation === 'consume') {
-              remove.push(id)
-              items.delete(id)
-            } else if (entry.recipient) {
+            if (entry.operation === 'consume') items.delete(id)
+            else if (entry.recipient) {
               const destination = { type: 'carried' as const, owner: entry.recipient }
-              transfers.push({ item: id, destination })
               items.set(id, { ...items.get(id)!, placement: destination })
             }
           }
@@ -684,8 +680,7 @@ export class GameQuests implements IGameQuests {
             if (!draw) return
 
             for (const item of draw.items) {
-              if (items.has(item.id)) return
-              create.push(item)
+              if (items.has(item.id) || originalItems.has(item.id)) return
               items.set(item.id, item)
             }
 
@@ -713,8 +708,7 @@ export class GameQuests implements IGameQuests {
               placement: { type: 'carried', owner: part.rewards.recipient },
             }
 
-            if (items.has(item.id)) return
-            create.push(item)
+            if (items.has(item.id) || originalItems.has(item.id)) return
             items.set(item.id, item)
           }
         }
@@ -744,6 +738,19 @@ export class GameQuests implements IGameQuests {
 
     const state = numeric.length ? this.numeric?.prepare(numeric) : undefined
     const scalar = scalars.length || logs.length ? this.scalar?.prepare(scalars, logs) : undefined
+    // Consecutive hand-ins may move or consume the same item, including a reward just created.
+    const remove = [...originalItems.keys()].filter((id) => !items.has(id))
+    const create: InventoryItemSnapshot[] = []
+    const transfers: { item: string; destination: InventoryPlacement }[] = []
+
+    for (const [id, item] of items) {
+      const original = originalItems.get(id)
+
+      if (!original) create.push(item)
+      else if (item !== original && !samePlacement(original.placement, item.placement))
+        transfers.push({ item: id, destination: item.placement })
+    }
+
     const changedInventory = Boolean(create.length || remove.length || transfers.length)
 
     const inventory = changedInventory
