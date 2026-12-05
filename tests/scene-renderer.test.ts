@@ -204,6 +204,9 @@ class TestElement extends EventTarget {
     )
   }
   closest(selector: string): TestElement | null {
+    if (selector === '[hidden]')
+      return this.hidden ? this : (this.parent?.closest(selector) ?? null)
+
     return selector.split(',').some((tag) => tag.trim().toUpperCase() === this.tagName)
       ? this
       : (this.parent?.closest(selector) ?? null)
@@ -1272,6 +1275,114 @@ describe('character creation and stat discovery', () => {
 })
 
 describe('authored game menus', () => {
+  async function mountKeyboardFixture(edit: (path: string, text: string) => string) {
+    const target = new TestDocument().createElement('main')
+
+    const source = {
+      ...squareMapSource,
+      readText: async (path: string) => edit(path, await squareMapSource.readText(path)),
+    }
+
+    const engine = new Engine(
+      new GameLoader(new JsonResourceLoader(source, logger)),
+      new DomEngineHost(target.asElement()),
+      logger,
+      () => new MessageBus<EngineMessages>(),
+      timing,
+    )
+
+    onTestFinished(() => engine.stop())
+    await engine.start()
+
+    return { engine, target }
+  }
+
+  it('routes movement to the visible map tab and discards a press if its tab is hidden before delivery', async () => {
+    const { engine, target } = await mountKeyboardFixture((path, text) => {
+      if (path === 'input/movement.json')
+        return JSON.stringify({ ...JSON.parse(text), 'scene-keys': { 'map.east': 'KeyK' } })
+
+      if (path !== 'scenes/field-book.json') return text
+      const book = JSON.parse(text)
+
+      for (const [index, id] of ['coast-chart', 'village-chart'].entries()) {
+        book.components.push({
+          type: 'map-view',
+          id,
+          label: id,
+          map: index === 0 ? 'coast' : 'village',
+          viewport: { rows: 2, columns: 2 },
+          placement: { row: 1, column: 1 },
+        })
+        book.overlay.tabs[index].components.push(id)
+      }
+
+      book.overlay.tabs.push({ id: 'empty', label: 'Empty', components: [] })
+
+      return JSON.stringify(book)
+    })
+
+    engine.lifecycle!.openMenu!('field-book')
+
+    const selectTab = (label: string) => {
+      target
+        .find((node) => node.getAttribute('role') === 'tab' && node.textContent === label)!
+        .click()
+      target.find((node) => node.className === 'ancadeba-overlay-close')!.focus()
+    }
+
+    const pressEast = () => {
+      engine.input!.pressKey('KeyK')
+      engine.input!.releaseKey('KeyK')
+    }
+
+    const offsets = () =>
+      ['coast-chart', 'village-chart'].map((id) =>
+        target
+          .find((node) => node.dataset.componentId === id)!
+          .querySelector('.ancadeba-map-grid')!
+          .style.getPropertyValue('--ge-map-x'),
+      )
+
+    selectTab('Field Notes')
+    pressEast()
+    flush(engine)
+    expect(offsets()).toEqual(['0', '1'])
+    pressEast()
+    selectTab('Journal')
+    flush(engine)
+    expect(offsets()).toEqual(['0', '1'])
+    pressEast()
+    flush(engine)
+    expect(offsets()).toEqual(['1', '1'])
+    selectTab('Empty')
+    pressEast()
+    flush(engine)
+    expect(offsets()).toEqual(['1', '1'])
+  })
+
+  it('shows effective action-bar shortcut badges on first render and after resuming', async () => {
+    const { engine, target } = await mountKeyboardFixture((path, text) => {
+      if (path !== 'input/movement.json') return text
+      const input = JSON.parse(text)
+      input.keyboard.KeyJ = 'interact'
+
+      return JSON.stringify(input)
+    })
+
+    const interactBadge = () =>
+      target.find((node) => node.dataset.actionBarSlot === '12')!.querySelector('kbd')!.textContent
+
+    expect(interactBadge()).toBe('E')
+    engine.input!.pressKey('KeyJ')
+    engine.input!.releaseKey('KeyJ')
+    flush(engine)
+    await Promise.resolve()
+    expect(engine.lifecycle!.activeScene!.data.id).toBe('field-book')
+    engine.lifecycle!.resumeGame!()
+    expect(interactBadge()).toBe('E')
+  })
+
   it('keeps the bookmarked leaf across spreads, scenes and languages for one playthrough', async () => {
     const long = Array.from({ length: 100 }, (_, i) => `Paragraph ${i + 1}.`).join('\n\n')
 

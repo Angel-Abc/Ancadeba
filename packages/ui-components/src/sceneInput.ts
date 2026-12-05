@@ -53,10 +53,16 @@ export function bindSceneInput(
       if (id.startsWith('open-menu.')) return shortcuts.get(id.slice('open-menu.'.length))
       const direction = directions.get(id)
 
-      if (!direction || !maps.length) return
-      const target = maps.find((map) => map.element.contains(document.activeElement)) ?? maps[0]!
+      if (!direction) return
+      const visible = maps.filter((map) => !map.element.closest('[hidden]'))
 
-      return () => target.moveMap!(direction)
+      const target =
+        visible.find((map) => map.element.contains(document.activeElement)) ?? visible[0]
+
+      if (target)
+        return () => {
+          if (!target.element.closest('[hidden]')) target.moveMap!(direction)
+        }
     },
   }
 

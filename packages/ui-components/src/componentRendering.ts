@@ -75,6 +75,7 @@ export interface ComponentRenderContext extends ComponentRendererOptions {
 export interface RenderedComponent {
   readonly element: HTMLElement
   readonly moveMap?: ((direction: MapDirection) => void) | undefined
+  refreshShortcutBadges?(): void
   dispose(): void
 }
 

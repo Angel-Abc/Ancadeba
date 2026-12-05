@@ -100,7 +100,12 @@ export class SceneRenderer {
     try {
       previous?.dispose()
 
-      if (next) this.target.append(next.element)
+      if (next) {
+        this.target.append(next.element)
+        // Previous scene bindings have now been released, including on entry to a scene without shortcuts.
+        next.refreshShortcutBadges()
+      }
+
       this.scene = next
 
       if (next?.overlay) {
@@ -287,6 +292,9 @@ export class SceneRenderer {
         element: overlay?.layer ?? root,
         overlay,
         hasMapInput: maps.length > 0 && Boolean(unbindInput),
+        refreshShortcutBadges() {
+          for (const component of components) component.refreshShortcutBadges?.()
+        },
         dispose() {
           try {
             rendered.dispose()

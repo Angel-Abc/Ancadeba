@@ -41,10 +41,24 @@ export class ActionBarComponentRenderer implements IComponentRenderer<ActionBarC
     const cleanups: (() => void)[] = []
     let active = true
 
+    const refreshShortcutBadges = () => {
+      for (const [id, { button, badge }] of buttons) {
+        const binding = component.slots[id]!.inputBinding
+
+        const codes =
+          !button.hidden && binding && binding.context === input?.context
+            ? (input.getKeyboardCodes?.(binding.context, binding.input) ?? [])
+            : []
+
+        badge.textContent = codes.map(keyLabel).join(' / ')
+        badge.hidden = codes.length === 0
+      }
+    }
+
     const update = () => {
       if (!active) return
 
-      for (const [id, { button, label, badge, lock, empty, information }] of buttons) {
+      for (const [id, { button, label, lock, empty, information }] of buttons) {
         const focused = document.activeElement === button
         const slot = component.slots[id]!
         const action = slot.action
@@ -163,17 +177,9 @@ export class ActionBarComponentRenderer implements IComponentRenderer<ActionBarC
         })
 
         if (empty) empty.hidden = !button.hidden
-
-        const binding = slot.inputBinding
-
-        const codes =
-          !button.hidden && binding && binding.context === input?.context
-            ? (input.getKeyboardCodes?.(binding.context, binding.input) ?? [])
-            : []
-
-        badge.textContent = codes.map(keyLabel).join(' / ')
-        badge.hidden = codes.length === 0
       }
+
+      refreshShortcutBadges()
     }
 
     try {
@@ -251,7 +257,7 @@ export class ActionBarComponentRenderer implements IComponentRenderer<ActionBarC
       const unsubscribeBindings = context.bindings?.subscribeChanges(update)
 
       if (unsubscribeBindings) cleanups.push(unsubscribeBindings)
-      const unsubscribeInput = input?.subscribeContextChanges?.(update)
+      const unsubscribeInput = input?.subscribeContextChanges?.(refreshShortcutBadges)
 
       if (unsubscribeInput) cleanups.push(unsubscribeInput)
       const unsubscribeContext = actionBar?.subscribeChanges(update)
@@ -265,6 +271,7 @@ export class ActionBarComponentRenderer implements IComponentRenderer<ActionBarC
 
     return {
       element: root,
+      refreshShortcutBadges,
       dispose() {
         if (!active) return
         active = false
