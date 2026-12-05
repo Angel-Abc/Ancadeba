@@ -21,6 +21,7 @@ import {
 import {
   Engine,
   assembleGameData,
+  GameBindings,
   GameLifecycle,
   GameLoader,
   type EngineMessages,
@@ -6927,6 +6928,68 @@ describe('editor scene picker', () => {
     expect(bonuses('details')).toContain('Harpoon+1')
   })
 
+  it('refreshes stack and member badges from one unit price binding', async () => {
+    const stackableSource: IResourceSource = {
+      ...source,
+      readText: async (path) => {
+        const raw = await source.readText(path)
+
+        if (path !== 'inventory/museum.json') return raw
+        const inventory = JSON.parse(raw)
+        inventory.itemTypes.postcard.stackable = true
+
+        return JSON.stringify(inventory)
+      },
+    }
+
+    const target = new TestDocument().createElement('main')
+
+    const engine = new Engine(
+      new GameLoader(new JsonResourceLoader(stackableSource, logger), ['en']),
+      new DomEngineHost(target.asElement()),
+      logger,
+      () => new MessageBus<EngineMessages>(),
+      timing,
+    )
+
+    onTestFinished(() => engine.stop())
+    await engine.start()
+    startSampleGame(target)
+    const scene = engine.lifecycle!.enterScene('shop')
+    const game = engine.lifecycle!.currentGame!
+    const stock = target.find((node) => node.dataset.componentId === 'merchant-items')!
+
+    const badges = () =>
+      stock.querySelectorAll('span').filter((node) => node.className === 'ancadeba-shop-price')
+
+    expect(badges().map((badge) => badge.textContent)).toEqual(['5 Gold'])
+    stock.find((node) => !!node.dataset.stackKey)!.click()
+    game.inventorySelection!.select(scene, 'merchant-items')
+
+    const { state, bindings } = game
+
+    if (!(state instanceof Map) || !(bindings instanceof GameBindings))
+      throw new Error('Expected authored game')
+    const read = vi.spyOn(bindings, 'read')
+    const quote = vi.spyOn(game.trading!, 'quoteItem')
+    state.set('postcardPrice', 0)
+    bindings.invalidate()
+    expect(badges().map((badge) => badge.textContent)).toEqual(['0 Gold', '0 Gold', '0 Gold'])
+    expect(read.mock.calls.filter(([binding]) => binding.path[0] === 'postcardPrice')).toHaveLength(
+      1,
+    )
+    expect(quote).not.toHaveBeenCalled()
+    state.delete('postcardPrice')
+    bindings.invalidate()
+    const shop = scene.data.components.find((component) => component.type === 'shop')!
+
+    for (const badge of badges()) {
+      expect(badge.textContent).toBe('—')
+      expect(badge.getAttribute('aria-label')).toBe(shop.messages.invalidAmount)
+      expect(badge.title).toBe(shop.messages.invalidAmount)
+    }
+  })
+
   it.each([false, true])(
     'trades with synchronized quotes, details and localized feedback in preview=%s',
     async (preview) => {
@@ -6978,6 +7041,10 @@ describe('editor scene picker', () => {
       expect(slot('2').unavailable).toBe(false)
       engine.game!.localization!.select('nl')
       expect(component('shop').textContent).toContain('7 Goud')
+      expect(component('merchant-items').querySelector('.ancadeba-shop-price')!.title).toBe(
+        '5 Goud',
+      )
+      expect(component('player-items').textContent).toContain('3 Goud')
       expect(component('narrative').textContent).toContain('Museumkaart gekocht voor 5 Goud.')
       slot('2').dispatchEvent(new Event('click'))
       expect(component('shop').textContent).toContain('10 Goud')
