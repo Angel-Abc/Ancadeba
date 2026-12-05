@@ -1,6 +1,7 @@
 import { CharacterViewRenderer } from './characterViewRenderer.js'
 import {
   selectedItemDetails,
+  shopUnitPrice,
   inventoryStacks,
   itemDetailsText,
   type InventoryComponentData,
@@ -40,7 +41,10 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
     const selection = scene?.type === 'game' ? scene.game.inventorySelection : undefined
     const trading = scene?.type === 'game' ? scene.game.trading : undefined
 
-    const shop = scene?.data.components.find(
+    const sceneData =
+      scene && (context.localization?.current.scenes.get(scene.data.id) ?? scene.data)
+
+    const shop = sceneData?.components.find(
       (entry) =>
         entry.type === 'shop' &&
         [entry.playerInventory, entry.merchantInventory].includes(component.id),
@@ -218,27 +222,36 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
 
     if (controls) root.append(controls.element)
 
-    const priceBadges = new Map<HTMLElement, string>()
+    const priceBadges = new Map<string, HTMLElement[]>()
+
+    const appendPriceBadge = (row: HTMLElement, itemType: string) => {
+      if (!shop) return
+      const badge = document.createElement('span')
+      badge.className = 'ancadeba-shop-price'
+      const badges = priceBadges.get(itemType)
+
+      if (badges) badges.push(badge)
+      else priceBadges.set(itemType, [badge])
+      row.append(badge)
+    }
 
     const updatePrices = () => {
-      if (!scene || shop?.type !== 'shop') return
+      if (shop?.type !== 'shop') return
+      const operation = shop.playerInventory === component.id ? 'sell' : 'buy'
 
-      for (const [badge, item] of priceBadges) {
-        const quote = trading?.quoteItem(
-          scene,
-          shop.id,
-          item,
-          shop.playerInventory === component.id ? 'sell' : 'buy',
-        )
+      for (const [itemType, badges] of priceBadges) {
+        const price = trading && shopUnitPrice(shop, itemType, operation, context.bindings)
 
         const label =
-          quote?.amount === undefined
-            ? shop.messages[quote?.reason ?? 'unavailable']
-            : `${quote.amount} ${shop.currency}`
+          price?.amount === undefined
+            ? shop.messages[price?.reason ?? 'unavailable']
+            : `${price.amount} ${shop.currency}`
 
-        badge.textContent = quote?.amount === undefined ? '—' : label
-        badge.title = label
-        badge.setAttribute('aria-label', label)
+        for (const badge of badges) {
+          badge.textContent = price?.amount === undefined ? '—' : label
+          badge.title = label
+          badge.setAttribute('aria-label', label)
+        }
       }
     }
 
@@ -403,12 +416,7 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
         buttons.set(item.id, button)
         row.append(button)
 
-        if (shop) {
-          const badge = document.createElement('span')
-          badge.className = 'ancadeba-shop-price'
-          priceBadges.set(badge, item.id)
-          row.append(badge)
-        }
+        appendPriceBadge(row, item.itemType)
 
         if (type.container)
           choices.push({
@@ -473,6 +481,7 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
 
           for (const member of members) memberStack.set(member.id, toggle)
           row.append(toggle)
+          appendPriceBadge(row, first.itemType)
 
           if (expanded) {
             const contents = document.createElement('ul')
@@ -594,7 +603,6 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
 
     update()
     const unsubscribe = inventory.subscribeChanges(update)
-    const unsubscribePrices = shop ? trading?.subscribeChanges(updatePrices) : undefined
 
     const unsubscribeContext = contextual
       ? (selection?.subscribe(() => syncSelection(selectionChoices)) ??
@@ -602,7 +610,11 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
       : undefined
 
     const unsubscribePreview = preview.subscribe(updateDetails)
-    const unsubscribeBindings = context.bindings?.subscribeChanges(updateDetails)
+
+    const unsubscribeBindings = context.bindings?.subscribeChanges(() => {
+      updatePrices()
+      updateDetails()
+    })
 
     const unsubscribeUse =
       inlineDetails && scene?.type === 'game'
@@ -613,7 +625,6 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
       element: root,
       dispose() {
         unsubscribe()
-        unsubscribePrices?.()
         unsubscribeContext?.()
         unsubscribeUse?.()
         unsubscribePreview()

@@ -60,6 +60,21 @@ function money(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
 }
 
+export function shopUnitPrice(
+  shop: ShopComponentDefinition,
+  itemType: string,
+  operation: TradeOperation,
+  bindings: IGameBindings | undefined,
+) {
+  const price = inventoryEntry(shop.prices, itemType)?.[operation]
+
+  if (price === undefined) return { amount: undefined, reason: 'unavailable' } as const
+  const value = typeof price === 'object' ? bindings?.read(price) : undefined
+  const amount = money(value?.status === 'resolved' ? value.value : price)
+
+  return { amount, reason: amount === undefined ? 'invalidAmount' : undefined } as const
+}
+
 /** Coordinates prepared inventory and state commits. Views never write currency bindings. */
 export class GameTrading implements IGameTrading {
   private readonly listeners = new Set<() => void>()
@@ -191,19 +206,15 @@ export class GameTrading implements IGameTrading {
     const balances = this.balances(scene, id)
     const items = new Map(this.inventory?.snapshot.map((item) => [item.id, item]))
     const item = items.get(itemId)
-    const price = item && inventoryEntry(shop.prices, item.itemType)?.[operation]
-    const value = typeof price === 'object' ? this.bindings.read(price) : undefined
-
-    const amount = money(
-      typeof price === 'object' ? (value?.status === 'resolved' ? value.value : undefined) : price,
-    )
+    const price = item && shopUnitPrice(shop, item.itemType, operation, this.bindings)
+    const amount = price?.amount
 
     const owners = this.owners(scene, shop)
     const owner = operation === 'buy' ? owners.merchant : owners.player
     let reason: ShopMessage | undefined
 
     if (!item || inventoryOwner(items, itemId) !== owner) reason = 'wrongOwner'
-    else if (price === undefined) reason = 'unavailable'
+    else if (price?.reason) reason = price.reason
     else if (
       amount === undefined ||
       balances.player === undefined ||
@@ -268,7 +279,7 @@ export class GameTrading implements IGameTrading {
       return
     }
 
-    const amount = this.quoteItem(scene, id, item.id, operation)?.amount
+    const { amount } = shopUnitPrice(shop, item.itemType, operation, this.bindings)
     let token = this.selections.get(id)
 
     if (
