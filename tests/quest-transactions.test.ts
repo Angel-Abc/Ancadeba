@@ -545,6 +545,50 @@ it('settles consecutive hand-ins and rewards in one inventory commit', async () 
   ])
 })
 
+it.each(['consume', 'transfer'] as const)(
+  'consumes a letter then completes the %s hand-in for its empty bag in one rule',
+  async (operation) => {
+    const { game, action } = await setup('consume', false, (definitions) => {
+      definitions.inventory = inventorySchema.parse({
+        ...definitions.inventory,
+        itemTypes: { ...definitions.inventory.itemTypes, bag: { label: 'Bag', container: true } },
+        items: {
+          bag: { itemType: 'bag', placement: { type: 'carried', owner: 'player' } },
+          letter: { itemType: 'letter', placement: { type: 'inside', container: 'bag' } },
+        },
+      })
+      definitions.b = questSchema.parse({
+        ...definitions.b,
+        stages: [{ id: 'return-bag' }],
+        handIns: [
+          {
+            item: 'bag',
+            owner: 'player',
+            operation,
+            ...(operation === 'transfer' && { recipient: 'giver' }),
+          },
+        ],
+      })
+      custom(definitions, [
+        { type: 'complete-quest', quest: 'a' },
+        { type: 'complete-quest', quest: 'b' },
+      ])
+    })
+
+    action('startA')
+    action('startB')
+    expect(game.quests!.snapshot('b')?.status).toBe('active')
+    action('custom')
+    expect(game.quests!.snapshot('a')?.status).toBe('completed')
+    expect(game.quests!.snapshot('b')?.status).toBe('completed')
+    expect(game.inventory!.snapshot.map(({ id, placement }) => ({ id, placement }))).toEqual(
+      operation === 'consume'
+        ? []
+        : [{ id: 'bag', placement: { type: 'carried', owner: 'giver' } }],
+    )
+  },
+)
+
 it('advances from a newly created reward before publishing inventory changes', async () => {
   const item = questRewardItemId('a', 'gift')
 

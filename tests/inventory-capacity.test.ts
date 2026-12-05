@@ -113,6 +113,17 @@ it('validates batch transfers and creations against the final contents', () => {
   ).toEqual([newBerry])
 })
 
+it('rejects transferring a pouch when another ingredient remains inside it', () => {
+  const inventory = new GameInventory(definition)
+  const before = inventory.snapshot
+  const transfer = { item: 'pouch', destination: carried }
+
+  expect(
+    inventory.prepareTransaction({ remove: ['red'], transfers: [transfer], create: [] }),
+  ).toBeUndefined()
+  expect(inventory.snapshot).toEqual(before)
+})
+
 it('identifies overfilled containers across source files and rejects overfilled saved contents atomically', () => {
   const extra = { itemType: 'berry', placement: inBasket, colors: {} }
   const items = { ...definition.items, extra }

@@ -454,30 +454,18 @@ export class GameInventory implements IGameInventory {
     for (const id of changes.remove) {
       const item = this.items.get(id)
 
-      if (
-        !item ||
-        item.placement.type === 'equipped' ||
-        [...this.items.values()].some(
-          (entry) => entry.placement.type === 'inside' && entry.placement.container === id,
-        )
-      )
-        return
+      if (!item || item.placement.type === 'equipped') return
       staged.delete(id)
     }
+
+    const transferred = new Set<string>()
 
     for (const transfer of changes.transfers) {
       const item = this.items.get(transfer.item)
       const placement = inventoryPlacementSchema.safeParse(transfer.destination)
 
-      if (
-        !item ||
-        !placement.success ||
-        item.placement.type === 'equipped' ||
-        [...this.items.values()].some(
-          (entry) => entry.placement.type === 'inside' && entry.placement.container === item.id,
-        )
-      )
-        return
+      if (!item || !placement.success || item.placement.type === 'equipped') return
+      transferred.add(item.id)
       staged.set(item.id, Object.freeze({ ...item, placement: Object.freeze(placement.data) }))
     }
 
@@ -500,8 +488,16 @@ export class GameInventory implements IGameInventory {
       )
     }
 
-    for (const [id, item] of staged)
-      if (inventoryPlacementIssue(this.definition, staged, id, item.placement)) return
+    for (const [id, { placement }] of staged) {
+      if (inventoryPlacementIssue(this.definition, staged, id, placement)) return
+
+      // Transferring a container must not take its remaining contents along with it.
+      if (placement.type === 'inside' && transferred.has(placement.container)) {
+        const original = this.items.get(id)
+
+        if (original && samePlacement(original.placement, placement)) return
+      }
+    }
 
     return this.prepareBatch(staged)
   }
