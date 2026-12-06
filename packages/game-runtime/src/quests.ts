@@ -9,7 +9,7 @@ import {
   type InventoryPlacement,
 } from '@ancadeba/schemas'
 import type { GameInstance, IGameLifecycle, SceneInstance } from './gameLifecycle.js'
-import type { IGameBindings, BindingValue } from './gameBindings.js'
+import type { IGameBindings, BindingValue, GameBinding } from './gameBindings.js'
 import type { IStateTransactions } from './stateTransactions.js'
 import type { IStoryStateTransactions, StoryStateWrite } from './storyState.js'
 import { samePlacement, type InventoryItemSnapshot } from './inventory.js'
@@ -19,6 +19,7 @@ import type { ActionOrigin } from './actions.js'
 import { matchesConditions, notifyStory } from './storyConditions.js'
 import type { GameSave } from '@ancadeba/schemas'
 import { runtimeText } from './runtimeText.js'
+import { levelProgress } from './leveling.js'
 import { matchQuestHandIns } from './questHandIns.js'
 import type { PreparedLootDraw } from './lootTables.js'
 import { adjustStateValue, type AdjustStateEffect } from './ruleArithmetic.js'
@@ -220,6 +221,41 @@ export class GameQuests implements IGameQuests {
     }
   }
 
+  private progressValue(binding: GameBinding, values?: ReadonlyMap<string, BindingValue>) {
+    if (values && binding.source === 'game.state') {
+      const value = values.get(JSON.stringify(binding.path))
+
+      if (value !== undefined) return typeof value === 'number' ? value : undefined
+    }
+
+    if (values?.size && binding.source === 'game.leveling') {
+      const [id, field] = binding.path
+      const profile = typeof id === 'string' && this.game.data.leveling?.get(id)
+
+      if (
+        profile &&
+        (values.has(JSON.stringify(profile.xp.path)) ||
+          values.has(JSON.stringify(profile.level.path)))
+      ) {
+        const progress = levelProgress(
+          profile,
+          this.progressValue(profile.xp, values),
+          this.progressValue(profile.level, values),
+        )
+
+        const value = Object.entries(progress).find(([key]) => key === field)?.[1]
+
+        return typeof value === 'number' ? value : undefined
+      }
+    }
+
+    const result = this.bindings.read(binding)
+
+    return result.status === 'resolved' && typeof result.value === 'number'
+      ? result.value
+      : undefined
+  }
+
   private objectives(
     definition: QuestDefinition,
     record: QuestRecord,
@@ -229,19 +265,7 @@ export class GameQuests implements IGameQuests {
     inventory?: ReadonlyMap<string, InventoryItem>,
   ) {
     return (definition.stages[record.index]?.objectives ?? []).map((objective) => {
-      const result = objective.progress && this.bindings.read(objective.progress.binding)
-
-      const pending =
-        objective.progress?.binding.source === 'game.state'
-          ? values?.get(JSON.stringify(objective.progress.binding.path))
-          : undefined
-
-      const current =
-        typeof pending === 'number'
-          ? pending
-          : result?.status === 'resolved' && typeof result.value === 'number'
-            ? result.value
-            : undefined
+      const current = objective.progress && this.progressValue(objective.progress.binding, values)
 
       return Object.freeze({
         id: objective.id,
@@ -599,6 +623,19 @@ export class GameQuests implements IGameQuests {
       return true
     }
 
+    const usesNumericAdapter = (key: string, value: number) =>
+      !stats.has(key) && isCounter(originals.get(key)) && isCounter(value)
+
+    const numericWrites = () =>
+      [...values].flatMap(([key, value]) =>
+        paths.has(key) && typeof value === 'number' && usesNumericAdapter(key, value)
+          ? [{ path: paths.get(key)!, expected: Number(originals.get(key)), value }]
+          : [],
+      )
+
+    const projectedValues = (derived?: ReadonlyMap<string, number>) =>
+      new Map<string, BindingValue>([...values, ...(derived ?? [])])
+
     for (const effect of effects) {
       if (effect.type === 'set-state') {
         if (
@@ -618,23 +655,34 @@ export class GameQuests implements IGameQuests {
         const quest = this.definition(effect.quest)
 
         if (!quest) return
-        // Effect-order checks may inspect provisional progress without retaining its cursors.
+        let staged = values
+
+        if (
+          [...(this.game.data.leveling?.values() ?? [])].some((profile) =>
+            paths.has(JSON.stringify(profile.xp.path)),
+          )
+        ) {
+          const prepared = this.numeric?.prepare(numericWrites())
+
+          if (!prepared) return
+          staged = projectedValues(prepared.values)
+        }
+
+        // Keep level gains and stage cursors provisional until every effect succeeds.
         const provisional = new Map(records)
-        this.advance(provisional, scene, values, items)
+        this.advance(provisional, scene, staged, items)
+
+        const facts = this.facts(scene, provisional, staged, items)
 
         if (effect.type === 'start-quest') {
-          if (
-            records.has(quest.id) ||
-            !matchesConditions(quest.when, this.facts(scene, provisional, values, items))
-          )
-            return
+          if (records.has(quest.id) || !matchesConditions(quest.when, facts)) return
           records.set(quest.id, { index: 0, completed: false })
           continue
         }
 
         if (
-          this.status(quest, provisional, scene, values, items) !== 'ready' ||
-          !matchesConditions(quest.turnInWhen, this.facts(scene, provisional, values, items))
+          this.status(quest, provisional, scene, staged, items) !== 'ready' ||
+          !matchesConditions(quest.turnInWhen, facts)
         )
           return
 
@@ -642,11 +690,7 @@ export class GameQuests implements IGameQuests {
 
         if ((quest.outcomes.length || effect.outcome) && !ending) return
 
-        if (
-          ending &&
-          !matchesConditions(ending.when, this.facts(scene, provisional, values, items))
-        )
-          return
+        if (ending && !matchesConditions(ending.when, facts)) return
 
         const parts = ending ? [quest, ending] : [quest]
 
@@ -721,14 +765,7 @@ export class GameQuests implements IGameQuests {
       }
     }
 
-    const usesNumericAdapter = (key: string, value: number) =>
-      !stats.has(key) && isCounter(originals.get(key)) && isCounter(value)
-
-    const numeric = [...values].flatMap(([key, value]) =>
-      paths.has(key) && typeof value === 'number' && usesNumericAdapter(key, value)
-        ? [{ path: paths.get(key)!, expected: Number(originals.get(key)), value }]
-        : [],
-    )
+    const numeric = numericWrites()
 
     const scalars: StoryStateWrite[] = [...values].flatMap(([key, value]) =>
       paths.has(key) && (typeof value !== 'number' || !usesNumericAdapter(key, value))
@@ -763,9 +800,8 @@ export class GameQuests implements IGameQuests {
       (changedInventory && !inventory)
     )
       return
-    const finalValues = new Map(values)
+    const finalValues = projectedValues(state?.values)
 
-    for (const [path, value] of state?.values ?? []) finalValues.set(path, value)
     // Only completed transaction facts can advance the cursors that will be committed.
     this.advance(records, scene, finalValues, items)
     const signature = this.capture(scene).signature

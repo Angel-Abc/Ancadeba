@@ -795,31 +795,35 @@ it('keeps preparation pure and discards a batch after its inventory becomes stal
   expect(game.quests!.snapshot('b')?.stage).toBe('possess-after-a')
 })
 
+function rewardLevel(definitions: Definitions) {
+  definitions.manifest.leveling = ['player']
+  definitions.rules.state.push({ path: ['xp'], value: 0 }, { path: ['level'], value: 1 })
+  definitions.leveling.set(
+    'player',
+    levelingProfileSchema.parse({
+      'schema-version': '1.0.0',
+      id: 'player',
+      label: 'Player',
+      xp: { source: 'game.state', path: ['xp'] },
+      level: { source: 'game.state', path: ['level'] },
+      levels: [{ xp: 0 }, { xp: 5 }],
+    }),
+  )
+  definitions.a = questSchema.parse({
+    ...definitions.a,
+    rewards: {
+      numeric: [
+        { id: 'xp', label: 'XP', field: { source: 'game.state', path: ['xp'] }, amount: 5 },
+      ],
+    },
+  })
+}
+
 it.each([1, 2])(
   'uses final derived level values for objectives requiring level %s',
   async (level) => {
     const { game, action } = await setup('consume', false, (definitions) => {
-      definitions.manifest.leveling = ['player']
-      definitions.rules.state.push({ path: ['xp'], value: 0 }, { path: ['level'], value: 1 })
-      definitions.leveling.set(
-        'player',
-        levelingProfileSchema.parse({
-          'schema-version': '1.0.0',
-          id: 'player',
-          label: 'Player',
-          xp: { source: 'game.state', path: ['xp'] },
-          level: { source: 'game.state', path: ['level'] },
-          levels: [{ xp: 0 }, { xp: 5 }],
-        }),
-      )
-      definitions.a = questSchema.parse({
-        ...definitions.a,
-        rewards: {
-          numeric: [
-            { id: 'xp', label: 'XP', field: { source: 'game.state', path: ['xp'] }, amount: 5 },
-          ],
-        },
-      })
+      rewardLevel(definitions)
       conditions(definitions, [
         { type: 'quest-state', quest: 'a', status: 'completed' },
         { type: 'state-is', path: ['level'], value: level },
@@ -841,6 +845,47 @@ it.each([1, 2])(
     ])
   },
 )
+
+it.each([1, 2])('checks ordered quest acceptance against the earned level (%s)', async (level) => {
+  const { game, action } = await setup('consume', false, (definitions) => {
+    rewardLevel(definitions)
+    definitions.b.when = [{ type: 'state-is', path: ['level'], value: level }]
+    custom(definitions, [
+      { type: 'complete-quest', quest: 'a' },
+      { type: 'start-quest', quest: 'b' },
+    ])
+  })
+
+  action('startA')
+  action('custom')
+  const accepted = level === 2
+  expect(game.quests!.snapshot('a')?.status).toBe(accepted ? 'completed' : 'ready')
+  expect(game.quests!.snapshot('b')?.status).toBe(accepted ? 'active' : 'not-started')
+  expect(game.leveling!.snapshot('player')?.xp).toBe(accepted ? 5 : 0)
+  expect(game.inventory!.snapshot).toHaveLength(accepted ? 0 : 1)
+})
+
+it.each([
+  ['xpToNextLevel', 'possess-after-a'],
+  ['xp', 'later'],
+])('advances quest objectives using the settled %s binding', async (field, expectedStage) => {
+  const { game, action } = await setup('consume', false, (definitions) => {
+    rewardLevel(definitions)
+    conditions(definitions, [{ type: 'quest-state', quest: 'a', status: 'completed' }])
+    definitions.b.stages[0]!.objectives[0]!.progress = {
+      binding: { source: 'game.leveling', path: ['player', field] },
+      target: 5,
+    }
+  })
+
+  action('startB')
+  action('startA')
+  const observed: unknown[] = []
+  game.inventory!.subscribeChanges(() => observed.push(game.quests!.snapshot('b')?.stage))
+  action('finishA')
+  expect(observed).toEqual([expectedStage])
+  expect(game.quests!.snapshot('b')?.stage).toBe(expectedStage)
+})
 
 it('reserves exact outcome items before allocating type-based costs and rejects a stale selection', async () => {
   const { game, action, active } = await setup('none', false, (definitions) => {

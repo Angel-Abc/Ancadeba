@@ -1,5 +1,5 @@
 import type { CombatLevelingService } from './combatCollaborators.js'
-import { levelForXp, type CombatDefinition } from '@ancadeba/schemas'
+import { levelForXp, type CombatDefinition, type LevelingProfile } from '@ancadeba/schemas'
 import type { GameInstance } from './gameLifecycle.js'
 import type { IGameBindings } from './gameBindings.js'
 import type { IStateTransactions, StateWrite, PreparedStateWrites } from './stateTransactions.js'
@@ -32,6 +32,33 @@ export interface IGameLeveling {
   grantXp(profile: string, amount: number): XpGrantResult
   text(profile: string): string
   subscribeChanges(listener: () => void): () => void
+}
+
+export function levelProgress(
+  profile: LevelingProfile,
+  xp: number | undefined,
+  level: number | undefined,
+) {
+  const validLevel =
+    level !== undefined && Number.isInteger(level) && level >= 1 && level <= profile.levels.length
+      ? level
+      : 1
+
+  const next = profile.levels[validLevel]?.xp
+  const into = Math.max(0, (xp ?? 0) - profile.levels[validLevel - 1]!.xp)
+  const capped = validLevel === profile.levels.length
+
+  return {
+    xp: xp ?? 0,
+    level: validLevel,
+    maximumLevel: profile.levels.length,
+    capped,
+    nextLevelXp: next,
+    xpIntoLevel: into,
+    xpToNextLevel: next === undefined ? 0 : Math.max(0, next - (xp ?? 0)),
+    progressValue: capped ? 1 : into,
+    progressMaximum: capped ? 1 : next! - profile.levels[validLevel - 1]!.xp,
+  }
 }
 
 /** Expands XP writes into one validated state batch. Prepared commits never notify observers. */
@@ -135,23 +162,8 @@ export class GameLeveling implements CombatLevelingService, IGameLeveling, IStat
       available = false
     }
 
-    const validLevel =
-      level !== undefined && level >= 1 && level <= profile.levels.length ? level : 1
-
-    const next = profile.levels[validLevel]?.xp
-    const into = Math.max(0, (xp ?? 0) - profile.levels[validLevel - 1]!.xp)
-    const capped = validLevel === profile.levels.length
-
     return Object.freeze({
-      xp: xp ?? 0,
-      level: validLevel,
-      maximumLevel: profile.levels.length,
-      capped,
-      nextLevelXp: next,
-      xpIntoLevel: into,
-      xpToNextLevel: next === undefined ? 0 : Math.max(0, next - (xp ?? 0)),
-      progressValue: capped ? 1 : into,
-      progressMaximum: capped ? 1 : next! - profile.levels[validLevel - 1]!.xp,
+      ...levelProgress(profile, xp, level),
       available,
       receipt: this.receipts.get(id),
     })
