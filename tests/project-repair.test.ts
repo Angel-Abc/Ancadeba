@@ -1,8 +1,8 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import type { Server } from 'node:http'
 import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import { projectRepairCheckSchema, projectViewSchema } from '@ancadeba/editor-core'
 import { GameLoader } from '@ancadeba/game-runtime'
@@ -28,7 +28,7 @@ describe('project repairs', () => {
   const write = (name: string, text: string) => writeFile(join(root, path, name), text)
 
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-project-repair-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-project-repair-'))
     workspace = await FileWorkspace.open(root)
     repository = new WorkspaceProjectRepository(workspace)
     service = new EditorProjectService(repository, new EditorCoordinator())

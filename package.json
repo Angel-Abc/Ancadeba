@@ -26,12 +26,12 @@
     "@ancadeba/ui-components": "workspace:*",
     "@ancadeba/utilities": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
-    "@oxlint/plugins": "1.88.0",
+    "@oxlint/plugins": "1.91.0",
     "@types/node": "^24.19.2",
     "fflate": "^0.8.3",
     "tsx": "4.23.15",
     "typescript": "~7.0.2",
-    "vite-plus": "1.3.0"
+    "vite-plus": "1.5.1"
   },
   "engines": {
     "node": "^24.11.0 || >=26.0.0",

@@ -1,5 +1,6 @@
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import {
   applyCommand,
@@ -221,7 +222,7 @@ describe('graphic definition persistence', () => {
   let workspace: FileWorkspace
   let service: EditorProjectService
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-graphic-definitions-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-graphic-definitions-'))
     workspace = await FileWorkspace.open(root)
     service = new EditorProjectService(
       new WorkspaceProjectRepository(workspace),

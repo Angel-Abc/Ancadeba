@@ -52,6 +52,8 @@ export * from './shop.js'
 
 export * from './combat.js'
 
+export { combatIdSchema } from './combatId.js'
+
 export * from './combatConditions.js'
 
 export * from './combatSimulationScenarios.js'

@@ -261,8 +261,9 @@ class OwnedGameInstance<TState> extends OwnedInstance<GameData, TState> {
     prepare?: (game: GameInstance<TState>) => void,
   ): void {
     if (this.data.inventory) {
-      this.inventoryState = new GameInventory(this.data.inventory, (key, values) =>
-        runtimeText(this.data, key, values),
+      this.inventoryState = new GameInventory(
+        () => this.data.inventory!,
+        (key, values) => runtimeText(this.data, key, values),
       )
       this.crafting = new GameCrafting(this.data.inventory, this.inventoryState)
     }

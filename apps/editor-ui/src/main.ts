@@ -277,10 +277,13 @@ const projectPanel = bindProjectPanel(
     onProjectChange(path, storageKey) {
       const restartPreview = previewState !== 'stopped'
 
-      if (path !== projectPath) layout.restoreAfterPlayback()
+      if (path !== projectPath) {
+        layout.restoreAfterPlayback()
+        exportController.reset()
+      }
+
       projectPath = path
       projectSaveKeys.set(path, storageKey ?? path)
-      exportController.reset()
       controller.stop()
 
       if (restartPreview) void controller.start(path, { confirm: false })
@@ -321,8 +324,7 @@ import.meta.hot?.dispose(() => {
   stop.removeEventListener('click', onStop)
   exportButton.removeEventListener('click', onExport)
   exportDismiss.removeEventListener('click', dismissExport)
-  exportController.dispose()
+  container.dispose()
   clearDownload()
-  controller.dispose()
   componentHighlightStyle.remove()
 })

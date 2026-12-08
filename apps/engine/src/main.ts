@@ -1,6 +1,5 @@
 import './styling/main.css'
 import '@ancadeba/ui-components/game.css'
-import type { IEngine } from '@ancadeba/game-runtime'
 import {
   createBrowserTiming,
   BrowserGameLanguagePreferences,
@@ -29,50 +28,55 @@ const t = createTranslator(en, uiLanguage === 'nl' ? nl : en)
 
 document.documentElement.lang = uiLanguage
 
-let engine: IEngine | undefined
+let container: ReturnType<ContainerBuilder['build']> | undefined
 let disposed = false
 let unsubscribeLanguage: (() => void) | undefined
 
 import.meta.hot?.dispose(() => {
   disposed = true
   unsubscribeLanguage?.()
-  engine?.stop()
+  container?.dispose()
 })
 
 try {
   const config = await loadRuntimeConfig(applicationUrl, fetch)
 
   if (!disposed) {
-    const container = new ContainerBuilder(
+    const resources = new HttpGameResources(config.gameUrl, applicationUrl, fetch)
+    container = new ContainerBuilder(
       config,
       applicationUrl,
       fetch,
-      new DomEngineHost(app, new HttpGameResources(config.gameUrl, applicationUrl, fetch)),
+      new DomEngineHost(app, resources),
       {
         ...createBrowserTiming(window),
-        saveStore: new BrowserGameSaveStore(
-          () => window.localStorage,
-          applicationUrl + config.gameUrl,
-        ),
+        saveStore: new BrowserGameSaveStore(() => window.localStorage, resources.saveNamespace),
       },
       preferredLanguages,
       new BrowserGameLanguagePreferences(() => window.localStorage),
     ).build()
 
-    engine = container.resolve('engine')
+    const engine = container.resolve('engine')
     await engine.start()
 
     const localization = engine.game?.localization
 
-    if (!disposed && requestedLanguage && localization) {
-      unsubscribeLanguage = localization.subscribe(() => {
+    if (!disposed && requestedLanguage !== null && localization) {
+      const syncLanguage = () => {
         const url = new URL(window.location.href)
+
+        if (url.searchParams.get('language') === localization.current.language) return
         url.searchParams.set('language', localization.current.language)
         window.history.replaceState(window.history.state, '', url)
-      })
+      }
+
+      syncLanguage()
+      unsubscribeLanguage = localization.subscribe(syncLanguage)
     }
   }
 } catch (error) {
+  container?.dispose()
+
   if (!disposed) {
     app.textContent = t('startup.error')
     throw error

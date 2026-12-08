@@ -1,9 +1,10 @@
+import { isUnreservedId } from './gameId.js'
 import { z } from 'zod'
 import { bindingAliasSchema } from './bindings.js'
 
 /** Damage types are encounter-independent IDs; omitted types mean physical. */
 export const combatDamageTypeSchema = bindingAliasSchema.refine(
-  (value) => !['__proto__', 'constructor', 'prototype'].includes(value),
+  isUnreservedId,
   'Reserved damage type identifier',
 )
 

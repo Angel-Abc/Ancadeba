@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { gameIdSchema } from './gameId.js'
+import { gameIdSchema, isUnreservedId } from './gameId.js'
 import { mapPositionSchema } from './map.js'
 import { storyPathSchema } from './storyConditions.js'
 
 export const explorationScenarioIdSchema = gameIdSchema.refine(
-  (id) => !['__proto__', 'constructor', 'prototype'].includes(id),
+  isUnreservedId,
   'Reserved scenario identifier',
 )
 

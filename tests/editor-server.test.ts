@@ -1,9 +1,9 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { request as httpRequest } from 'node:http'
 import { mkdtemp, mkdir, rm, writeFile, readFile, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test'
 import { createEditorServer, maxWriteBytes } from '../apps/editor-server/src/server.js'
@@ -21,7 +21,7 @@ describe('editor server', () => {
   let baseUrl: string
 
   beforeAll(async () => {
-    temp = await mkdtemp(fileURLToPath(new URL('./.tmp-editor-', import.meta.url)))
+    temp = await mkdtemp(join(tmpdir(), 'ancadeba-editor-'))
     root = join(temp, 'workspace')
     await mkdir(root)
     await mkdir(join(root, 'folder'))

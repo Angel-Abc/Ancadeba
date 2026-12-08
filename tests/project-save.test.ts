@@ -1,6 +1,6 @@
+import { tmpdir } from 'node:os'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import { format } from 'vite-plus/fmt'
 import { object } from '@ancadeba/editor-core'
@@ -14,7 +14,7 @@ describe('project file serialization', () => {
   let repository: WorkspaceProjectRepository
 
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-project-save-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-project-save-'))
     repository = new WorkspaceProjectRepository(await FileWorkspace.open(root))
     await new EditorProjectService(repository, new EditorCoordinator()).create({
       path: 'game',

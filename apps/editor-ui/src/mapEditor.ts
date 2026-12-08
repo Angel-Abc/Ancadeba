@@ -197,7 +197,7 @@ export function bindMapEditor(
   const report = (cause: unknown) => {
     error.textContent =
       cause instanceof MapDraftError
-        ? t(`maps.${cause.code}`)
+        ? t(`maps.${cause.code}`, { features: cause.detail })
         : cause instanceof Error
           ? cause.message
           : String(cause)
@@ -1023,7 +1023,7 @@ export function bindMapEditor(
         t('maps.sightRadius'),
         String(draft.data.sightRadius),
         (value) => {
-          draft.data.sightRadius = Number(value)
+          draft.data.sightRadius = value === '' ? NaN : Number(value)
         },
         'number',
       )

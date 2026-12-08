@@ -9,7 +9,7 @@ export class HttpGameResources implements GameResourceService {
 
   constructor(
     gameUrl: string,
-    applicationUrl: string,
+    private readonly applicationUrl: string,
     private readonly fetcher: typeof fetch,
   ) {
     const base = new URL(gameUrl, applicationUrl)
@@ -24,6 +24,13 @@ export class HttpGameResources implements GameResourceService {
 
     if (!base.pathname.endsWith('/')) base.pathname += '/'
     this.base = base
+  }
+
+  get saveNamespace(): string {
+    const directory =
+      this.base.origin === new URL(this.applicationUrl).origin ? this.base.pathname : this.base.href
+
+    return this.applicationUrl + directory
   }
 
   async readText(path: string): Promise<string> {

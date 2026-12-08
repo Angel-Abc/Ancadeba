@@ -1,6 +1,6 @@
+import { combatIdSchema as id } from './combatId.js'
 import { bindCombatEffectValues, combatEffectScalings } from './combatEffectValues.js'
 import { z } from 'zod'
-import { bindingAliasSchema } from './bindings.js'
 import { translationKeySchema } from './languages.js'
 import {
   combatTriggerSchema,
@@ -15,11 +15,6 @@ import {
 } from './combatConditions.js'
 import { combatMechanicsReferenceIssues } from './combatMechanicsValidation.js'
 import type { CombatDefinition } from './combat.js'
-
-const id = bindingAliasSchema.refine(
-  (value) => !['__proto__', 'constructor', 'prototype'].includes(value),
-  'Reserved combat identifier',
-)
 
 export const combatPassiveSchema = z.object({
   label: z.string().default(''),

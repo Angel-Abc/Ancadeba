@@ -1,8 +1,8 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { basicComponentSchema, object } from '@ancadeba/editor-core'
 import { GameLoader } from '@ancadeba/game-runtime'
 import { backgroundImageComponentSchema } from '@ancadeba/schemas'
@@ -27,7 +27,7 @@ describe('scene component authoring API', () => {
   let fetcher: typeof fetch
 
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-component-authoring-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-component-authoring-'))
     workspace = await FileWorkspace.open(root)
 
     const projects = new EditorProjectService(

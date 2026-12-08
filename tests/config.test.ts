@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
@@ -131,7 +132,7 @@ describe('configuration validation', () => {
 describe('app-local configuration files', () => {
   let temp: string
   beforeAll(async () => {
-    temp = await mkdtemp(fileURLToPath(new URL('./.tmp-config-', import.meta.url)))
+    temp = await mkdtemp(join(tmpdir(), 'ancadeba-config-'))
   })
   afterAll(async () => {
     await rm(temp, { recursive: true, force: true })

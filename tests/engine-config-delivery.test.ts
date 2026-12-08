@@ -1,6 +1,6 @@
+import { tmpdir } from 'node:os'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { AddressInfo } from 'node:net'
 import { build, createServer, preview } from 'vite-plus'
 import { describe, expect, it } from 'vite-plus/test'
@@ -8,7 +8,7 @@ import { engineRuntimeConfigPlugin } from '../apps/engine/tooling/config.js'
 
 describe('engine runtime configuration delivery', () => {
   it('serves JSON under the Vite base and permits deployment edits without rebuilding', async () => {
-    const root = await mkdtemp(fileURLToPath(new URL('./.tmp-vite-', import.meta.url)))
+    const root = await mkdtemp(join(tmpdir(), 'ancadeba-vite-'))
 
     const options = {
       configFile: false as const,

@@ -29,35 +29,38 @@ export class ContainerBuilder implements IContainerBuilder {
   ) {}
 
   build(): Container<EngineServices> {
-    const container = new Container<EngineServices>({
-      ...engineFactories,
-      config: () => this.config,
-      host: () => this.host,
-      runtime: () => this.runtime,
-      createMessageBus: () => () => new MessageBus<EngineMessages>(),
-      engine: (resolver) =>
-        new Engine(
-          resolver.resolve('gameLoader'),
-          resolver.resolve('host'),
-          resolver.resolve('logger'),
-          resolver.resolve('createMessageBus'),
-          resolver.resolve('runtime'),
-        ),
-      gameLoader: (resolver) =>
-        new GameLoader(
-          resolver.resolve('jsonResourceLoader'),
-          this.preferredLanguages,
-          this.languagePreferences,
-        ),
-      jsonResourceLoader: (resolver) =>
-        new JsonResourceLoader(resolver.resolve('gameResources'), resolver.resolve('logger')),
-      gameResources: (resolver) =>
-        new HttpGameResources(
-          resolver.resolve('config').gameUrl,
-          this.applicationUrl,
-          this.fetcher,
-        ),
-    })
+    const container = new Container<EngineServices>(
+      {
+        ...engineFactories,
+        config: () => this.config,
+        host: () => this.host,
+        runtime: () => this.runtime,
+        createMessageBus: () => () => new MessageBus<EngineMessages>(),
+        engine: (resolver) =>
+          new Engine(
+            resolver.resolve('gameLoader'),
+            resolver.resolve('host'),
+            resolver.resolve('logger'),
+            resolver.resolve('createMessageBus'),
+            resolver.resolve('runtime'),
+          ),
+        gameLoader: (resolver) =>
+          new GameLoader(
+            resolver.resolve('jsonResourceLoader'),
+            this.preferredLanguages,
+            this.languagePreferences,
+          ),
+        jsonResourceLoader: (resolver) =>
+          new JsonResourceLoader(resolver.resolve('gameResources'), resolver.resolve('logger')),
+        gameResources: (resolver) =>
+          new HttpGameResources(
+            resolver.resolve('config').gameUrl,
+            this.applicationUrl,
+            this.fetcher,
+          ),
+      },
+      { engine: (engine) => engine.stop() },
+    )
 
     const logger = container.resolve('logger')
     logger.info(category, 'Container built successfully.')

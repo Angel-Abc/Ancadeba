@@ -74,6 +74,7 @@ export class ActionBarComponentRenderer implements IComponentRenderer<ActionBarC
           action.type === 'dialogue-action'
             ? ((scene && actionBar?.getSlot(scene, component.id, id)?.label) ?? slot.label)
             : slot.label
+        button.setAttribute('aria-label', label.textContent)
 
         const definition =
           action.type === 'combat-action' && scene?.type === 'game'

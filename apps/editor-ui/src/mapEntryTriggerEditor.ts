@@ -34,7 +34,7 @@ export function mapEntryTriggerEditor(
         t('maps.entryX'),
         String(trigger.x),
         (value) => {
-          trigger.x = Number(value)
+          trigger.x = value === '' ? NaN : Number(value)
           repaint()
         },
         'number',
@@ -43,7 +43,7 @@ export function mapEntryTriggerEditor(
         t('maps.entryY'),
         String(trigger.y),
         (value) => {
-          trigger.y = Number(value)
+          trigger.y = value === '' ? NaN : Number(value)
           repaint()
         },
         'number',

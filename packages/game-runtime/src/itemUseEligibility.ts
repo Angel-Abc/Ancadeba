@@ -24,21 +24,22 @@ export function usableItem(
   bindings?: IGameBindings,
   allowReserved = false,
 ) {
-  const item = inventory?.snapshot.find((item) => item.id === id)
+  const items = inventory?.snapshot ?? []
+  const byId = new Map(items.map((entry) => [entry.id, entry]))
+  const item = byId.get(id)
   const type = item && definition?.itemTypes[item.itemType]
   const use = type?.use
   const messages = use?.messages ?? itemUseTextSchema.parse({})
-  const owner = inventoryOwner(new Map(inventory?.snapshot.map((item) => [item.id, item])), id)
+  const owner = inventoryOwner(byId, id)
   const lineage: InventoryItemSnapshot[] = []
+  const visited = new Set<string>()
   let ancestor = item
 
-  while (ancestor && !lineage.includes(ancestor)) {
+  while (ancestor && !visited.has(ancestor.id)) {
+    visited.add(ancestor.id)
     lineage.push(ancestor)
     const placement = ancestor.placement
-    ancestor =
-      placement.type === 'inside'
-        ? inventory?.snapshot.find((entry) => entry.id === placement.container)
-        : undefined
+    ancestor = placement.type === 'inside' ? byId.get(placement.container) : undefined
   }
 
   const enabled = !use?.enabledWhen || bindings?.read(use.enabledWhen)
@@ -50,7 +51,7 @@ export function usableItem(
         ? messages.reserved
         : item.placement.type === 'equipped'
           ? messages.equipped
-          : inventory?.snapshot.some(
+          : items.some(
                 (entry) => entry.placement.type === 'inside' && entry.placement.container === id,
               )
             ? messages.container

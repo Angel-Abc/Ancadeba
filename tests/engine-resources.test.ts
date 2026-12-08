@@ -47,6 +47,19 @@ describe('engine game resources', () => {
     expect(fetcher).toHaveBeenCalledWith(expected)
   })
 
+  it('shares save slots for equivalent game URLs and isolates distinct apps and games', () => {
+    const app = 'https://engine.example/app/'
+
+    const namespace = (url: string, application = app) =>
+      new HttpGameResources(url, application, fetch).saveNamespace
+
+    expect(namespace('/games/demo/')).toBe(app + '/games/demo/')
+    expect(namespace('./game')).toBe(namespace('./level/../game/'))
+    expect(namespace('https://engine.example/app/game/')).toBe(namespace('game/'))
+    expect(namespace('/other')).not.toBe(namespace('/game'))
+    expect(namespace('/game', app + 'other/')).not.toBe(namespace('/game'))
+  })
+
   it('supports nested paths, spaces, and response bytes', async () => {
     const fetcher = vi
       .fn<typeof fetch>()

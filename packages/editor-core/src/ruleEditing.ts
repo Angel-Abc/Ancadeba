@@ -272,7 +272,11 @@ export function editRules(
     } else if (command.inspection) {
       const { action, details } = command.inspection
       checkBinding(requireAction(action), details, false)
-      itemType.inspection = { ...object(previous), ...command.inspection }
+      itemType.inspection = {
+        ...object(previous),
+        ...command.inspection,
+        inline: command.inspection.inline,
+      }
     }
 
     documents[file] = {
@@ -316,6 +320,11 @@ export function editRules(
   const next = {
     ...existing,
     ...button,
+    description: button.description,
+    descriptionKey: button.descriptionKey,
+    unavailableText: button.unavailableText,
+    unavailableTextKey: button.unavailableTextKey,
+    showOnlyWhenActive: button.showOnlyWhenActive,
     placement: { ...object(previous.placement), ...button.placement },
   }
 

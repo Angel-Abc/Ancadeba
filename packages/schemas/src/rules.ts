@@ -1,3 +1,4 @@
+import { isUnreservedId } from './gameId.js'
 import { z } from 'zod'
 import { worldConditionSchema } from './storyConditions.js'
 import { bindingAliasSchema } from './bindings.js'
@@ -6,9 +7,7 @@ import { openMenuSchema, sceneTransitionSchema } from './sceneTransition.js'
 
 const id = bindingAliasSchema
 
-const pathSchema = z
-  .array(id.refine((segment) => !['__proto__', 'constructor', 'prototype'].includes(segment)))
-  .min(1)
+const pathSchema = z.array(id.refine(isUnreservedId)).min(1)
 
 export const ruleTextSchema = z.union([
   z.string(),
@@ -120,7 +119,7 @@ const calendarDays = z
   .max(Math.floor(Number.MAX_SAFE_INTEGER / worldDayMs))
 
 const recurringScheduleSchema = z.strictObject({
-  id: id.refine((value) => !['__proto__', 'prototype', 'constructor'].includes(value)),
+  id: id.refine(isUnreservedId),
   firstDay: calendarDays,
   at: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time (HH:MM)'),
   everyDays: calendarDays,

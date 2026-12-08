@@ -55,7 +55,7 @@ export function mapObjectEditor(
           t(key === 'x' ? 'maps.objectX' : 'maps.objectY'),
           String(object[key]),
           (value) => {
-            object[key] = Number(value)
+            object[key] = value === '' ? NaN : Number(value)
 
             if (object.patrol) object.patrol.route[0]![key] = object[key]
             repaint()
@@ -208,7 +208,7 @@ export function mapObjectEditor(
           t('maps.firstSightingRadius'),
           String(sighting.radius),
           (value) => {
-            sighting.radius = Number(value)
+            sighting.radius = value === '' ? NaN : Number(value)
           },
           'number',
         )
@@ -260,7 +260,7 @@ export function mapObjectEditor(
             t('maps.approachRadius'),
             String(approach.radius),
             (value) => {
-              approach.radius = Number(value)
+              approach.radius = value === '' ? NaN : Number(value)
             },
             'number',
           )

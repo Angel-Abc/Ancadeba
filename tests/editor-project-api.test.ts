@@ -1,8 +1,8 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { cp, mkdtemp, mkdir, readFile, writeFile, rm, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import type { Server } from 'node:http'
 import { GameLoader } from '@ancadeba/game-runtime'
@@ -45,7 +45,7 @@ describe('shared editor project API', () => {
   let workspace: FileWorkspace
   let server: Server
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-editor-project-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-editor-project-'))
     await mkdir(join(root, 'basic'))
     await writeFile(join(root, 'basic/game.json'), JSON.stringify(manifest))
     workspace = await FileWorkspace.open(root)

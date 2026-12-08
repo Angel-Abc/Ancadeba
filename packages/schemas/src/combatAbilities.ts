@@ -1,17 +1,12 @@
+import { combatIdSchema as id } from './combatId.js'
 import { combatEffectValueFields } from './combatEffectValues.js'
 import { combatPassiveReferencesSchema } from './combatPassiveReferences.js'
 import { combatDamageTypeSchema, combatDamageDefensesSchema } from './combatDamage.js'
 import { combatRestrictionFields } from './combatRestrictions.js'
 import { combatScalingSchema, combatPercentModifiersSchema } from './combatValues.js'
 import { z } from 'zod'
-import { bindingAliasSchema } from './bindings.js'
 import { translationKeySchema } from './languages.js'
 import { combatConditionSchema } from './combatConditions.js'
-
-const id = bindingAliasSchema.refine(
-  (value) => !['__proto__', 'constructor', 'prototype'].includes(value),
-  'Reserved combat identifier',
-)
 
 const amount = z.number().int().nonnegative().safe()
 const target = z.enum(['self', 'target']).optional()

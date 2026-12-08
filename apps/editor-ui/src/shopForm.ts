@@ -58,7 +58,7 @@ export function shopForm(
         label,
         String(component.placement[key]),
         (value) => {
-          component.placement[key] = Number(value)
+          component.placement[key] = value === '' ? NaN : Number(value)
         },
         'number',
       ),

@@ -360,7 +360,7 @@ export function bindStoryEditor(
     }
 
     // The journal applies to quests, so it follows the chosen definition.
-    if (!draft) return
+    if (!draft) return restoreFocus?.()
 
     const current = draft
     const form = document.createElement('form')

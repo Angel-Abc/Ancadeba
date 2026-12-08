@@ -1,9 +1,9 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { unzipSync, strFromU8 } from 'fflate'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test'
 import { buildGame } from '../apps/editor-server/src/buildGame.js'
@@ -35,7 +35,7 @@ describe('editor game export API', () => {
   const bytes = new Uint8Array([0, 128, 255, 42])
 
   beforeAll(async () => {
-    temp = await mkdtemp(fileURLToPath(new URL('./.tmp-editor-export-', import.meta.url)))
+    temp = await mkdtemp(join(tmpdir(), 'ancadeba-editor-export-'))
     root = join(temp, 'workspace')
     scratch = join(temp, 'exports')
     await mkdir(scratch)
@@ -50,7 +50,6 @@ describe('editor game export API', () => {
       JSON.stringify(gameDefinition('Second game')),
     )
     await writeFile(join(root, 'invalid/game.json'), '[]')
-    await symlink(scratch, join(root, 'linked'), process.platform === 'win32' ? 'junction' : 'dir')
     const workspace = await FileWorkspace.open(root)
     const exports = new WorkspaceGameExporter(workspace, buildGame, writeGameArchive, scratch)
     server = createEditorServer(
@@ -65,10 +64,12 @@ describe('editor game export API', () => {
   })
 
   afterAll(async () => {
-    await new Promise<void>((resolve, reject) =>
-      server.close((error) => (error ? reject(error) : resolve())),
-    )
-    await rm(temp, { recursive: true, force: true })
+    if (server?.listening)
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      )
+
+    if (temp) await rm(temp, { recursive: true, force: true })
   })
 
   function request(body: unknown) {
@@ -98,8 +99,6 @@ describe('editor game export API', () => {
   }, 20_000)
 
   it('exports current saved files from the workspace root with binary assets', async () => {
-    // A linked asset must be rejected; remove this test-only link before exporting the root.
-    await rm(join(root, 'linked'))
     await writeFile(join(root, 'game.json'), JSON.stringify(gameDefinition('Saved changes')))
     const response = await request({ path: '' })
     expect(response.status).toBe(200)

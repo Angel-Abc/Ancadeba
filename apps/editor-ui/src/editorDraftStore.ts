@@ -1,11 +1,10 @@
-import { projectViewSchema } from '@ancadeba/editor-core'
 import { z } from 'zod'
 
 export const editorDraftSchema = z.object({
-  version: z.literal(1),
+  version: z.literal(2),
   path: z.string(),
   savedAt: z.number(),
-  base: projectViewSchema,
+  revision: z.string(),
   selection: z.string(),
   drafts: z.record(z.string(), z.unknown()),
 })
@@ -20,7 +19,7 @@ export interface EditorDraftStorage {
   removeItem(key: string): void
 }
 
-const prefix = 'ancadeba.editor.draft.v1:'
+const prefix = 'ancadeba.editor.draft.v2:'
 
 export class EditorDraftStore {
   constructor(

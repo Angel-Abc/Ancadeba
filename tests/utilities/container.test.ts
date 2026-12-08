@@ -43,6 +43,50 @@ describe('Container', () => {
     expect(service).toHaveBeenCalledOnce()
   })
 
+  it('disposes resolved owned services once in reverse dependency order, even after errors', () => {
+    const events: string[] = []
+    const borrowed = { dispose: vi.fn() }
+    const unused = vi.fn()
+
+    const container = new Container<{
+      dependency: string
+      client: { name: string }
+      alias: { name: string }
+      borrowed: typeof borrowed
+      unused: string
+    }>(
+      {
+        dependency: () => 'dependency',
+        client: (resolver) => {
+          resolver.resolve('dependency')
+
+          return { name: 'client' }
+        },
+        alias: (resolver) => resolver.resolve('client'),
+        borrowed: () => borrowed,
+        unused,
+      },
+      {
+        client: (value) => {
+          events.push(value.name)
+          throw new Error('client disposal failed')
+        },
+        dependency: (value) => events.push(value),
+        alias: () => events.push('alias'),
+        unused: () => events.push('unused'),
+      },
+    )
+
+    container.resolve('borrowed')
+    container.resolve('alias')
+    expect(() => container.dispose()).toThrow(AggregateError)
+    container.dispose()
+    expect(events).toEqual(['client', 'dependency'])
+    expect(unused).not.toHaveBeenCalled()
+    expect(borrowed.dispose).not.toHaveBeenCalled()
+    expect(() => container.resolve('client')).toThrow('Container is disposed')
+  })
+
   it('rejects missing factories', () => {
     const container = new Container<{ service?: string }>({})
 

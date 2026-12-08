@@ -7,6 +7,7 @@ import {
 
 export type MapDraftIssue =
   | 'invalidSize'
+  | 'cropFeatures'
   | 'invalidTerrain'
   | 'terrainExists'
   | 'lastTerrain'
@@ -39,7 +40,10 @@ export interface TileMoveSource {
 }
 
 export class MapDraftError extends Error {
-  constructor(readonly code: MapDraftIssue) {
+  constructor(
+    readonly code: MapDraftIssue,
+    readonly detail = '',
+  ) {
     super(code)
   }
 }
@@ -121,6 +125,17 @@ export class MapDraft {
       throw new MapDraftError('invalidSize')
 
     if (!Object.hasOwn(this.data.terrain, fill)) throw new MapDraftError('invalidTerrain')
+    const outside = (point: TilePoint) => point.x >= width || point.y >= height
+
+    const affected = [
+      ...(this.data.objects ?? []).filter(
+        (object) => outside(object) || object.patrol?.route.some(outside),
+      ),
+      ...(this.data.entryTriggers ?? []).filter(outside),
+    ]
+
+    if (affected.length)
+      throw new MapDraftError('cropFeatures', affected.map(({ id }) => id).join(', '))
     this.data.tiles = Array.from({ length: height }, (_, y) =>
       Array.from({ length: width }, (_, x) => this.data.tiles[y]?.[x] ?? fill),
     )

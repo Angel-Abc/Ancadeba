@@ -1,3 +1,4 @@
+import { combatIdSchema as entryId } from './combatId.js'
 import { combatEffectValueReferenceIssues, combatEffectScalings } from './combatEffectValues.js'
 import {
   combatPassiveSchema,
@@ -21,7 +22,11 @@ import {
   type CombatDefinition,
   type CombatMoveDefinition,
 } from './combat.js'
-import { combatStatusSchema, combatStatusApplicationIssues } from './combatAbilities.js'
+import {
+  combatStatusSchema,
+  type CombatStatusDefinition,
+  combatStatusApplicationIssues,
+} from './combatAbilities.js'
 import {
   combatRulesetSchema,
   combatRulesetLayerSchema,
@@ -40,14 +45,6 @@ import { assertGraphicReference, graphicAppearanceSchema, type AssetCatalog } fr
 import type { GameTranslation } from './localization.js'
 import type { InventoryDefinition } from './inventory.js'
 
-const entryId = z
-  .string()
-  .regex(/^[a-zA-Z0-9_-]+$/)
-  .refine(
-    (id) => !['__proto__', 'constructor', 'prototype'].includes(id),
-    'Reserved combat identifier',
-  )
-
 export const combatReferenceSchema = z.object({ library: gameIdSchema, id: entryId })
 
 export const combatActorSourceSchema = combatActorSchema
@@ -56,6 +53,13 @@ export const combatActorSourceSchema = combatActorSchema
     aiOverrides: combatAIOverridesSchema.optional(),
   })
   .superRefine((actor, context) => {
+    if (actor.equipmentMoves !== undefined)
+      context.addIssue({
+        code: 'custom',
+        path: ['equipmentMoves'],
+        message: 'Equipment moves are derived from equipped items',
+      })
+
     if (actor.aiProfile && actor.ai)
       context.addIssue({
         code: 'custom',
@@ -99,6 +103,13 @@ export const combatSourceSchema = combatFieldsSchema
       .optional(),
   })
   .superRefine((source, context) => {
+    if (source.passiveDefinitions !== undefined)
+      context.addIssue({
+        code: 'custom',
+        path: ['passiveDefinitions'],
+        message: 'Passive definitions are resolved from combat libraries',
+      })
+
     if (source.player.aiProfile || source.player.aiOverrides)
       context.addIssue({
         code: 'custom',
@@ -143,6 +154,15 @@ export function moveStatusIds(move: CombatMoveDefinition): string[] {
           if ('status' in leaf) ids.add(leaf.status)
         })
     }
+
+  return [...ids]
+}
+
+export function statusDependencyIds(status: CombatStatusDefinition): string[] {
+  const ids = new Set(status.statusImmunities)
+
+  for (const { scaling } of combatEffectScalings(status))
+    for (const term of scaling.terms) if (term.type === 'status') ids.add(term.status)
 
   return [...ids]
 }
@@ -417,11 +437,7 @@ export function resolveCombatSource(
         : {}),
     }
 
-    for (const id of status.statusImmunities ?? []) addStatus({ library: ref.library, id }, path)
-
-    for (const { scaling } of combatEffectScalings(status))
-      for (const term of scaling.terms)
-        if (term.type === 'status') addStatus({ library: ref.library, id: term.status }, path)
+    for (const id of statusDependencyIds(status)) addStatus({ library: ref.library, id }, path)
   }
 
   const addMove = (

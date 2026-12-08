@@ -1,10 +1,5 @@
+import { combatIdSchema as id } from './combatId.js'
 import { z } from 'zod'
-import { bindingAliasSchema } from './bindings.js'
-
-const id = bindingAliasSchema.refine(
-  (value) => !['__proto__', 'constructor', 'prototype'].includes(value),
-  'Reserved combat identifier',
-)
 
 export const combatPassiveReferenceSchema = z.object({ library: id, id })
 

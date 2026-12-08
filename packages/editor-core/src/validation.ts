@@ -52,6 +52,7 @@ import {
   inventoryPanelIssues,
   validateRuleSources,
   scriptedMapObjects,
+  getMapPotentialMovementCostMs,
   statusPanelIssues,
   characterProfileIssues,
   appearanceIssues,
@@ -72,6 +73,8 @@ import {
   type ProjectDocuments,
 } from './project.js'
 
+import { discardedRecordKeys } from './authoredDocument.js'
+
 export function validateProject(
   documents: ProjectDocuments,
   sourceDiagnostics: readonly Diagnostic[] = [],
@@ -80,6 +83,15 @@ export function validateProject(
 
   const check = <T>(file: string, schema: z.ZodType<T>) => {
     const result = schema.safeParse(documents[file])
+
+    if (result.success)
+      for (const path of discardedRecordKeys(documents[file], result.data))
+        diagnostics.push({
+          code: 'invalid_document',
+          file,
+          path,
+          message: 'Reserved record key: __proto__',
+        })
 
     if (!result.success && !sourceDiagnostics.some((diagnostic) => diagnostic.file === file)) {
       diagnostics.push(
@@ -236,7 +248,47 @@ export function validateProject(
 
   for (const issue of issues) diagnostics.push({ ...issue, code: 'invalid_inventory' })
 
+  const mapViews = new Set(
+    [...scenes.values()].flatMap((scene) =>
+      scene.type === 'game'
+        ? scene.components
+            .filter((component) => component.type === 'map-view' && component.playerSpawn)
+            .map(({ id }) => id)
+        : [],
+    ),
+  )
+
   for (const [id, scene] of scenes) {
+    for (const [key, scenario] of Object.entries(scene.explorationScenarios ?? {})) {
+      const report = (path: (string | number)[], message: string) =>
+        diagnostics.push({
+          code: 'invalid_exploration_scenario',
+          file: `scenes/${id}.json`,
+          path: ['explorationScenarios', key, ...path],
+          message,
+        })
+
+      const view = scene.components.find((component) => component.id === scenario.mapView)
+
+      if (view?.type !== 'map-view' || !view.playerSpawn)
+        report(['mapView'], 'Choose a map view with a player spawn in this scene')
+      else if (scenario.start) {
+        const map = maps.get(scenario.start.map ?? view.map)
+        const { x, y } = scenario.start.position
+
+        if (!map || (scenario.start.map && !view.followPlayer && scenario.start.map !== view.map))
+          report(['start', 'map'], 'Choose a starting map supported by this map view')
+        else if (x >= map.width || y >= map.height)
+          report(['start', 'position'], 'Choose a starting position inside the map')
+      }
+
+      // A replay can change scenes before reaching a step.
+      scenario.steps.forEach((step, index) => {
+        if (step.mapView && !mapViews.has(step.mapView))
+          report(['steps', index, 'mapView'], 'Choose an existing map view with a player spawn')
+      })
+    }
+
     for (const issue of menuShortcutIssues(scene, input, game.data['menu-scene']))
       diagnostics.push({ code: 'invalid_menu_shortcut', file: `scenes/${id}.json`, ...issue })
 
@@ -267,12 +319,12 @@ export function validateProject(
 
         const { x, y } = component.location.position
 
-        if (!map || x >= map.width || y >= map.height)
+        if (!map || getMapPotentialMovementCostMs(map, { x, y }, { scriptedObjects }) === undefined)
           diagnostics.push({
             code: 'invalid_save_point',
             file: `scenes/${id}.json`,
             path: ['components', index, 'location'],
-            message: 'Choose a position inside the save point map',
+            message: 'Choose a reachable tile on the save point map',
           })
       }
 

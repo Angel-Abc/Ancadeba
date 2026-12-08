@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import {
   cp,
   lstat,
@@ -104,7 +105,7 @@ describe('standalone game export', () => {
   const literalPaths = ['assets/intro #1.txt', 'assets/literal%2f.txt', 'assets/100%.txt']
 
   beforeAll(async () => {
-    temp = await mkdtemp(fileURLToPath(new URL('./.tmp-game-export-', import.meta.url)))
+    temp = await mkdtemp(join(tmpdir(), 'ancadeba-game-export-'))
     source = join(temp, 'source')
     await mkdir(join(source, 'assets/dialogue'), { recursive: true })
     await mkdir(join(source, '.git'))

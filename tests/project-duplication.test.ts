@@ -1,8 +1,8 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import {
   duplicateProjectManifest,
   duplicateProjectRequestSchema,
@@ -33,7 +33,7 @@ describe('project duplication', () => {
   let base: string
 
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-project-duplication-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-project-duplication-'))
     await cp(new URL('../sample-games/basic/', import.meta.url), join(root, 'source'), {
       recursive: true,
     })

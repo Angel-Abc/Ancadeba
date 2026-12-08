@@ -1,5 +1,6 @@
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
   applyCommand,
@@ -134,7 +135,7 @@ describe('stylesheet persistence', () => {
   let workspace: FileWorkspace
   let service: EditorProjectService
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-stylesheet-authoring-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-stylesheet-authoring-'))
     workspace = await FileWorkspace.open(root)
     service = new EditorProjectService(
       new WorkspaceProjectRepository(workspace),

@@ -1,3 +1,4 @@
+import type { GameSave } from '@ancadeba/schemas'
 import type { ILogger, IMessageBus, IMonotonicClock, Unsubscribe } from '@ancadeba/utilities'
 import type {
   ActionOrigin,
@@ -109,7 +110,7 @@ export class ActionProcessor implements IGameActions {
     { action: string; payload: unknown; actor: ActorAttribution | undefined }
   >()
   private readonly progressionState: GameProgression
-  private readonly worldSchedules: WorldActionScheduler<ActorAttribution>
+  private readonly worldSchedules: WorldActionScheduler
   private readonly playerActorId: string | undefined
   private readonly turns: TurnCoordinator | undefined
   private readonly subscriptions: Unsubscribe[]
@@ -146,13 +147,11 @@ export class ActionProcessor implements IGameActions {
       if (!this.handlers.has(schedule.action))
         throw new Error(`Unknown scheduled action: ${schedule.action}`)
     this.progressionState = new GameProgression(rules.worldTime, messages, timers, clock)
-    this.worldSchedules = new WorldActionScheduler<ActorAttribution>(
+    this.worldSchedules = new WorldActionScheduler(
       messages,
       timers,
       this.progressionState,
-      (action, payload, origin, actor) => {
-        this.enqueue(action, payload, origin, actor)
-      },
+      (action, payload, origin, actor) => this.enqueue(action, payload, origin, actor),
       isRunning,
       rules.worldSchedules,
     )
@@ -167,14 +166,18 @@ export class ActionProcessor implements IGameActions {
     return this.progressionState.current
   }
 
-  saveWorldSchedules(): Record<string, number> | undefined {
+  saveWorldSchedules() {
     return this.worldSchedules.save()
   }
 
-  restoreProgression(snapshot: ProgressionSnapshot, worldSchedules?: Record<string, number>): void {
+  restoreProgression(
+    snapshot: ProgressionSnapshot,
+    worldSchedules?: GameSave['worldSchedules'],
+    worldActions?: GameSave['worldActions'],
+  ): void {
     if (this.turns || this.scheduled.size)
       throw new Error('Custom action state requires a persistence adapter')
-    this.worldSchedules.restore(worldSchedules, snapshot.worldTimeMs)
+    this.worldSchedules.restore(worldSchedules, snapshot.worldTimeMs, worldActions)
     this.progressionState.restore(snapshot)
   }
 
@@ -287,7 +290,15 @@ export class ActionProcessor implements IGameActions {
     payload: unknown,
     isCurrent: () => boolean,
   ): ActionRequestId | undefined {
-    return this.enqueue(action, payload, Object.freeze({ type: 'direct' }), undefined, isCurrent)
+    const actorId = this.sceneActionActor(action)
+
+    return this.enqueue(
+      action,
+      payload,
+      Object.freeze({ type: 'direct' }),
+      this.captureActor(actorId === undefined ? undefined : { actorId }),
+      isCurrent,
+    )
   }
 
   cancelScheduled(timerId: TimerId): boolean {
@@ -443,6 +454,7 @@ export class ActionProcessor implements IGameActions {
   }
 
   private process(request: ActionRequest): void {
+    if (request.origin.type === 'world-time') this.worldSchedules.acknowledge(request.id)
     const isCurrent = this.requestScopes.get(request.id)
     this.requestScopes.delete(request.id)
 

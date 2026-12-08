@@ -1,6 +1,5 @@
 import {
   isMapMovementEffect,
-  sceneEntrance,
   ruleStateType,
   type GameRulesDefinition,
   type RuleEffect,
@@ -45,7 +44,7 @@ function set(state: State, path: readonly string[], value: Scalar): void {
   parent(state, path).set(path.at(-1)!, value)
 }
 
-function read(state: State, path: string[]): State | Scalar | undefined {
+function read(state: State, path: readonly string[]): State | Scalar | undefined {
   let value: State | Scalar | undefined = state
 
   for (const segment of path) value = value instanceof Map ? value.get(segment) : undefined
@@ -127,7 +126,9 @@ export class AuthoredPlaythrough {
 
     if (fields.size) throw new Error('Unknown saved state field')
 
-    this.entries.splice(0, this.entries.length, ...save.log)
+    this.entries.length = 0
+
+    for (const entry of save.log) this.entries.push(entry)
 
     if (this.rules.log) set(this.state, this.rules.log.path, this.entries.join('\n'))
     this.updateClock(save.progression.worldTimeMs)
@@ -405,13 +406,22 @@ export class AuthoredPlaythrough {
                   : 'Player leash is unavailable',
               )
 
+            const batch = this.prepareStateEffects(branch.effects)
+
+            if (!batch) return rejected('Arithmetic requires a numeric value and a finite result')
+
             if (external?.type === 'enter-scene') {
               const destination = data.scenes.get(external.scene)
 
               if (destination?.type !== 'game') return rejected('Invalid destination scene')
 
               if (external.mapView !== undefined) {
-                const tileCost = sceneEntranceCost(data, external, game.mapMovement)
+                const tileCost = sceneEntranceCost(
+                  data,
+                  external,
+                  game.mapMovement,
+                  (path) => batch.values.get(JSON.stringify(path)) ?? read(this.state, path),
+                )
 
                 if (tileCost === undefined) return rejected('The destination is not reachable')
                 cost += tileCost
@@ -422,10 +432,6 @@ export class AuthoredPlaythrough {
 
             if (!Number.isSafeInteger(nextTime))
               return rejected('World time would exceed its supported range')
-
-            const batch = this.prepareStateEffects(branch.effects)
-
-            if (!batch) return rejected('Arithmetic requires a numeric value and a finite result')
 
             if (external?.type === 'move-item') {
               if (!inventory || carriedOwner(inventory, external.item) === undefined)
@@ -439,12 +445,25 @@ export class AuthoredPlaythrough {
 
               if (result?.status === 'rejected') return result
             } else if (external?.type === 'enter-scene') {
+              const applyChange = lifecycle.applyGameChange?.bind(lifecycle)
+
+              if (!applyChange) return rejected('Scene transactions are unavailable')
+              let committed = false
               completeCommittedEffect(
-                () => lifecycle.enterScene(external.scene, sceneEntrance(external)),
+                () =>
+                  applyChange(() => ({
+                    destination: external,
+                    commit: () => {
+                      warnPatrols()
+                      batch.commit(nextTime)
+                      this.updateClock(nextTime)
+                      committed = true
+                    },
+                  })),
                 () => {
                   const scene = lifecycle.activeScene
 
-                  if (scene?.data.id !== external.scene) return false
+                  if (!committed || scene?.data.id !== external.scene) return false
 
                   if (!external.position || !external.mapView) return true
                   const position = game.mapMovement?.getPosition(scene, external.mapView)
@@ -457,6 +476,8 @@ export class AuthoredPlaythrough {
                 },
                 logger,
               )
+
+              return finish()
             }
 
             const collection =

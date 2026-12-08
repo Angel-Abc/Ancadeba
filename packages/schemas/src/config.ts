@@ -54,7 +54,7 @@ function httpUrl(value: unknown, key: string): string {
   const match =
     /^https?:\/\/(\[[a-f\d:.]+\]|[^\s/\\?#:@%[\]]+)(?::(\d+))?(?:[/?#][^\s\\]*)?$/i.exec(result)
 
-  if (!match || (match[2] !== undefined && Number(match[2]) > 65535)) {
+  if (!match || (match[2] !== undefined && (Number(match[2]) < 1 || Number(match[2]) > 65535))) {
     throw new Error(`${key} must be an HTTP(S) URL`)
   }
 

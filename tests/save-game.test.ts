@@ -115,6 +115,55 @@ async function launch(
 }
 
 describe('persistent player progress', () => {
+  it('restores pending world actions with their payloads, ordering and cancellation handles', async () => {
+    const store = new MemorySaves()
+    const first = await launch(store, {}, 'square-map')
+    const actions = first.engine.actions!
+    expect(() => actions.scheduleWorld('open-market', 100, () => undefined)).toThrow()
+    const firstPayload = { index: 1 }
+    const keep = actions.scheduleWorld('open-market', 100, firstPayload)
+    firstPayload.index = 9
+    const cancel = actions.scheduleWorld('open-market', 100, { index: 2 })!
+    const last = actions.scheduleWorld('close-market', 100, { index: 3 })
+    expect(first.engine.saves!.save()).toBe(true)
+    first.engine.stop()
+
+    const second = await launch(store, {}, 'square-map')
+    expect(second.engine.saves!.load()).toBe(true)
+    expect(second.engine.actions!.cancelWorldScheduled(cancel)).toBe(true)
+    const received: unknown[] = []
+    second.engine.messages!.subscribe('action.applied', ({ request }) => {
+      if (request.origin.type === 'world-time')
+        received.push([request.origin.scheduleId, request.payload])
+    })
+    second.engine.actions!.request('rest-six-hours')
+    second.advance()
+    expect(received).toEqual([
+      [keep, { index: 1 }],
+      [last, { index: 3 }],
+    ])
+    expect(second.engine.saves!.save()).toBe(true)
+    expect(second.engine.saves!.load()).toBe(true)
+    second.advance()
+    expect(received).toHaveLength(2)
+  })
+
+  it('redelivers a due world action saved while a menu holds gameplay messages', async () => {
+    const store = new MemorySaves()
+    const run = await launch(store, {}, 'square-map')
+    run.engine.lifecycle!.openMenu!('field-book')
+    const id = run.engine.actions!.scheduleWorld('open-market', 0)
+    expect(run.engine.saves!.save()).toBe(true)
+    const restored = await launch(store, {}, 'square-map')
+    const deliveries: string[] = []
+    restored.engine.messages!.subscribe('action.applied', ({ request }) => {
+      if (request.origin.type === 'world-time') deliveries.push(request.origin.scheduleId)
+    })
+    expect(restored.engine.saves!.load()).toBe(true)
+    restored.advance()
+    expect(deliveries).toEqual([id])
+  })
+
   it('saves every market opening and closing exactly once before, on and across deadlines', async () => {
     const day = 86_400_000
     const minute = 60_000

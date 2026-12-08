@@ -1,7 +1,7 @@
 import { combatPassiveGrantsForm } from './combatPassiveForms.js'
 import {
   equipmentCombatEffectsSchema,
-  bindingAliasSchema,
+  combatIdSchema,
   type InventoryDefinition,
 } from '@ancadeba/schemas'
 import type { ProjectView } from '@ancadeba/editor-core'
@@ -90,8 +90,7 @@ export function equipmentCombatForm(
               text('addResource'),
               edit(() => {
                 if (
-                  bindingAliasSchema.safeParse(resource).success &&
-                  !['__proto__', 'constructor', 'prototype'].includes(resource) &&
+                  combatIdSchema.safeParse(resource).success &&
                   !Object.hasOwn(effects.resourceGains ?? {}, resource)
                 ) {
                   effects.resourceGains = {

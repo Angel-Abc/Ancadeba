@@ -156,8 +156,8 @@ export class GameCombatRewards implements CombatRewardService, IGameCombatReward
       issue: bundle.issue,
     })
   }
-  /** Called only after a winning round commits, before any of its observers run. */
-  complete(definition: CombatDefinition): (() => void) | undefined {
+  /** Stage the reward draw before committing the winning round. */
+  prepareVictory(definition: CombatDefinition): (() => () => void) | undefined {
     if (!definition.rewards || this.bundles.has(definition.id) || this.disposed) return
     let seed = (definition.seed ^ 0x9e3779b9) >>> 0 || 1
     const items: InventoryItemSnapshot[] = []
@@ -213,10 +213,12 @@ export class GameCombatRewards implements CombatRewardService, IGameCombatReward
       taken: [],
     }
 
-    this.bundles.set(definition.id, bundle)
-    draw?.commit()
+    return () => {
+      this.bundles.set(definition.id, bundle)
+      draw?.commit()
 
-    return this.deliver(bundle)
+      return this.deliver(bundle)
+    }
   }
   private deliver(bundle: RewardBundle): () => void {
     if (bundle.delivered) return () => {}

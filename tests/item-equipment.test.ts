@@ -429,6 +429,45 @@ describe('item authoring and localization', () => {
     },
   })
 
+  it('clears omitted view flags and retains extensions on item view replacement', () => {
+    const initial = project()
+    const scene = scenes.get('first')!
+
+    for (const component of scene.components) {
+      if (
+        component.type !== 'inventory' &&
+        component.type !== 'equipment' &&
+        component.type !== 'item-details'
+      )
+        continue
+      const flag = component.type === 'inventory' ? 'readOnly' : 'showCombatStats'
+
+      const documents = {
+        ...initial.documents,
+        'scenes/first.json': {
+          ...scene,
+          components: scene.components.map((entry) =>
+            entry === component ? { ...entry, [flag]: true, extension: 'keep' } : entry,
+          ),
+        },
+      }
+
+      const result = applyCommand(
+        { ...initial, documents },
+        { type: 'scene.upsertItemView', sceneId: 'first', component },
+      )
+
+      const saved = sceneSchema
+        .parse(JSON.parse(JSON.stringify(result.project.documents['scenes/first.json'])))
+        .components.find((entry) => entry.id === component.id)
+
+      expect(saved).not.toHaveProperty(flag)
+      expect(object(result.project.documents['scenes/first.json']).components).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: component.id, extension: 'keep' })]),
+      )
+    }
+  })
+
   it('localizes presentation without changing placements and falls back per key', () => {
     const source = inventorySchema.parse({
       ...definition,

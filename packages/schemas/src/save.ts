@@ -1,3 +1,4 @@
+import { isUnreservedId } from './gameId.js'
 import { combatPassiveSourceSchema } from './combatPassiveReferences.js'
 import { combatConditionSchema } from './combatConditions.js'
 import { combatDamageTypeSchema } from './combatDamage.js'
@@ -8,9 +9,7 @@ import { gameIdSchema } from './game.js'
 import { inventorySchema } from './inventory.js'
 import { mapPositionSchema } from './map.js'
 
-const id = gameIdSchema.refine(
-  (value) => !['__proto__', 'prototype', 'constructor'].includes(value),
-)
+const id = gameIdSchema.refine(isUnreservedId)
 
 const counter = z.number().int().nonnegative().safe()
 const scalar = z.union([z.string(), z.number().finite(), z.boolean()])
@@ -101,7 +100,7 @@ const logEntry = z.strictObject({
 export const savedCombatSchema = z.strictObject({
   mechanics: combatMechanicsStateSchema.optional(),
   round: counter.min(1),
-  seed: counter.max(0xffffffff),
+  seed: counter.min(1).max(0xffffffff),
   started: z.boolean(),
   guard: record(counter),
   plan: z.array(plannedMove).max(1000),
@@ -166,6 +165,22 @@ const messageHistoryEntrySchema = z.strictObject({
 
 export type MessageHistoryEntry = Readonly<z.infer<typeof messageHistoryEntrySchema>>
 
+export const worldActionPayloadSchema = z.json().optional()
+
+const savedWorldAction = z.strictObject({
+  order: counter.positive(),
+  action: z.string(),
+  dueAtWorldMs: z.number().finite().nonnegative(),
+  payload: worldActionPayloadSchema,
+  actor: z
+    .strictObject({
+      actorId: z.string(),
+      actorGeneration: counter,
+      turnRevision: counter,
+    })
+    .optional(),
+})
+
 export const gameSaveSchema = z.strictObject({
   'save-version': z.literal(1),
   slotName: z.string().trim().max(80).optional(),
@@ -182,6 +197,15 @@ export const gameSaveSchema = z.strictObject({
   craftingSequence: counter.optional(),
   loot: z.strictObject({ seed: z.uint32(), counts: record(counter.positive()) }).optional(),
   progression: z.strictObject({ turn: counter, worldTimeMs: z.number().finite().nonnegative() }),
+  worldActions: z
+    .strictObject({
+      sequence: counter,
+      pending: z.array(savedWorldAction),
+      queued: z.array(
+        savedWorldAction.extend({ observedWorldMs: z.number().finite().nonnegative() }),
+      ),
+    })
+    .optional(),
   worldSchedules: record(z.number().finite().nonnegative()).optional(),
   combat: record(savedCombatSchema),
   rewards: record(savedRewardsSchema),

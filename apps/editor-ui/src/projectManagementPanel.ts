@@ -6,7 +6,11 @@ import {
 import type { Translate } from '@ancadeba/utilities'
 import type { IEditorClient } from './editorClient.js'
 import type { EditorFeatures } from '@ancadeba/editor-core'
-import type { ProjectEditorController, ProjectEditorState } from './projectController.js'
+import {
+  canContinueProjectAction,
+  type ProjectEditorController,
+  type ProjectEditorState,
+} from './projectController.js'
 import { gameTitle } from './projectTree.js'
 import type { ConfirmAction } from './editorConfirmation.js'
 
@@ -140,7 +144,7 @@ export function bindProjectManagementPanel(
 
     const target = state
 
-    if ((await allowDiscard()) && !disposed && state === target)
+    if ((await allowDiscard()) && !disposed && canContinueProjectAction(state, target))
       void controller.rename(request.data)
   })
   on(remove, 'click', async () => {
@@ -151,7 +155,7 @@ export function bindProjectManagementPanel(
 
     if (discard !== true && !(await discard)) return
 
-    if (disposed || remove.disabled || state !== target) return
+    if (disposed || remove.disabled || !canContinueProjectAction(state, target)) return
 
     const accepted = confirmDelete(
       t('project.confirmDelete', {
@@ -161,7 +165,12 @@ export function bindProjectManagementPanel(
       'project.delete',
     )
 
-    if ((await accepted) && !disposed && !remove.disabled && state === target)
+    if (
+      (await accepted) &&
+      !disposed &&
+      !remove.disabled &&
+      canContinueProjectAction(state, target)
+    )
       void controller.delete()
   })
   on(trashToggle, 'click', () => {
@@ -193,7 +202,12 @@ export function bindProjectManagementPanel(
 
     const target = state
 
-    if ((await allowDiscard()) && !disposed && !restore.disabled && state === target)
+    if (
+      (await allowDiscard()) &&
+      !disposed &&
+      !restore.disabled &&
+      canContinueProjectAction(state, target)
+    )
       void controller.restoreProject(request.data)
   })
   controls()

@@ -83,14 +83,14 @@ export interface IGameActions {
     options?: ActionRequestOptions,
   ): TimerId | undefined
   cancelScheduled(timerId: TimerId): boolean
-  /** Relative to synchronized world time at this call; handlers still execute through the bus. */
+  /** Queues a world action after this delay. Its optional payload must be JSON so it can be saved. */
   scheduleWorld(
     action: string,
     delayWorldMs: number,
     payload?: unknown,
     options?: ActionRequestOptions,
   ): WorldScheduleId | undefined
-  /** Past and current deadlines queue immediately once this game's runtime is running. */
+  /** Queues an action with an optional JSON payload. Past deadlines are due immediately. */
   scheduleWorldAt(
     action: string,
     dueAtWorldMs: number,

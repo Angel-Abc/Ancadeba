@@ -45,16 +45,31 @@ export class ScheduledMessageBus<Topics> implements IMessageBus<Topics> {
     pending?.cancel?.()
     this.flushing = true
 
+    const errors: unknown[] = []
+
     try {
       this.source.flush(
         (topic, payload) =>
           this.shouldDeliver(topic, payload) && (shouldDeliver?.(topic, payload) ?? true),
       )
+    } catch (error) {
+      errors.push(error)
     } finally {
       this.flushing = false
 
-      if (!this.pending) for (const run of this.checkpoints.splice(0)) run()
+      if (!this.pending)
+        for (const run of this.checkpoints.splice(0)) {
+          try {
+            run()
+          } catch (error) {
+            errors.push(error)
+          }
+        }
     }
+
+    if (errors.length === 1) throw errors[0]
+
+    if (errors.length) throw new AggregateError(errors, 'Message delivery and checkpoints failed')
   }
 
   /** Run after the current message and all messages it produces have been delivered. */

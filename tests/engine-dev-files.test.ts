@@ -1,7 +1,8 @@
+import { tmpdir } from 'node:os'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 import { build, createServer, preview, type ViteDevServer } from 'vite-plus'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test'
 import { gameFilesPlugin, previewGameFilesPlugin } from '../apps/engine/tooling/gameFiles.js'
@@ -42,7 +43,7 @@ describe('engine development game files', () => {
   const bytes = new Uint8Array([0, 255, 128, 42])
 
   beforeAll(async () => {
-    temp = await mkdtemp(fileURLToPath(new URL('./.tmp-engine-dev-', import.meta.url)))
+    temp = await mkdtemp(join(tmpdir(), 'ancadeba-engine-dev-'))
     app = join(temp, 'app')
     games = join(temp, 'games')
     const myGames = join(temp, 'my-games')
@@ -93,8 +94,9 @@ describe('engine development game files', () => {
   })
 
   afterAll(async () => {
-    await server.close()
-    await rm(temp, { recursive: true, force: true })
+    await server?.close()
+
+    if (temp) await rm(temp, { recursive: true, force: true })
   })
 
   it('serves actual JSON and starts the engine from the development game directory', async () => {
@@ -204,6 +206,9 @@ describe('engine development game files', () => {
   it.each([
     'basic/.env',
     'basic/.ENV',
+    'basic/.npmrc',
+    'basic/.ancadeba-trash/discarded.json',
+    'basic/.agents/settings.json',
     'basic/.git/config',
     'basic/.git./config',
     'basic/.git%20/config',

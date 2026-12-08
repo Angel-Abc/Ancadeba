@@ -2363,6 +2363,7 @@ describe('scene renderer', () => {
       onTestFinished(() => engine.stop())
       await engine.start()
       startSampleGame(target)
+      expect(document.activeElement).toBe(target.find((node) => node.className === 'ancadeba-game'))
       const info = () => target.find((node) => node.dataset.componentId === 'action-information')!
       const slot = (id: string) => target.find((node) => node.dataset.actionBarSlot === id)!
       const take = slot('2')

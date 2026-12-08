@@ -29,6 +29,17 @@ export interface ProjectEditorState {
     | undefined
 }
 
+export function canContinueProjectAction(
+  current: ProjectEditorState | undefined,
+  previous: ProjectEditorState | undefined,
+): boolean {
+  return (
+    !current?.busy &&
+    current?.path === previous?.path &&
+    current?.view?.revision === previous?.view?.revision
+  )
+}
+
 export type ProjectEditorListener = (state: ProjectEditorState, replaceFields: boolean) => void
 
 export class ProjectEditorController {
@@ -428,13 +439,13 @@ export class ProjectEditorController {
   }
 
   /** Recovered drafts retain their original revision until an explicit reload reviews newer files. */
-  recoverDrafts(view: ProjectView): void {
+  recoverDrafts(revision: string): void {
     if (this.disposed || this.state.busy || !this.state.view) return
-    const changedElsewhere = this.state.view.revision !== view.revision
+    const changedElsewhere = this.state.view.revision !== revision
     this.refreshSequence++
     this.state = {
       ...this.state,
-      view,
+      view: { ...this.state.view, revision },
       lastCommand: null,
       preserveDrafts: false,
       changedElsewhere,

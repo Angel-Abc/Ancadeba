@@ -248,7 +248,7 @@ export function bindLevelingEditor(
       fields.append(display)
     }
 
-    if (!draft || !component || (!scene && !definitionOnly)) return
+    if (!draft || !component || (!scene && !definitionOnly)) return restoreFocus?.()
     const current = draft
     const currentView = component
 

@@ -1,5 +1,6 @@
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import {
   applyCommand,
@@ -208,7 +209,7 @@ describe('text binding persistence and play', () => {
   let workspace: FileWorkspace
   let service: EditorProjectService
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-text-bindings-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-text-bindings-'))
     workspace = await FileWorkspace.open(root)
     service = new EditorProjectService(
       new WorkspaceProjectRepository(workspace),

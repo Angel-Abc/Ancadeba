@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises'
 import { lookup } from 'mrmime'
 import type { Plugin } from 'vite-plus'
 
-const excludedNames = new Set(['.git', '.hg', '.svn', 'node_modules', '.ds_store', 'thumbs.db'])
+import { isPrivateProjectEntry } from '@ancadeba/editor-core'
 
 class GameFileError extends Error {
   constructor(
@@ -22,7 +22,7 @@ function within(root: string, target: string): boolean {
   return path === '' || (path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path))
 }
 
-async function checkFile(directory: string, path: string): Promise<string> {
+async function checkFile(directory: string, path: string) {
   if (!path || path.endsWith('/')) throw new GameFileError(404, 'Game resource not found')
   let parts: string[]
 
@@ -43,9 +43,7 @@ async function checkFile(directory: string, path: string): Promise<string> {
         name === '.' ||
         name === '..' ||
         /[. ]$/.test(part) ||
-        excludedNames.has(name) ||
-        name === '.env' ||
-        name.startsWith('.env.')
+        isPrivateProjectEntry(name)
       )
     })
   ) {
@@ -62,7 +60,7 @@ async function checkFile(directory: string, path: string): Promise<string> {
 
   for (const [index, part] of parts.entries()) {
     target = resolve(target, part)
-    const info = await lstat(target)
+    const info = await lstat(target, { bigint: true })
 
     if (info.isSymbolicLink()) throw new GameFileError(403, 'Links are not accessible')
     target = await realpath(target)
@@ -72,21 +70,30 @@ async function checkFile(directory: string, path: string): Promise<string> {
     if (index === parts.length - 1 ? !info.isFile() : !info.isDirectory()) {
       throw new GameFileError(404, 'Game resource not found')
     }
+
+    if (info.isFile()) return { path: target, dev: info.dev, ino: info.ino }
   }
 
-  return target
+  throw new GameFileError(404, 'Game resource not found')
 }
 
 /** Stream from the checked filename so reserved URL characters are interpreted only once. */
 async function serveFile(
-  path: string,
+  checked: Awaited<ReturnType<typeof checkFile>>,
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
+  const { path } = checked
   const file = await open(path, 'r')
 
   try {
-    const { size, mtime } = await file.stat()
+    const opened = await file.stat({ bigint: true })
+
+    if (!opened.isFile() || opened.dev !== checked.dev || opened.ino !== checked.ino)
+      throw new GameFileError(403, 'Game resource changed while opening')
+    const size = Number(opened.size)
+    const mtime = opened.mtime
+    response.setHeader('X-Content-Type-Options', 'nosniff')
     const encoding = path.endsWith('.gz') ? 'gzip' : path.endsWith('.br') ? 'br' : undefined
     const type = lookup(encoding ? path.slice(0, -3) : path) ?? 'application/octet-stream'
     response.setHeader('Content-Type', type === 'text/html' ? 'text/html;charset=utf-8' : type)
@@ -106,6 +113,8 @@ async function serveFile(
       if (range[1] && range[2]) end = Math.min(end, Number(range[2]))
 
       if (start > end) {
+        response.removeHeader('Content-Type')
+        response.removeHeader('Content-Encoding')
         response.writeHead(416, { 'Content-Range': `bytes */${size}` })
         response.end()
 
@@ -150,6 +159,15 @@ function failure(response: ServerResponse, error: unknown): void {
         ? 'Game resource not found'
         : 'Game resource unavailable'
 
+  for (const header of [
+    'Content-Length',
+    'Content-Encoding',
+    'Content-Range',
+    'Accept-Ranges',
+    'Last-Modified',
+  ])
+    response.removeHeader(header)
+  response.setHeader('X-Content-Type-Options', 'nosniff')
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
   response.end(JSON.stringify({ error: message }))
 }
@@ -171,7 +189,7 @@ function gameFilesMiddleware(mount: string, root: string) {
     }
 
     void checkFile(root, path.slice(prefix.length + 1))
-      .then((path) => serveFile(path, request, response))
+      .then((checked) => serveFile(checked, request, response))
       .catch((error: unknown) => failure(response, error))
   }
 }

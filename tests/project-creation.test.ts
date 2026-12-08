@@ -1,8 +1,8 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import {
   createProjectRequestSchema,
   createStarterProject,
@@ -33,7 +33,7 @@ describe('new project creation', () => {
   let base: string
 
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-project-creation-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-project-creation-'))
     workspace = await FileWorkspace.open(root)
     service = new EditorProjectService(
       new WorkspaceProjectRepository(workspace),

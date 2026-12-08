@@ -193,6 +193,9 @@ export function inventoryMoveControls(
       nextChoices: readonly InventoryDestination[],
       stacks: ReadonlyMap<string, readonly InventoryItemSnapshot[]>,
     ) {
+      const focused = document.activeElement
+      const previousKey = stack?.key ?? item
+
       if (selected !== item) {
         stack = undefined
         feedback = ''
@@ -208,6 +211,13 @@ export function inventoryMoveControls(
       choices = nextChoices
       visibleStacks = stacks
       refresh()
+
+      if (
+        previousKey &&
+        ((!stack && (focused === quantity || focused === cancel)) ||
+          (move.hidden && (focused === move || focused === select)))
+      )
+        restoreFocus(previousKey)
     },
   }
 }

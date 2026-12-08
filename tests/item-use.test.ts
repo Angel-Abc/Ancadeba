@@ -13,6 +13,7 @@ import {
 } from '@ancadeba/schemas'
 import {
   Engine,
+  CombatSimulation,
   GameLifecycle,
   assembleGameData,
   MapStateTransactions,
@@ -387,6 +388,7 @@ async function setup(
 
     if (!(state instanceof Map)) throw new Error('Expected Map')
     state.set(key, value)
+    game().bindings?.invalidate?.()
   }
 
   const enter = () => {
@@ -475,6 +477,32 @@ describe('usable items outside combat', () => {
 })
 
 describe('combat item planning', () => {
+  it('matches simulation eligibility for effective, ineffective, unowned and unavailable consumables', async () => {
+    const t = await setup()
+    t.enter()
+    const combat = t.game().combat!
+    const definition = combat.definition(t.active(), 'combat')!
+    const snapshot = t.snapshot()
+
+    const simulation = new CombatSimulation(definition, {
+      health: snapshot.health,
+      maximumHealth: snapshot.maximumHealth,
+      stats: snapshot.baseStats ?? {},
+      equipment: snapshot.equipment,
+      itemContext: { inventory, enabled: { potion: true } },
+    })
+
+    for (const [item, move, expected] of [
+      ['potion', 'heal', true],
+      ['zero', 'zero', false],
+      ['stolen', 'heal', false],
+      ['bag', 'attack', false],
+    ] as const) {
+      expect(combat.canCommand(t.active(), 'combat', { type: 'queue-item', item })).toBe(expected)
+      expect(simulation.queueIssue(move, snapshot.target, item) === undefined).toBe(expected)
+    }
+  })
+
   it.each(['stun', 'poison', 'dead-target', 'victory'] as const)(
     'does not execute item uses skipped by %s',
     (reason) => {

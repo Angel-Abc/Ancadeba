@@ -1,6 +1,7 @@
 import {
   capabilities,
   commandRequestSchema,
+  commandOptions,
   commandSchema,
   type EditorCommand,
 } from '@ancadeba/editor-core'
@@ -13,19 +14,15 @@ export const commandSchemaTool = 'ancadeba_get_command_schema'
 
 type CommandType = EditorCommand['type']
 
-export const commandTypes: CommandType[] = commandSchema.options.map(
-  (option) => option.shape.type.value,
-)
+export const commandTypes: CommandType[] = commandOptions.map((option) => option.shape.type.value)
 
 /** Resolve aliases by command name so adding or reordering commands cannot change their meaning. */
 export function schemaFor<T extends CommandType>(type: T) {
-  const schema = commandSchema.options.find(
+  const schema = commandOptions.find(
     (
       option,
-    ): option is Extract<
-      (typeof commandSchema.options)[number],
-      { shape: { type: z.ZodLiteral<T> } }
-    > => option.shape.type.value === type,
+    ): option is Extract<(typeof commandOptions)[number], { shape: { type: z.ZodLiteral<T> } }> =>
+      option.shape.type.value === type,
   )
 
   if (!schema) throw new Error(`Missing editor command schema: ${type}`)

@@ -535,6 +535,7 @@ describe('combat rewards and loot', () => {
     expect(t.state().get('gold')).toBe(10)
     const external = await setup()
     external.state().set('enemy', 0)
+    external.game().bindings?.invalidate?.()
     expect(external.game().combat!.snapshot(external.active(), 'combat')!.outcome).toBe('victory')
     expect(external.rewards()).toBeUndefined()
   })

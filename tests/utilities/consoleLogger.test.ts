@@ -20,7 +20,7 @@ describe('ConsoleLogger', () => {
     ['error', '\x1B[1m\x1B[31m'],
   ] as const)('routes %s messages to the injected console', (level, color) => {
     const console = createConsole()
-    const logger = new ConsoleLogger(console)
+    const logger = new ConsoleLogger(console, true)
     const details = { id: 1 }
 
     expect(logger[level]('Loader', 'Object {0}', details)).toBe('[Loader] Object %o')
@@ -40,10 +40,7 @@ describe('ConsoleLogger', () => {
 
     new ConsoleLogger(console).error('Loader', 'Failed to load', error)
 
-    expect(console.error).toHaveBeenCalledExactlyOnceWith(
-      '\x1B[1m\x1B[31m[Loader] Failed to load\x1B[0m',
-      error,
-    )
+    expect(console.error).toHaveBeenCalledExactlyOnceWith('[Loader] Failed to load', error)
   })
 
   it('escapes category specifiers when forwarding diagnostic arguments', () => {

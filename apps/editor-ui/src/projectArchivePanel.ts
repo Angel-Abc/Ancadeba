@@ -1,7 +1,11 @@
 import type { EditorFeatures } from '@ancadeba/editor-core'
 import { projectImportRequestSchema, maxProjectArchiveBytes } from '@ancadeba/editor-core'
 import type { Translate } from '@ancadeba/utilities'
-import type { ProjectEditorController, ProjectEditorState } from './projectController.js'
+import {
+  canContinueProjectAction,
+  type ProjectEditorController,
+  type ProjectEditorState,
+} from './projectController.js'
 
 export function bindProjectArchivePanel(
   root: HTMLElement,
@@ -97,7 +101,7 @@ export function bindProjectArchivePanel(
 
     const target = state
 
-    if (!(await allowDiscard()) || disposed || state !== target) return
+    if (!(await allowDiscard()) || disposed || !canContinueProjectAction(state, target)) return
     importing = true
     await controller.importProject(request.data, selected)
     importing = false

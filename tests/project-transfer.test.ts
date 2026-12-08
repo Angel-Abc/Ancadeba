@@ -1,8 +1,8 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { Zip, ZipPassThrough, zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import {
@@ -99,6 +99,11 @@ describe('bounded project ZIP codec', async () => {
     '.env',
     '.env.local',
     '.git/config',
+    '.npmrc',
+    '.netrc',
+    '.ssh/config',
+    '.vscode/settings.json',
+    '.agent-games/game.json',
     'node_modules/file',
     '.ancadeba-projects.json',
     '.ancadeba-trash/file',
@@ -254,7 +259,7 @@ describe('project source import and export', () => {
     service.exportProject({ path, expectedRevision: (await service.inspect(path)).revision })
 
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-project-transfer-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-project-transfer-'))
     workspace = await FileWorkspace.open(root)
     service = createService()
     await service.create({ path: 'source', title: 'Original' })

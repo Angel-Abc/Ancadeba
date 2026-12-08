@@ -112,7 +112,9 @@ export class GameActionBar implements IGameActionBar {
   ): ActionBarSlotDefinition | undefined {
     const component = scene.data.components.find((component) => component.id === bar)
 
-    return component?.type === 'action-bar' ? component.slots[slot] : undefined
+    return component?.type === 'action-bar' && Object.hasOwn(component.slots, slot)
+      ? component.slots[slot]
+      : undefined
   }
 
   private resolve(

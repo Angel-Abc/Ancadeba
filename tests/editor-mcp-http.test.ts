@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { createRequire } from 'node:module'
 import { execFile, spawn } from 'node:child_process'
@@ -103,7 +104,7 @@ describe('MCP Streamable HTTP', () => {
   const connections: { client: Client; transport: StreamableHTTPClientTransport }[] = []
 
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-mcp-http-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-mcp-http-'))
     errors = []
     signals = []
 
@@ -160,10 +161,12 @@ describe('MCP Streamable HTTP', () => {
 
   afterEach(async () => {
     for (const connection of connections.splice(0)) await connection.client.close()
-    await adapter.close()
-    await new Promise<void>((resolve, reject) =>
-      editor.close((error) => (error ? reject(error) : resolve())),
-    )
+    await adapter?.close()
+
+    if (editor?.listening)
+      await new Promise<void>((resolve, reject) =>
+        editor.close((error) => (error ? reject(error) : resolve())),
+      )
     await rm(root, { recursive: true, force: true })
     expect(errors).toEqual([])
   })

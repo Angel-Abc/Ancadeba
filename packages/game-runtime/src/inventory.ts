@@ -116,9 +116,11 @@ export class GameInventory implements IGameInventory {
   }
 
   constructor(
-    private readonly definition: InventoryDefinition,
+    private readonly source: InventoryDefinition | (() => InventoryDefinition),
     private readonly t: RuntimeTranslator = createRuntimeTranslator(),
   ) {
+    const definition = this.definition
+
     for (const [id, item] of Object.entries(definition.items)) {
       this.items.set(
         id,
@@ -134,6 +136,10 @@ export class GameInventory implements IGameInventory {
     const overflow = inventoryCapacityIssues(definition, this.items)[0]
 
     if (overflow) throw new Error(overflow.message)
+  }
+
+  private get definition(): InventoryDefinition {
+    return typeof this.source === 'function' ? this.source() : this.source
   }
 
   /** Restore only into a fresh playthrough, before equipment policies or reservations exist. */

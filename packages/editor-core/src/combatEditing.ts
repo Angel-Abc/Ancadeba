@@ -192,6 +192,7 @@ export function editCombat(
         ? {
             ...object(previous.rewards),
             ...definition.rewards,
+            recipient: definition.rewards.recipient,
             lootOwner: definition.rewards.lootOwner,
             lootTable: definition.rewards.lootTable,
             numeric: definition.rewards.numeric.map((entry) => {

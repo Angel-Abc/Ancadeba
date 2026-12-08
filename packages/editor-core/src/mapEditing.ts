@@ -47,7 +47,7 @@ export function editMap(
       Object.fromEntries(
         Object.entries(command.map.tilesets).map(([id, tileset]) => [
           id,
-          { ...object(tilesets[id]), ...tileset },
+          { ...object(tilesets[id]), ...tileset, margin: tileset.margin, spacing: tileset.spacing },
         ]),
       ),
     objects: command.map.objects?.map((entry) => ({

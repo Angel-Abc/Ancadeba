@@ -7,6 +7,7 @@ import {
   type FormDefinition,
   type GameDefinition,
 } from '@ancadeba/schemas'
+import { mergeGraphicAppearance } from './graphicAppearanceEditing.js'
 import { EditorError, object } from './project.js'
 import type { SceneEditResult } from './sceneEditing.js'
 
@@ -26,7 +27,28 @@ export function editLibraryDefinition(
   if (definition) {
     if (!exists && Object.hasOwn(documents, file))
       throw new EditorError(409, kind + '_exists', `A ${kind} with that ID already exists`)
-    documents[file] = definition
+    const previousRows = object(documents[file]).rows
+    documents[file] =
+      'rows' in definition && Array.isArray(previousRows)
+        ? {
+            ...definition,
+            rows: definition.rows.map((row, r) =>
+              row.map((column, c) =>
+                column.map((element, e) => {
+                  if (element.type !== 'graphic') return element
+                  const old = object(previousRows[r]?.[c]?.[e])
+
+                  return old.type === 'graphic' && old.visual === element.visual
+                    ? {
+                        ...element,
+                        appearance: mergeGraphicAppearance(old.appearance, element.appearance),
+                      }
+                    : element
+                }),
+              ),
+            ),
+          }
+        : definition
 
     if (exists) return { changedFiles: [file] }
     documents['game.json'] = { ...manifest, [group]: [...ids, id] }

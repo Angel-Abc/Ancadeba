@@ -1,3 +1,4 @@
+import { combatIdSchema as id } from './combatId.js'
 import { combatPassiveDefinitionsSchema, bindCombatPassiveTrigger } from './combatPassives.js'
 import { combatMechanicsReferenceIssues } from './combatMechanicsValidation.js'
 import { combatDamageTypeSchema, combatDamageDefensesSchema } from './combatDamage.js'
@@ -20,18 +21,13 @@ import {
   combatStatusSchema,
   combatStatusApplicationIssues,
 } from './combatAbilities.js'
-import { gameBindingSchema, bindingAliasSchema } from './bindings.js'
+import { gameBindingSchema } from './bindings.js'
 import { translationKeySchema } from './languages.js'
 import { assertGraphicReference, graphicAppearanceSchema, type AssetCatalog } from './assets.js'
 import type { GameRulesDefinition } from './rules.js'
 import type { GameTranslation } from './localization.js'
 import { victoryRewardsSchema, combatRewardIssues } from './combatRewards.js'
 import type { InventoryDefinition } from './inventory.js'
-
-const id = bindingAliasSchema.refine(
-  (value) => !['__proto__', 'constructor', 'prototype'].includes(value),
-  'Reserved combat identifier',
-)
 
 const amount = z.number().int().nonnegative().safe()
 
@@ -51,9 +47,7 @@ const resourceCosts = z.record(id, amount.positive()).optional()
 
 export const combatHealthSchema = gameBindingSchema.safeExtend({
   source: z.literal('game.state'),
-  path: z
-    .array(id.refine((part) => !['__proto__', 'constructor', 'prototype'].includes(part)))
-    .min(1),
+  path: z.array(id).min(1),
 })
 
 export const combatMoveSchema = z

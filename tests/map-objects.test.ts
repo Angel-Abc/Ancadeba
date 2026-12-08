@@ -275,6 +275,35 @@ describe('placeable map objects', () => {
     return candidate
   }
 
+  it.each([true, false])(
+    'checks an entrance against the gate state written by the same rule (%s)',
+    async (open) => {
+      const changes = structuredClone(rules)
+      changes.state[0]!.value = !open
+      changes.actions.travel = [
+        {
+          when: [],
+          effects: [
+            { type: 'set-state', path: ['read'], value: open },
+            { type: 'enter-scene', scene: 'second', mapView: 'map', position: { x: 2, y: 1 } },
+          ],
+        },
+      ]
+      const { game, movement, lifecycle, applied, flush } = await setup(statefulMap(), changes)
+      game.actions!.request('travel')
+      flush()
+      const active = lifecycle.activeScene!
+      expect(active.data.id).toBe(open ? 'second' : 'first')
+      expect(applied.includes('travel')).toBe(open)
+      expect(movement.getPosition(active, 'map')).toMatchObject(
+        open ? { x: 2, y: 1 } : { x: 1, y: 1 },
+      )
+      expect(game.bindings!.read({ source: 'game.state', path: ['read'] })).toMatchObject({
+        value: true,
+      })
+    },
+  )
+
   it('updates appearance, collision and entrances from authored state while preserving the interaction target', async () => {
     const { scene, objects, movement, lifecycle, flush } = await setup(statefulMap())
     const target = objects.getTarget(scene, 'map', 'sign')!
@@ -889,6 +918,46 @@ describe('map object patrol validation', () => {
 
   const spawn = { x: 2, y: 1 }
   const east = { x: 3, y: 1 }
+
+  it.each([false, true])(
+    'round-trips an object moved by a rule off its authored position (patrol %s)',
+    async (patrol) => {
+      const candidate = structuredClone(map)
+
+      if (patrol)
+        candidate.objects![0]!.patrol = {
+          mode: 'reverse',
+          route: [spawn, { x: 2, y: 2 }],
+          trigger: { type: 'player-turn' },
+        }
+      const actions = structuredClone(rules)
+      actions.actions.shift = [
+        {
+          when: [],
+          effects: [{ type: 'move-map-object', map: 'world', object: 'sign', direction: 'east' }],
+        },
+      ]
+      let saved: string | undefined
+
+      const { game, engine, lifecycle, flush } = await setup(candidate, actions, {
+        read: () => saved,
+        write: (_id, text) => {
+          saved = text
+        },
+      })
+
+      game.actions!.request('shift')
+      flush()
+
+      const position = () =>
+        lifecycle.currentGame!.mapObjects!.getAppearance(lifecycle.activeScene!, 'map', 'sign')
+
+      expect(position()).toMatchObject(east)
+      expect(engine.saves!.save()).toBe(true)
+      expect(engine.saves!.load()).toBe(true)
+      expect(position()).toMatchObject(east)
+    },
+  )
 
   it('cancels a pending player step, follows scripted steps into entry triggers, and releases when the leader hides', async () => {
     const candidate = structuredClone(map)

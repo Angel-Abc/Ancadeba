@@ -29,6 +29,31 @@ function setup(
 }
 
 describe('scheduled message bus', () => {
+  it('runs all checkpoints and preserves both subscriber and checkpoint failures', () => {
+    const { bus } = setup()
+    const last = vi.fn()
+    const failure = new Error('checkpoint')
+    bus.subscribe('work', () => {
+      bus.whenSettled(() => {
+        throw failure
+      })
+      bus.whenSettled(last)
+      throw new Error('subscriber')
+    })
+    bus.publish('work', 1)
+    let caught: unknown
+
+    try {
+      bus.flush()
+    } catch (error) {
+      caught = error
+    }
+
+    expect(last).toHaveBeenCalledOnce()
+    expect(caught).toBeInstanceOf(AggregateError)
+    expect(caught).toMatchObject({ errors: [expect.any(AggregateError), failure] })
+  })
+
   it('settles followup batches for checkpoints, bounds infinite publications, and rejects reentrant checkpoints', () => {
     const { bus } = setup()
     const calls: number[] = []

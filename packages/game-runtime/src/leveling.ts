@@ -86,7 +86,25 @@ export class GameLeveling implements CombatLevelingService, IGameLeveling, IStat
     for (const [id, receipt] of Object.entries(save)) {
       const profile = this.game.data.leveling?.get(id)
 
-      if (!profile || receipt.from > receipt.to || receipt.to > profile.levels.length)
+      if (!profile || receipt.from >= receipt.to || receipt.to > profile.levels.length)
+        throw new Error('Invalid saved level receipt')
+
+      const expected = profile.levels.slice(receipt.from, receipt.to).flatMap((level, index) =>
+        level.gains.map((gain) => ({
+          level: receipt.from + index + 1,
+          id: gain.id,
+          amount: gain.amount,
+        })),
+      )
+
+      if (
+        receipt.gains.length !== expected.length ||
+        expected.some((gain, index) => {
+          const saved = receipt.gains[index]!
+
+          return saved.level !== gain.level || saved.id !== gain.id || saved.amount !== gain.amount
+        })
+      )
         throw new Error('Invalid saved level receipt')
       this.receipts.set(id, receipt)
     }

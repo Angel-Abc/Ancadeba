@@ -1,7 +1,7 @@
 import { selectedEntries } from './specialistEntries.js'
 import {
   combatPassiveSchema,
-  bindingAliasSchema,
+  combatIdSchema,
   type CombatLibrary,
   type CombatPassiveReference,
 } from '@ancadeba/schemas'
@@ -159,8 +159,7 @@ export function combatPassivesForm(
       text('add'),
       () => {
         if (
-          !bindingAliasSchema.safeParse(nextId).success ||
-          ['__proto__', 'prototype', 'constructor'].includes(nextId) ||
+          !combatIdSchema.safeParse(nextId).success ||
           Object.hasOwn(library.passives ?? {}, nextId)
         )
           return

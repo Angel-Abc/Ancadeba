@@ -115,6 +115,7 @@ export class GameSaves implements IGameSaves {
   private working = false
   private notifying = false
   private slot: GameSaveSlotId = '1'
+  private readonly names = new Map<GameSaveSlotId, { text: string; name: string }>()
   private pendingName: string | undefined
 
   get draftName(): string {
@@ -154,12 +155,18 @@ export class GameSaves implements IGameSaves {
         const text = this.store.read(this.gameId, id)
         let name = ''
 
-        if (text !== undefined) {
+        const cached = this.names.get(id)
+
+        if (text === undefined) this.names.delete(id)
+        else if (cached?.text === text) name = cached.name
+        else {
           try {
             name = this.parse(text).slotName ?? ''
           } catch {
             // Keep damaged slots selectable so Load and Export can report their errors.
           }
+
+          this.names.set(id, { text, name })
         }
 
         return { id, name, occupied: text !== undefined, available: true }
@@ -448,6 +455,7 @@ export class GameSaves implements IGameSaves {
 
   dispose(): void {
     this.disposed = true
+    this.names.clear()
     this.listeners.clear()
   }
 }

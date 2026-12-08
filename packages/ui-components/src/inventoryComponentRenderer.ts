@@ -281,10 +281,8 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
         selected = selection
           ? selection.get(scene, component.id)?.item
           : actionBar?.getSelectedItem(scene, component.id)
-      const clearFocused = document.activeElement === clearSelection
+      const focused = document.activeElement
       clearSelection.hidden = selected === undefined
-
-      if (clearFocused && clearSelection.hidden) context.onActionBarFocusLost?.()
 
       for (const [id, button] of buttons)
         button.setAttribute('aria-pressed', String(id === selected))
@@ -311,6 +309,13 @@ export class InventoryComponentRenderer implements IComponentRenderer<InventoryC
         inspect.setAttribute('aria-label', t('inventory.inspectItem', { item: type.label }))
       } else delete inspect.dataset.inspectItem
       actions.hidden = !selected
+
+      if (
+        (focused === clearSelection && clearSelection.hidden) ||
+        (focused === split && split.hidden) ||
+        (focused === inspect && inspect.hidden)
+      )
+        context.onActionBarFocusLost?.()
 
       updateDetails()
       controls?.update(selected, choices, visibleStacks)

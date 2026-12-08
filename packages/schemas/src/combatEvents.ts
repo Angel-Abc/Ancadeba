@@ -1,5 +1,5 @@
+import { combatIdSchema } from './combatId.js'
 import { z } from 'zod'
-import { bindingAliasSchema } from './bindings.js'
 
 export const combatPendingEvents = ['damage-pending', 'healing-pending'] as const
 
@@ -65,13 +65,7 @@ export function combatEventFlagFieldsFor(
       : []
 }
 
-export const combatEffectActorSchema = z.union([
-  z.enum(combatEventActorReferences),
-  bindingAliasSchema.refine(
-    (value) => !['__proto__', 'constructor', 'prototype'].includes(value),
-    'Reserved combat identifier',
-  ),
-])
+export const combatEffectActorSchema = z.union([z.enum(combatEventActorReferences), combatIdSchema])
 
 /** An affine event amount: base + field × factor, rounded once. */
 export const combatEventValueSchema = z.object({

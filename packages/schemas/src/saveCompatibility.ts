@@ -31,6 +31,7 @@ const presentationFields = new Set([
   'messageKeys',
   'equipmentSlotKeys',
   'languages',
+  'stylesheet',
   'simulationScenarios',
   'explorationScenarios',
 ])

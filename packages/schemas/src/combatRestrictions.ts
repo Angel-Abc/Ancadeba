@@ -1,10 +1,5 @@
+import { combatIdSchema as identifier } from './combatId.js'
 import { z } from 'zod'
-import { bindingAliasSchema } from './bindings.js'
-
-const identifier = bindingAliasSchema.refine(
-  (value) => !['__proto__', 'constructor', 'prototype'].includes(value),
-  'Reserved combat identifier',
-)
 
 const identifiers = (maximum: number) =>
   z

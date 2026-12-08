@@ -1,8 +1,8 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -59,7 +59,7 @@ describe('MCP and shared editor integration', () => {
   let mcp: ReturnType<typeof createMcpServer>
   let repository: WorkspaceProjectRepository
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-editor-mcp-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-editor-mcp-'))
     await mkdir(join(root, 'basic'))
     await writeFile(join(root, 'basic/game.json'), JSON.stringify(manifest))
     const workspace = await FileWorkspace.open(root)
@@ -88,10 +88,13 @@ describe('MCP and shared editor integration', () => {
   afterEach(async () => {
     await client?.close()
     await mcp?.close()
-    await new Promise<void>((resolve, reject) =>
-      server.close((error) => (error ? reject(error) : resolve())),
-    )
-    await rm(root, { recursive: true, force: true })
+
+    if (server?.listening)
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      )
+
+    if (root) await rm(root, { recursive: true, force: true })
   })
 
   async function inspect() {

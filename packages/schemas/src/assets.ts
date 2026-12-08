@@ -1,11 +1,9 @@
+import { isUnreservedId } from './gameId.js'
 import { z } from 'zod'
 import { gameIdSchema as baseIdSchema } from './gameId.js'
 import { gameBindingSchema } from './bindings.js'
 
-export const assetIdSchema = baseIdSchema.refine(
-  (id) => !['__proto__', 'constructor', 'prototype'].includes(id),
-  'Reserved asset identifier',
-)
+export const assetIdSchema = baseIdSchema.refine(isUnreservedId, 'Reserved asset identifier')
 
 const gameIdSchema = assetIdSchema
 

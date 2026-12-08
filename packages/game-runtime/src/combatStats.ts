@@ -317,7 +317,7 @@ export class GameCombatStats implements CombatStatsService, IGameCombatStats {
 
     return entry.token
   }
-  acquire(definition: CombatDefinition): boolean {
+  acquire(definition: CombatDefinition, notify?: 'defer'): boolean {
     if (this.encounterIssue(definition)) return false
     let changed = false
 
@@ -329,7 +329,8 @@ export class GameCombatStats implements CombatStatsService, IGameCombatStats {
 
     if (changed) {
       this.versions.clear()
-      this.invalidate()
+
+      if (notify !== 'defer') this.invalidate()
     }
 
     return true

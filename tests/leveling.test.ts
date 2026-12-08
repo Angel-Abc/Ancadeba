@@ -289,6 +289,19 @@ async function setup(
 }
 
 describe('character leveling transactions', () => {
+  it('rejects invalid gain IDs, levels and amounts before exposing a saved receipt', async () => {
+    const t = await setup()
+    t.grant(25)
+    const saved = t.service().save()
+
+    for (const change of [{ id: 'missing' }, { level: 999 }, { amount: 999 }]) {
+      const altered = structuredClone(saved)
+      Object.assign(altered.player!.gains[0]!, change)
+      expect(() => t.service().restore(altered)).toThrow('Invalid saved level receipt')
+      expect(t.service().save()).toEqual(saved)
+    }
+  })
+
   it('handles exact thresholds, multiple crossed levels, capped XP and immutable read models', async () => {
     const t = await setup()
     expect(t.snapshot()).toMatchObject({

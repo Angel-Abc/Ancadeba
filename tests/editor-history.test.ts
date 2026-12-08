@@ -1,8 +1,8 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { commandSchema, createStarterProject, type EditorCommand } from '@ancadeba/editor-core'
 import { dialogueSchema, questSchema } from '@ancadeba/schemas'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
@@ -27,7 +27,7 @@ describe('saved editor history', () => {
   let base: string
 
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-editor-history-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-editor-history-'))
     workspace = await FileWorkspace.open(root)
     const documents = createStarterProject({ path: 'game', title: 'History test', description: '' })
 

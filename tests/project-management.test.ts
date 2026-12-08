@@ -1,8 +1,8 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import {
   managedProjectPathSchema,
@@ -53,7 +53,7 @@ describe('project renaming and recoverable deletion', () => {
     JSON.parse(await readFile(join(root, path, 'game.json'), 'utf8'))
 
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-project-management-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-project-management-'))
     workspace = await FileWorkspace.open(root)
     service = withWorkspace()
     await service.create({ path: 'source', title: 'Original' })

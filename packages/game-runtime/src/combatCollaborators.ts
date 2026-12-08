@@ -13,7 +13,7 @@ export interface CombatRewardService {
   ): CombatCapture | undefined
   canCommand(scene: SceneInstance, component: string, operation: RewardOperation): boolean
   execute(scene: SceneInstance, component: string, operation: RewardOperation): void
-  complete(definition: CombatDefinition): (() => void) | undefined
+  prepareVictory(definition: CombatDefinition): (() => () => void) | undefined
   text(scene: SceneInstance, component: string): string
   subscribeChanges(listener: () => void): () => void
 }
@@ -30,6 +30,6 @@ export interface CombatStatsService {
   baseSnapshot(owner: string): CombatStatsSnapshot | undefined
   encounterIssue(definition: CombatDefinition): string | undefined
   encounterVersion(definition: CombatDefinition): object | undefined
-  acquire(definition: CombatDefinition): boolean
+  acquire(definition: CombatDefinition, notify?: 'defer'): boolean
   release(encounter: string): void
 }

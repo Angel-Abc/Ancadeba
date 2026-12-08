@@ -176,8 +176,10 @@ export function applyCommand(project: ProjectSnapshot, input: EditorCommand): Co
       ...(command.characterProfile !== undefined && {
         characterProfile: command.characterProfile ?? undefined,
       }),
-      titleKey: command.titleKey ?? undefined,
-      descriptionKey: command.descriptionKey ?? undefined,
+      ...(command.titleKey !== undefined && { titleKey: command.titleKey ?? undefined }),
+      ...(command.descriptionKey !== undefined && {
+        descriptionKey: command.descriptionKey ?? undefined,
+      }),
     }
     changedFiles.push('game.json')
   } else if (command.type === 'scene.create') {
@@ -232,8 +234,10 @@ export function applyCommand(project: ProjectSnapshot, input: EditorCommand): Co
         title: command.title,
         description: command.description,
         ...(command.overlay !== undefined && { overlay: command.overlay ?? undefined }),
-        titleKey: command.titleKey ?? undefined,
-        descriptionKey: command.descriptionKey ?? undefined,
+        ...(command.titleKey !== undefined && { titleKey: command.titleKey ?? undefined }),
+        ...(command.descriptionKey !== undefined && {
+          descriptionKey: command.descriptionKey ?? undefined,
+        }),
       }
     } else {
       const screen = object(source.screen)

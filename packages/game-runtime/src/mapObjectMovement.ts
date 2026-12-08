@@ -69,26 +69,22 @@ export class MapObjectMovement {
     }
   }
 
-  present(object: MapObject): boolean {
+  present(object: MapObject, states = this.states): boolean {
     const owner = this.guardOwners.get(object)
 
-    return owner
-      ? Boolean(this.states.get(owner)?.guardPosition)
-      : !this.states.get(object)?.departed
+    return owner ? Boolean(states.get(owner)?.guardPosition) : !states.get(object)?.departed
   }
 
-  position(object: MapObject): MapPosition {
+  position(object: MapObject, states = this.states): MapPosition {
     const owner = this.guardOwners.get(object)
 
-    return (
-      (owner ? this.states.get(owner)?.guardPosition : this.states.get(object)?.position) ?? object
-    )
+    return (owner ? states.get(owner)?.guardPosition : states.get(object)?.position) ?? object
   }
 
-  canLead(object: MapObject): boolean {
+  canLead(object: MapObject, states = this.states): boolean {
     return (
       !this.guardOwners.has(object) &&
-      this.present(object) &&
+      this.present(object, states) &&
       resolveMapObject(object, this.read).visible !== false
     )
   }
@@ -516,13 +512,15 @@ export class MapObjectMovement {
         const state = this.states.get(object)
 
         if (state?.due === undefined || state.due > now) continue
+        const overdue = now - state.due
         state.due = undefined
 
         if (state.departed) {
           state.remainingMs = 0
           changed = this.returnToStart(map, object, state) || changed
         } else if (object.patrol?.trigger.type === 'timer') {
-          state.remainingMs = object.patrol.trigger.intervalMs
+          const interval = object.patrol.trigger.intervalMs
+          state.remainingMs = interval - (overdue % interval)
           changed = this.advance(map, object) || changed
         }
       }
@@ -564,7 +562,7 @@ export class MapObjectMovement {
     return Object.fromEntries(maps)
   }
 
-  restore(saved: SavedObjects): void {
+  prepareRestore(saved: SavedObjects) {
     const restored = new Map<MapObject, ObjectState>()
 
     for (const [id, entries] of Object.entries(saved)) {
@@ -615,10 +613,16 @@ export class MapObjectMovement {
       }
     }
 
-    this.states.clear()
+    return {
+      position: (object: MapObject) => this.position(object, restored),
+      canLead: (object: MapObject) => this.canLead(object, restored),
+      commit: () => {
+        this.states.clear()
 
-    for (const [object, state] of restored) this.states.set(object, state)
-    this.syncTimers()
+        for (const [object, state] of restored) this.states.set(object, state)
+        this.syncTimers()
+      },
+    }
   }
 
   dispose(): void {

@@ -35,13 +35,10 @@ class Storage implements EditorDraftStorage {
 
 function snapshot(path = 'demo', savedAt = 1): EditorDraft {
   return {
-    version: 1,
+    version: 2,
     path,
     savedAt,
-    base: inspectProject({
-      revision: 'one',
-      documents: createStarterProject({ path: 'demo', title: 'Demo', description: '' }),
-    }),
+    revision: 'one',
     selection: 'game',
     drafts: { text: { text: 'Unfinished story' } },
   }
@@ -105,7 +102,10 @@ function harness(storage = new Storage(), session = 'tab') {
 
   const state: ProjectEditorState = {
     path: draft.path,
-    view: draft.base,
+    view: inspectProject({
+      revision: draft.revision,
+      documents: createStarterProject({ path: 'demo', title: 'Demo', description: '' }),
+    }),
     busy: false,
     conflict: false,
     changedElsewhere: false,
@@ -158,12 +158,12 @@ describe('local editor draft storage', () => {
     const storage = new Storage()
     const store = new EditorDraftStore(() => storage, 'valid')
     store.write(snapshot())
-    storage.setItem('ancadeba.editor.draft.v1:demo:bad', '{')
+    storage.setItem('ancadeba.editor.draft.v2:demo:bad', '{')
     storage.setItem(
-      'ancadeba.editor.draft.v1:demo:old',
-      JSON.stringify({ ...snapshot(), version: 2 }),
+      'ancadeba.editor.draft.v2:demo:old',
+      JSON.stringify({ ...snapshot(), version: 1 }),
     )
-    expect(store.latest('demo')?.draft.base.revision).toBe('one')
+    expect(store.latest('demo')?.draft.revision).toBe('one')
     expect(storage.length).toBe(3)
   })
 })

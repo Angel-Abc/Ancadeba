@@ -486,7 +486,7 @@ export function bindAssetsPanel(
 
       const image = definitions.images[selected]
 
-      if (image && !dirty.has('asset-image')) {
+      if (image && !navigationKey.startsWith('import:') && !dirty.has('asset-image')) {
         set('asset-image-id', selected)
         set('asset-source', image.source)
         set('asset-format', image.format)

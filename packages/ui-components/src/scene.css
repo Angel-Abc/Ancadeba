@@ -785,6 +785,7 @@
   display: block;
   font-size: 0.9em;
 }
+.ancadeba-status-effect-description[hidden],
 .ancadeba-status-panel [hidden] {
   display: none;
 }

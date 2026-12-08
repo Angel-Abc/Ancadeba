@@ -1,8 +1,8 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import {
   applyCommand,
   createStarterProject,
@@ -517,7 +517,7 @@ describe('scene management persistence and API', () => {
   let fetcher: typeof fetch
 
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-scene-management-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-scene-management-'))
     workspace = await FileWorkspace.open(root)
 
     for (const [file, data] of Object.entries(project().documents))

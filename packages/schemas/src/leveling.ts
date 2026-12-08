@@ -1,3 +1,4 @@
+import { isUnreservedId } from './gameId.js'
 import { z } from 'zod'
 import { gameIdSchema } from './game.js'
 import { gameBindingSchema } from './bindings.js'
@@ -12,11 +13,7 @@ import type { SceneDefinition } from './scene.js'
 
 export const levelingFieldSchema = gameBindingSchema.safeExtend({
   source: z.literal('game.state'),
-  path: z
-    .array(
-      gameIdSchema.refine((value) => !['__proto__', 'constructor', 'prototype'].includes(value)),
-    )
-    .min(1),
+  path: z.array(gameIdSchema.refine(isUnreservedId)).min(1),
 })
 
 export const levelGainSchema = z

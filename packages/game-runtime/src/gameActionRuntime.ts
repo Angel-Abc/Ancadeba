@@ -6,7 +6,12 @@ import { GameItemUse } from './itemUse.js'
 import { GameLeveling } from './leveling.js'
 import { GameCombatStats } from './combatStats.js'
 import { GameCombatRewards } from './combatRewards.js'
-import type { ILogger, IMonotonicClock, ITaskScheduler } from '@ancadeba/utilities'
+import {
+  runCleanups,
+  type ILogger,
+  type IMonotonicClock,
+  type ITaskScheduler,
+} from '@ancadeba/utilities'
 import { ActionProcessor } from './actionProcessor.js'
 import type { GameRules } from './actions.js'
 import { gameplayLifecycle } from './gameplayLifecycle.js'
@@ -77,11 +82,12 @@ export class GameActionRuntime implements IGameRuntime {
     | 'playerLeash'
     | 'leveling'
     | 'messageHistory'
+    | 'worldActions'
     | 'worldSchedules'
     | 'loot'
   > {
     return {
-      worldSchedules: this.actions.saveWorldSchedules(),
+      ...this.actions.saveWorldSchedules(),
       loot: this.loot?.save(),
       combat: this.combat?.save() ?? {},
       rewards: this.combatRewards?.save() ?? {},
@@ -114,7 +120,7 @@ export class GameActionRuntime implements IGameRuntime {
       (!this.dialogue && Object.keys(save.dialogue).length)
     )
       throw new Error('Incompatible saved story')
-    this.actions.restoreProgression(save.progression, save.worldSchedules)
+    this.actions.restoreProgression(save.progression, save.worldSchedules, save.worldActions)
 
     if (Boolean(this.loot) !== Boolean(save.loot)) throw new Error('Incompatible saved loot state')
 
@@ -153,207 +159,208 @@ export class GameActionRuntime implements IGameRuntime {
     scheduler = this.timing
     clock = this.timing
     this.timers = new TimerService(messages, scheduler, clock, allocateTimerId)
-    this.bindings = new GameBindings(
-      {
-        state: () => game.state,
-        quests: () => this.quests?.bindingValues,
-        progression: () => this.actions.progression,
-        leveling: () => this.leveling?.bindingValues,
-        combatStats: () => this.combatStats?.bindingValues,
-      },
-      messages,
-    )
-
-    const readObjectState = (path: readonly string[]) => {
-      const result = this.bindings.read({ source: 'game.state', path })
-
-      return result.status === 'resolved' ? result.value : undefined
-    }
-
-    const prepareProgression = (cost: number): PreparedProgression => {
-      const prepared = this.actions.prepareProgression(cost)
-
-      return {
-        ...prepared,
-        commit: () => {
-          prepared.commit()
-          // Clock projection is part of the commit and never notifies observers by itself.
-          updateAuthoredClock?.(prepared.progression.worldTimeMs)
-        },
-      }
-    }
-
-    const requestMapAction = (
-      scene: SceneInstance,
-      mapView: string,
-      action: string,
-      payload: unknown,
-    ) => {
-      const map = this.mapMovement?.getMap(scene, mapView)
-      this.actions.requestScoped(
-        action,
-        payload,
-        () =>
-          !scene.disposed &&
-          lifecycle?.activeScene === scene &&
-          this.mapMovement?.getMap(scene, mapView) === map,
-      )
-    }
-
-    this.mapMovement = lifecycle
-      ? new GameMapMovement(
-          lifecycle,
-          this.timing,
-          game,
-          rules.turns !== undefined,
-          (scene, mapView, trigger) =>
-            requestMapAction(
-              scene,
-              mapView,
-              trigger.action,
-              Object.freeze({
-                scene: scene.data.id,
-                mapView,
-                trigger: trigger.id,
-                x: trigger.x,
-                y: trigger.y,
-              }),
-            ),
-          {
-            read: readObjectState,
-            subscribe: (listener) => this.bindings.subscribeChanges(listener),
-          },
-          (cost) => {
-            if (!this.isRunning()) return
-
-            try {
-              return prepareProgression(cost)
-            } catch (error) {
-              logger.error('MapMovement', 'Movement progression could not be prepared', error)
-
-              return undefined
-            }
-          },
-          requestMapAction,
-        )
-      : undefined
-    this.mapObjects =
-      lifecycle && this.mapMovement
-        ? new GameMapObjects(
-            lifecycle,
-            this.mapMovement,
-            (action, payload, isCurrent) => {
-              this.actions.requestScoped(action, payload, isCurrent)
-            },
-            readObjectState,
-          )
-        : undefined
-
-    const statState: IStateTransactions | undefined = stateTransactions
-      ? {
-          prepare: (writes) =>
-            this.combatStats
-              ? this.combatStats.prepareState(writes)
-              : stateTransactions.prepare(writes),
-        }
-      : undefined
-
-    this.leveling = new GameLeveling(game, this.bindings, statState, () =>
-      this.bindings.invalidate(),
-    )
-    const numericState = game.data.leveling?.size ? this.leveling : statState
-    this.combatStats = new GameCombatStats(game, this.bindings, stateTransactions, () =>
-      this.bindings.invalidate(),
-    )
-    this.leveling.setHealthBonus((path) => this.combatStats.healthBonus(path))
-    this.nearby = lifecycle ? new GameNearbyContext(lifecycle, this.bindings) : undefined
-    this.inventorySelection = lifecycle
-      ? new GameInventoryContext(lifecycle, game.inventory)
-      : undefined
-    this.equipment =
-      lifecycle && this.inventorySelection
-        ? new GameEquipment(lifecycle, this.inventorySelection, game.inventory, this.combatStats)
-        : undefined
-    this.trading =
-      lifecycle && this.inventorySelection
-        ? new GameTrading(
-            lifecycle,
-            this.inventorySelection,
-            game.inventory,
-            this.bindings,
-            numericState,
-            () => this.bindings.invalidate(),
-          )
-        : undefined
-    this.combatRewards = lifecycle
-      ? new GameCombatRewards(
-          game,
-          lifecycle,
-          this.bindings,
-          numericState,
-          game.inventory,
-          this.inventorySelection,
-          () => this.bindings.invalidate(),
-        )
-      : undefined
-    this.itemUse =
-      lifecycle &&
-      this.inventorySelection &&
-      Object.values(game.data.inventory?.itemTypes ?? {}).some((item) => item.use)
-        ? new GameItemUse(
-            lifecycle,
-            this.inventorySelection,
-            game.inventory,
-            this.bindings,
-            numericState,
-            () => this.combat,
-            messages,
-            () => this.bindings.invalidate(),
-          )
-        : undefined
-    this.quests =
-      sceneLifecycle && (game.data.quests?.size || game.data.dialogues?.size)
-        ? new GameQuests(
-            game,
-            sceneLifecycle,
-            this.bindings,
-            numericState,
-            storyState,
-            messages,
-            () => this.bindings.invalidate(),
-          )
-        : undefined
-    this.dialogue =
-      lifecycle && this.nearby && this.quests
-        ? new GameDialogue(
-            game,
-            lifecycle,
-            this.nearby,
-            this.bindings,
-            this.quests,
-            messages,
-            history,
-          )
-        : undefined
-    this.actionBar = sceneLifecycle
-      ? new GameActionBar(
-          sceneLifecycle,
-          game.inventory,
-          this.mapMovement,
-          this.nearby,
-          this.inventorySelection,
-          this.equipment,
-          this.trading,
-          () => this.combat,
-          () => this.itemUse,
-          () => this.dialogue,
-          () => this.quests,
-          this.mapObjects,
-          (action, payload) => this.actions.requestSceneAction(action, payload),
-        )
-      : undefined
 
     try {
+      this.bindings = new GameBindings(
+        {
+          state: () => game.state,
+          quests: () => this.quests?.bindingValues,
+          progression: () => this.actions.progression,
+          leveling: () => this.leveling?.bindingValues,
+          combatStats: () => this.combatStats?.bindingValues,
+        },
+        messages,
+      )
+
+      const readObjectState = (path: readonly string[]) => {
+        const result = this.bindings.read({ source: 'game.state', path })
+
+        return result.status === 'resolved' ? result.value : undefined
+      }
+
+      const prepareProgression = (cost: number): PreparedProgression => {
+        const prepared = this.actions.prepareProgression(cost)
+
+        return {
+          ...prepared,
+          commit: () => {
+            prepared.commit()
+            // Clock projection is part of the commit and never notifies observers by itself.
+            updateAuthoredClock?.(prepared.progression.worldTimeMs)
+          },
+        }
+      }
+
+      const requestMapAction = (
+        scene: SceneInstance,
+        mapView: string,
+        action: string,
+        payload: unknown,
+      ) => {
+        const map = this.mapMovement?.getMap(scene, mapView)
+        this.actions.requestScoped(
+          action,
+          payload,
+          () =>
+            !scene.disposed &&
+            lifecycle?.activeScene === scene &&
+            this.mapMovement?.getMap(scene, mapView) === map,
+        )
+      }
+
+      this.mapMovement = lifecycle
+        ? new GameMapMovement(
+            lifecycle,
+            this.timing,
+            game,
+            rules.turns !== undefined,
+            (scene, mapView, trigger) =>
+              requestMapAction(
+                scene,
+                mapView,
+                trigger.action,
+                Object.freeze({
+                  scene: scene.data.id,
+                  mapView,
+                  trigger: trigger.id,
+                  x: trigger.x,
+                  y: trigger.y,
+                }),
+              ),
+            {
+              read: readObjectState,
+              subscribe: (listener) => this.bindings.subscribeChanges(listener),
+            },
+            (cost) => {
+              if (!this.isRunning()) return
+
+              try {
+                return prepareProgression(cost)
+              } catch (error) {
+                logger.error('MapMovement', 'Movement progression could not be prepared', error)
+
+                return undefined
+              }
+            },
+            requestMapAction,
+          )
+        : undefined
+      this.mapObjects =
+        lifecycle && this.mapMovement
+          ? new GameMapObjects(
+              lifecycle,
+              this.mapMovement,
+              (action, payload, isCurrent) => {
+                this.actions.requestScoped(action, payload, isCurrent)
+              },
+              readObjectState,
+            )
+          : undefined
+
+      const statState: IStateTransactions | undefined = stateTransactions
+        ? {
+            prepare: (writes) =>
+              this.combatStats
+                ? this.combatStats.prepareState(writes)
+                : stateTransactions.prepare(writes),
+          }
+        : undefined
+
+      this.leveling = new GameLeveling(game, this.bindings, statState, () =>
+        this.bindings.invalidate(),
+      )
+      const numericState = game.data.leveling?.size ? this.leveling : statState
+      this.combatStats = new GameCombatStats(game, this.bindings, stateTransactions, () =>
+        this.bindings.invalidate(),
+      )
+      this.leveling.setHealthBonus((path) => this.combatStats.healthBonus(path))
+      this.nearby = lifecycle ? new GameNearbyContext(lifecycle, this.bindings) : undefined
+      this.inventorySelection = lifecycle
+        ? new GameInventoryContext(lifecycle, game.inventory)
+        : undefined
+      this.equipment =
+        lifecycle && this.inventorySelection
+          ? new GameEquipment(lifecycle, this.inventorySelection, game.inventory, this.combatStats)
+          : undefined
+      this.trading =
+        lifecycle && this.inventorySelection
+          ? new GameTrading(
+              lifecycle,
+              this.inventorySelection,
+              game.inventory,
+              this.bindings,
+              numericState,
+              () => this.bindings.invalidate(),
+            )
+          : undefined
+      this.combatRewards = lifecycle
+        ? new GameCombatRewards(
+            game,
+            lifecycle,
+            this.bindings,
+            numericState,
+            game.inventory,
+            this.inventorySelection,
+            () => this.bindings.invalidate(),
+          )
+        : undefined
+      this.itemUse =
+        lifecycle &&
+        this.inventorySelection &&
+        Object.values(game.data.inventory?.itemTypes ?? {}).some((item) => item.use)
+          ? new GameItemUse(
+              lifecycle,
+              this.inventorySelection,
+              game.inventory,
+              this.bindings,
+              numericState,
+              () => this.combat,
+              messages,
+              () => this.bindings.invalidate(),
+            )
+          : undefined
+      this.quests =
+        sceneLifecycle && (game.data.quests?.size || game.data.dialogues?.size)
+          ? new GameQuests(
+              game,
+              sceneLifecycle,
+              this.bindings,
+              numericState,
+              storyState,
+              messages,
+              () => this.bindings.invalidate(),
+            )
+          : undefined
+      this.dialogue =
+        lifecycle && this.nearby && this.quests
+          ? new GameDialogue(
+              game,
+              lifecycle,
+              this.nearby,
+              this.bindings,
+              this.quests,
+              messages,
+              history,
+            )
+          : undefined
+      this.actionBar = sceneLifecycle
+        ? new GameActionBar(
+            sceneLifecycle,
+            game.inventory,
+            this.mapMovement,
+            this.nearby,
+            this.inventorySelection,
+            this.equipment,
+            this.trading,
+            () => this.combat,
+            () => this.itemUse,
+            () => this.dialogue,
+            () => this.quests,
+            this.mapObjects,
+            (action, payload) => this.actions.requestSceneAction(action, payload),
+          )
+        : undefined
+
       this.actions = new ActionProcessor(
         rules,
         messages,
@@ -382,26 +389,16 @@ export class GameActionRuntime implements IGameRuntime {
             this.leveling,
             this.combatStats,
             game.inventory,
+            game,
           )
         : undefined
     } catch (error) {
-      this.dialogue?.dispose()
-      this.quests?.dispose()
-      this.itemUse?.dispose()
-      this.actionBar?.dispose()
-      this.combat?.dispose()
-      this.combatRewards?.dispose()
-      this.leveling.dispose()
-      this.combatStats.dispose()
-      this.trading?.dispose()
-      this.equipment?.dispose()
-      this.inventorySelection?.dispose()
-      this.nearby?.dispose()
-      this.bindings.dispose()
-      this.mapMovement?.dispose()
-      this.mapObjects?.dispose()
-      this.timers.dispose()
-      messages.dispose()
+      try {
+        this.dispose()
+      } catch (cleanup) {
+        throw new AggregateError([error, cleanup], 'Game runtime initialization failed')
+      }
+
       throw error
     }
   }
@@ -419,32 +416,29 @@ export class GameActionRuntime implements IGameRuntime {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
-    this.timing.dispose()
-    this.dialogue?.dispose()
-    this.quests?.dispose()
-    this.itemUse?.dispose()
-    this.actionBar?.dispose()
-    this.combat?.dispose()
-    this.combatRewards?.dispose()
-    this.leveling.dispose()
-    this.combatStats.dispose()
-    this.trading?.dispose()
-    this.equipment?.dispose()
-    this.inventorySelection?.dispose()
-    this.nearby?.dispose()
-    this.mapMovement?.dispose()
-    this.mapObjects?.dispose()
-    this.bindings.dispose()
 
-    try {
-      this.actions.dispose()
-    } finally {
-      try {
-        this.timers.dispose()
-      } finally {
-        this.messages.dispose()
-        this.onDispose()
-      }
-    }
+    const services = [
+      this.timing,
+      this.dialogue,
+      this.quests,
+      this.itemUse,
+      this.actionBar,
+      this.combat,
+      this.combatRewards,
+      this.leveling,
+      this.combatStats,
+      this.trading,
+      this.equipment,
+      this.inventorySelection,
+      this.nearby,
+      this.mapMovement,
+      this.mapObjects,
+      this.bindings,
+      this.actions,
+      this.timers,
+      this.messages,
+    ]
+
+    runCleanups([...services.map((service) => () => service?.dispose()), this.onDispose])
   }
 }

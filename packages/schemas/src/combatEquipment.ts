@@ -1,14 +1,9 @@
+import { combatIdSchema as id } from './combatId.js'
 import { combatPassiveReferencesSchema } from './combatPassiveReferences.js'
 import { z } from 'zod'
 import type { InventoryDefinition } from './inventory.js'
-import { bindingAliasSchema } from './bindings.js'
 import { combatDamageDefensesSchema } from './combatDamage.js'
 import { combatRestrictionFields } from './combatRestrictions.js'
-
-const id = bindingAliasSchema.refine(
-  (value) => !['__proto__', 'constructor', 'prototype'].includes(value),
-  'Reserved combat identifier',
-)
 
 export const combatResourceGainModifierSchema = z.object({
   flat: z.number().int().safe().optional(),

@@ -16,6 +16,7 @@
     "@ancadeba/utilities": "workspace:*"
   },
   "devDependencies": {
+    "@ancadeba/editor-core": "workspace:*",
     "mrmime": "2.0.1"
   }
 }

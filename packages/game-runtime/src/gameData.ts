@@ -61,6 +61,7 @@ import {
   ruleFile,
   validateRuleSources,
   scriptedMapObjects,
+  getMapPotentialMovementCostMs,
   resolveMapView,
   mapVisualIssues,
   actionBarIssues,
@@ -669,8 +670,8 @@ export function assembleGameData(
             ? view.followPlayer && maps.get(component.location.map)
             : view.map)
 
-        if (!map || x >= map.width || y >= map.height)
-          throw new Error(`Save point ${component.id} is outside its map`)
+        if (!map || getMapPotentialMovementCostMs(map, { x, y }, { scriptedObjects }) === undefined)
+          throw new Error(`Save point ${component.id} requires a reachable map tile`)
       }
     }
 

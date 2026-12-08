@@ -550,6 +550,14 @@ describe('map editor pages', () => {
 })
 
 describe('map drafts', () => {
+  it('preserves the map when a smaller grid would strand an entry trigger', () => {
+    const draft = new MapDraft()
+    draft.data.entryTriggers = [{ id: 'exit', action: 'travel', x: 2, y: 1 }]
+    const before = structuredClone(draft.data)
+    expect(() => draft.resize(2, 2, 'ground')).toThrow('cropFeatures')
+    expect(draft.data).toEqual(before)
+  })
+
   it('paints a detached map, resizes without sharing rows, and replaces terrain before removing it', () => {
     const original = new MapDraft().data
     const draft = new MapDraft(original)

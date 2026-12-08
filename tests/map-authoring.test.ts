@@ -1,6 +1,6 @@
+import { tmpdir } from 'node:os'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import { GameLoader } from '@ancadeba/game-runtime'
 import { JsonResourceLoader, type ILogger } from '@ancadeba/utilities'
@@ -38,7 +38,7 @@ describe('map authoring persistence', () => {
   let workspace: FileWorkspace
   let service: EditorProjectService
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-map-authoring-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-map-authoring-'))
     workspace = await FileWorkspace.open(root)
     service = new EditorProjectService(
       new WorkspaceProjectRepository(workspace),
@@ -580,6 +580,8 @@ describe('map authoring persistence', () => {
       Buffer.from(await workspace.read('game/maps/garden.json')).toString(),
     )
 
+    extended.tilesets.nature.margin = 0
+    extended.tilesets.nature.spacing = 0
     extended.tilesets.nature.extension = 'tileset'
     extended.terrain.grass.tile.extension = 'terrain tile'
     await workspace.write('game/maps/garden.json', Buffer.from(JSON.stringify(extended)))
@@ -592,6 +594,8 @@ describe('map authoring persistence', () => {
       Buffer.from(await workspace.read('game/maps/garden.json')).toString(),
     )
 
+    expect(persisted.tilesets.nature).not.toHaveProperty('margin')
+    expect(persisted.tilesets.nature).not.toHaveProperty('spacing')
     expect(persisted.tilesets.nature.extension).toBe('tileset')
     expect(persisted.terrain.grass.tile.extension).toBe('terrain tile')
     await restore('undo')

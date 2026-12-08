@@ -6,6 +6,7 @@ import {
   combatSourceSchema,
   resolveCombatSource,
   moveStatusIds,
+  statusDependencyIds,
   inventorySchema,
   inventoryFile,
   mergeInventorySources,
@@ -143,7 +144,7 @@ export function editCombatLibrary(
   const dependencies =
     command.kind === 'moves'
       ? moveStatusIds(libraries.get(library)!.moves[id]!)
-      : (libraries.get(library)!.statuses[id]!.statusImmunities ?? [])
+      : statusDependencyIds(libraries.get(library)!.statuses[id]!)
 
   if (command.kind === 'moves' || dependencies.length) {
     const rawReferences = Array.isArray(previous.sharedStatuses)

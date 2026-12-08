@@ -1,5 +1,6 @@
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import { EditorCoordinator } from '../apps/editor-server/src/editorCoordinator.js'
 import {
@@ -28,7 +29,7 @@ describe('project history path identity', () => {
     service.restore({ path, direction, expectedRevision: (await service.inspect(path)).revision })
 
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-history-paths-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-history-paths-'))
     workspace = await FileWorkspace.open(root)
     service = createService(workspace)
     await service.create({ path: 'game', title: 'Original' })

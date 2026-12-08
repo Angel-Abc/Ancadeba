@@ -1,5 +1,5 @@
+import { combatIdSchema as id } from './combatId.js'
 import { z } from 'zod'
-import { bindingAliasSchema } from './bindings.js'
 import { translationKeySchema } from './languages.js'
 import {
   combatEnemyAISchema,
@@ -8,11 +8,6 @@ import {
 } from './combatEnemyAI.js'
 import { cloneCombatRules } from './combatRulesets.js'
 import { bindCombatCondition } from './combatConditions.js'
-
-const id = bindingAliasSchema.refine(
-  (value) => !['__proto__', 'constructor', 'prototype'].includes(value),
-  'Reserved combat identifier',
-)
 
 export const combatAIProfileSchema = z.object({
   label: z.string().default(''),

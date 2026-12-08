@@ -16,7 +16,12 @@ export default defineConfig({
     singleQuote: true,
     semi: false,
     endOfLine: 'lf',
-    ignorePatterns: ['**/dist/**', 'coverage/**', 'pnpm-lock.yaml', 'tools/oxlint/anti-slop/**'],
+    ignorePatterns: [
+      '**/dist/**',
+      'coverage/**',
+      'pnpm-lock.yaml',
+      'tools/oxlint/anti-slop/vendor/**',
+    ],
   },
   lint: {
     plugins: ['typescript'],
@@ -25,7 +30,7 @@ export default defineConfig({
       typeCheck: true,
       reportUnusedDisableDirectives: 'error',
     },
-    ignorePatterns: ['**/dist/**', 'coverage/**', 'tools/oxlint/anti-slop/**'],
+    ignorePatterns: ['**/dist/**', 'coverage/**', 'tools/oxlint/anti-slop/vendor/**'],
     jsPlugins: [{ name: 'anti-slop', specifier: './tools/oxlint/anti-slop/index.ts' }],
     // Preserve boundary parsing and dynamic JSON contracts; enforce type evidence and spacing.
     rules: {

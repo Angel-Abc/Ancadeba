@@ -1,6 +1,6 @@
+import { tmpdir } from 'node:os'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import { FileWorkspace } from '../apps/editor-server/src/workspace.js'
 
@@ -8,7 +8,7 @@ describe('atomic workspace saves', () => {
   let root: string
 
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-workspace-save-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-workspace-save-'))
   })
 
   afterEach(async () => {

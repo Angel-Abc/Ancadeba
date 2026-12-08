@@ -1,5 +1,6 @@
 import {
   arithmeticOperations,
+  bindingAliasSchema,
   isMapEncounterGuard,
   ruleStateType,
   type GameRulesDefinition,
@@ -469,7 +470,11 @@ export function rulesDefinitionForm(
   const addAction = button(t('rules.addAction'), () => {
     const id = newId.value.trim()
 
-    if (!/^[a-zA-Z0-9_-]+$/.test(id) || Object.hasOwn(rules.actions, id)) {
+    if (
+      !bindingAliasSchema.safeParse(id).success ||
+      id === '__proto__' ||
+      Object.hasOwn(rules.actions, id)
+    ) {
       newId.setCustomValidity(t('rules.invalidActionId'))
       newId.reportValidity()
 

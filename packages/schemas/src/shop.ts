@@ -5,16 +5,20 @@ import type { GameBindingDefinition } from './bindings.js'
 
 export function shopBindings(
   shop: ShopComponentDefinition,
-): { binding: GameBindingDefinition; balance: boolean }[] {
+): { binding: GameBindingDefinition; balance: boolean; path: string[] }[] {
   return [
-    { binding: shop.playerBalance, balance: true },
+    { binding: shop.playerBalance, balance: true, path: ['playerBalance'] },
     ...(shop.merchantFunds.type === 'finite'
-      ? [{ binding: shop.merchantFunds.balance, balance: true }]
+      ? [{ binding: shop.merchantFunds.balance, balance: true, path: ['merchantFunds', 'balance'] }]
       : []),
-    ...Object.values(shop.prices).flatMap((prices) =>
-      [prices.buy, prices.sell].flatMap((value) =>
-        typeof value === 'object' ? [{ binding: value, balance: false }] : [],
-      ),
+    ...Object.entries(shop.prices).flatMap(([item, prices]) =>
+      (['buy', 'sell'] as const).flatMap((side) => {
+        const binding = prices[side]
+
+        return typeof binding === 'object'
+          ? [{ binding, balance: false, path: ['prices', item, side] }]
+          : []
+      }),
     ),
   ]
 }
@@ -30,7 +34,7 @@ export function shopIssues(
     if (!inventory || !Object.hasOwn(inventory.itemTypes, type))
       issues.push({ path: ['prices', type], message: `Unknown shop item type: ${type}` })
 
-  for (const { binding, balance } of shopBindings(shop)) {
+  for (const { binding, balance, path } of shopBindings(shop)) {
     if (binding.source !== 'game.state') continue
 
     const field = rules?.state.find(
@@ -40,11 +44,12 @@ export function shopIssues(
     if (
       !field ||
       typeof field.value !== 'number' ||
-      (balance && (!Number.isSafeInteger(field.value) || field.value < 0))
+      !Number.isSafeInteger(field.value) ||
+      field.value < 0
     )
       issues.push({
-        path: [balance ? 'balances' : 'prices'],
-        message: `Shop bindings require a declared numeric field${balance ? ' with a nonnegative whole-number balance' : ''}: ${binding.path.join('.')}`,
+        path,
+        message: `Shop ${balance ? 'balance' : 'price'} requires a declared nonnegative safe integer: ${binding.path.join('.')}`,
       })
   }
 

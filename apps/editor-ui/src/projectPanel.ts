@@ -1,3 +1,4 @@
+import { runCleanups } from '@ancadeba/utilities'
 import { bindProjectTasks } from './projectTasks.js'
 import { createProjectSections } from './projectSectionComposition.js'
 import {
@@ -919,11 +920,13 @@ export function bindProjectPanel(
     !hasDrafts() || (confirmDiscardDrafts?.() ?? confirmation.ask(t('project.discardDrafts')))
 
   async function afterDiscard(proceed: () => void): Promise<void> {
+    const path = loadedPath
+    const revision = view?.revision
     const allowed = allowDiscard()
 
     if (allowed !== true && !(await allowed)) return
 
-    if (!busy) proceed()
+    if (!busy && path === loadedPath && revision === view?.revision) proceed()
   }
 
   draftRecovery = bindEditorDraftRecovery(
@@ -933,10 +936,10 @@ export function bindProjectPanel(
     () =>
       view
         ? {
-            version: 1,
+            version: 2,
             path: loadedPath,
             savedAt: dependencies.now(),
-            base: view,
+            revision: view.revision,
             selection: selection.key,
             drafts: captureEditorDrafts(root),
           }
@@ -944,8 +947,9 @@ export function bindProjectPanel(
     hasDrafts,
     confirmation.ask,
     (draft) => {
-      controller.recoverDrafts(draft.base)
-      selection = flattenProjectTree(buildProjectTree(draft.base, t, sections)).find(
+      if (!view || loadedPath !== draft.path) throw new Error(t('project.changed'))
+      controller.recoverDrafts(draft.revision)
+      selection = flattenProjectTree(buildProjectTree(view, t, sections)).find(
         (node) => node.key === draft.selection,
       ) ?? { key: 'game', section: 'game', kind: 'section', label: t('project.properties') }
       showSelection()
@@ -1039,22 +1043,22 @@ export function bindProjectPanel(
     hasDrafts,
     confirm: confirmation.ask,
     dispose() {
-      confirmation.cancel()
-      management?.dispose()
-      disposeTasks?.()
-      archivePanel?.dispose()
-      draftRecovery?.dispose()
-      registry.dispose()
-      discovery?.abort()
-      controller.dispose()
-
-      tree?.dispose()
-      inspectorActions?.dispose()
-      rail?.dispose()
-      pendingSaves?.dispose()
-      unsubscribeLanguage?.()
-
-      for (const remove of listeners) remove()
+      runCleanups([
+        () => confirmation.cancel(),
+        () => management?.dispose(),
+        () => disposeTasks?.(),
+        () => archivePanel?.dispose(),
+        () => draftRecovery?.dispose(),
+        () => registry.dispose(),
+        () => discovery?.abort(),
+        () => controller.dispose(),
+        () => tree?.dispose(),
+        () => inspectorActions?.dispose(),
+        () => rail?.dispose(),
+        () => pendingSaves?.dispose(),
+        () => unsubscribeLanguage?.(),
+        ...listeners.splice(0),
+      ])
     },
   }
 }

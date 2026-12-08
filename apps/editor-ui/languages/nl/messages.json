@@ -514,6 +514,7 @@
   "maps.discard": "Kaartwijzigingen verwerpen",
   "maps.delete": "Kaart verwijderen",
   "maps.deleteConfirm": "Kaart {id} verwijderen? Kaarten die door scènes worden gebruikt kunnen niet worden verwijderd. Een geslaagde verwijdering kan ongedaan worden gemaakt.",
+  "maps.cropFeatures": "Verplaats of verwijder deze objecten, patrouilleroutes of triggers voordat je de kaart verkleint: {features}.",
   "maps.cropConfirm": "Kaart verkleinen? Tegels buiten de nieuwe afmetingen worden uit dit concept verwijderd.",
   "maps.fill": "Kaart vullen met gekozen terrein",
   "maps.fillConfirm": "Alle tegels in dit concept vervangen door {terrain}?",

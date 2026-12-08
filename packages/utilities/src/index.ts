@@ -1,3 +1,5 @@
+export { runCleanups } from './cleanup.js'
+
 export { formatMessageForConsole } from './formatters/formatMessage.js'
 
 export { Container } from './ioc/container.js'

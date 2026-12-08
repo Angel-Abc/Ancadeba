@@ -176,10 +176,13 @@ export function editItems(
       ...previous,
       ...component,
       ...(component.type === 'item-details' ? { equipment: component.equipment } : {}),
+      ...(component.type !== 'inventory' ? { showCombatStats: component.showCombatStats } : {}),
       labelKey: component.labelKey,
       placement: { ...object(previous.placement), ...component.placement },
       ...(component.type === 'item-details' ? { emptyTextKey: component.emptyTextKey } : {}),
-      ...(component.type === 'inventory' ? { descriptionTarget: component.descriptionTarget } : {}),
+      ...(component.type === 'inventory'
+        ? { descriptionTarget: component.descriptionTarget, readOnly: component.readOnly }
+        : {}),
     }
 
     if (index < 0) components.push(next)

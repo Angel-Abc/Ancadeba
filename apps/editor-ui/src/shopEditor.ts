@@ -195,11 +195,19 @@ export function bindShopEditor(
   registerEditorDraft(
     root,
     'shop',
-    z.object({
-      sceneId: z.string(),
-      draft: shopComponentSchema.optional(),
-      panels: z.array(inventoryComponentSchema),
-    }),
+    z
+      .object({
+        sceneId: z.string(),
+        draft: shopComponentSchema.optional(),
+        panels: z.array(inventoryComponentSchema),
+      })
+      .refine(
+        ({ draft, panels }) =>
+          !draft ||
+          (panels.length === 2 &&
+            panels[0]?.id === draft.playerInventory &&
+            panels[1]?.id === draft.merchantInventory),
+      ),
     () => (dirty ? { sceneId, draft, panels } : undefined),
     (saved) => {
       sceneId = saved.sceneId

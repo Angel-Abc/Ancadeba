@@ -92,6 +92,7 @@ export function editShop(
         ...panel,
         labelKey: panel.labelKey,
         descriptionTarget: panel.descriptionTarget,
+        readOnly: panel.readOnly,
         placement: { ...object(previous.placement), ...panel.placement },
       }
 

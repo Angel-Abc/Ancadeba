@@ -73,10 +73,18 @@ export function bindProjectForms(
       control.setAttribute('aria-pressed', String(control.dataset.projectView === tab))
   }
 
+  const listeners: (() => void)[] = []
+
+  const on = (element: EventTarget, event: string, listener: EventListener, capture = false) => {
+    element.addEventListener(event, listener, capture)
+    listeners.push(() => element.removeEventListener(event, listener, capture))
+  }
+
   if (general) {
     for (const control of viewButtons)
-      control.addEventListener('click', () => showTab(control.dataset.projectView ?? 'general'))
-    metadata.addEventListener(
+      on(control, 'click', () => showTab(control.dataset.projectView ?? 'general'))
+    on(
+      metadata,
       'invalid',
       (event) => {
         if (!(event.target instanceof Node)) return
@@ -98,13 +106,6 @@ export function bindProjectForms(
 
   const set = (id: string, value: string | number) => {
     find<HTMLInputElement>(id).value = String(value)
-  }
-
-  const listeners: (() => void)[] = []
-
-  const on = (element: EventTarget, event: string, listener: EventListener) => {
-    element.addEventListener(event, listener)
-    listeners.push(() => element.removeEventListener(event, listener))
   }
 
   const sceneViews = root.querySelector<HTMLElement>('#scene-views')

@@ -1,12 +1,7 @@
+import { combatIdSchema as id } from './combatId.js'
 import { combatScenarioRichAssertionSchemas } from './combatScenarioAssertions.js'
 import { z } from 'zod'
-import { bindingAliasSchema } from './bindings.js'
 import { combatSimulationLoadoutSchema } from './combatEquipment.js'
-
-const id = bindingAliasSchema.refine(
-  (value) => !['__proto__', 'constructor', 'prototype'].includes(value),
-  'Reserved combat identifier',
-)
 
 const amount = z.number().int().nonnegative().safe()
 const comparison = { operator: z.enum(['eq', 'gte', 'lte', 'gt', 'lt']), value: amount }

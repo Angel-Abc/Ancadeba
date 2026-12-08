@@ -514,6 +514,7 @@
   "maps.discard": "Discard map draft",
   "maps.delete": "Delete map",
   "maps.deleteConfirm": "Delete map {id}? Maps used by scenes cannot be deleted. You can undo a successful deletion.",
+  "maps.cropFeatures": "Move or remove these objects, patrol routes or entry triggers before cropping: {features}.",
   "maps.cropConfirm": "Reduce the map size? Tiles outside the new dimensions will be removed from this draft.",
   "maps.fill": "Fill map with selected terrain",
   "maps.fillConfirm": "Replace every tile in this draft with {terrain}?",

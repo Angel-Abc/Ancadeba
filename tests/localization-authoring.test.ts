@@ -1,5 +1,6 @@
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
   applyCommand,
@@ -8,6 +9,7 @@ import {
   inspectProject,
   object,
   projectViewSchema,
+  validateProject,
   type EditorCommand,
   type ProjectSnapshot,
 } from '@ancadeba/editor-core'
@@ -45,6 +47,33 @@ const translated = (source: ProjectSnapshot) =>
   }).project
 
 describe('localization authoring commands', () => {
+  it('reports the path of a discarded catalog key in both a command and an existing project', () => {
+    const source = command()
+
+    const en = {
+      ...source.catalogs.en,
+      ...Object.fromEntries([['__proto__', 'Literal translation']]),
+    }
+
+    const result = commandSchema.safeParse({ ...source, catalogs: { ...source.catalogs, en } })
+    expect(result.error?.issues).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: ['catalogs', 'en', '__proto__'] })]),
+    )
+    const { documents } = applyCommand(project(), source).project
+    expect(validateProject({ ...documents, 'languages/en/messages.json': en })).toContainEqual({
+      code: 'invalid_document',
+      file: 'languages/en/messages.json',
+      path: ['__proto__'],
+      message: 'Reserved record key: __proto__',
+    })
+    expect(
+      commandSchema.safeParse({
+        ...source,
+        catalogs: { ...source.catalogs, en: { ...source.catalogs.en, constructor: 'A label' } },
+      }).success,
+    ).toBe(true)
+  })
+
   it('assigns project and scene metadata keys without changing literal fallbacks or extension fields', () => {
     const source = applyCommand(project(), command()).project
     object(source.documents['game.json']).extension = 'game'
@@ -84,6 +113,31 @@ describe('localization authoring commands', () => {
       descriptionKey: 'greeting.body',
       extension: 'scene',
     })
+
+    const edited = applyCommand(saved, {
+      type: 'game.updateMetadata',
+      title: 'Edited',
+      description: '',
+      version: '3',
+    }).project
+
+    const editedScene = applyCommand(edited, {
+      type: 'scene.updateMetadata',
+      sceneId: 'adventure',
+      title: 'Edited',
+      description: '',
+      descriptionKey: null,
+    }).project
+
+    expect(edited.documents['game.json']).toMatchObject({
+      titleKey: 'greeting.title',
+      descriptionKey: 'greeting.body',
+    })
+    expect(editedScene.documents['scenes/adventure.json']).toHaveProperty(
+      'titleKey',
+      'greeting.title',
+    )
+    expect(object(editedScene.documents['scenes/adventure.json']).descriptionKey).toBeUndefined()
     const view = inspectProject(saved)
 
     const localized = localizeDefinitions(
@@ -301,7 +355,7 @@ describe('localization persistence', () => {
   let workspace: FileWorkspace
   let service: EditorProjectService
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-localization-authoring-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-localization-authoring-'))
     workspace = await FileWorkspace.open(root)
     service = new EditorProjectService(
       new WorkspaceProjectRepository(workspace),

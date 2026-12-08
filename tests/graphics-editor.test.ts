@@ -1,7 +1,7 @@
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { mkdtemp, mkdir, readFile, writeFile, readdir, unlink, rm } from 'node:fs/promises'
-import { join, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { beforeEach, afterEach, describe, expect, it } from 'vite-plus/test'
@@ -28,15 +28,13 @@ const manifest = {
   extension: 'preserve',
 }
 
-const testsRoot = fileURLToPath(new URL('./', import.meta.url))
-
 describe('revision-checked graphics authoring', () => {
   let root: string
   let server: Server
   let base: string
   let workspace: FileWorkspace
   beforeEach(async () => {
-    root = await mkdtemp(join(testsRoot, '.tmp-graphics-editor-'))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-graphics-editor-'))
     await mkdir(join(root, 'game'))
     await writeFile(join(root, 'game/game.json'), JSON.stringify(manifest))
     workspace = await FileWorkspace.open(root)
@@ -56,7 +54,7 @@ describe('revision-checked graphics authoring', () => {
       server.close((error) => (error ? reject(error) : resolve())),
     )
 
-    if (!root.startsWith(testsRoot) || !root.split(sep).at(-1)?.startsWith('.tmp-graphics-editor-'))
+    if (!root.startsWith(join(tmpdir(), 'ancadeba-graphics-editor-')))
       throw new Error('Unexpected test cleanup path')
     await rm(root, { recursive: true, force: true })
   })

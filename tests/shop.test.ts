@@ -498,6 +498,45 @@ describe('shop authoring and localization', () => {
     ).toThrow('invalid project')
   })
 
+  it.each([-1, 0.5, Number.MAX_SAFE_INTEGER + 1])(
+    'rejects invalid starting prices of %s during authoring',
+    (value) => {
+      const { documents } = project()
+
+      const invalid = {
+        ...rules,
+        state: rules.state.map((field) =>
+          field.path[0] === 'price' ? { ...field, value } : field,
+        ),
+      }
+
+      const issues = validateProject({ ...documents, 'rules/rules.json': invalid })
+      expect(issues).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            file: 'scenes/shop.json',
+            path: ['components', 3, 'prices', 'coat', 'buy'],
+            message: expect.stringContaining('price requires a declared nonnegative safe integer'),
+          }),
+        ]),
+      )
+    },
+  )
+
+  it('rejects a linked shop panel whose replacement omits readOnly', () => {
+    const panel = scene.components.find((component) => component.type === 'inventory')!
+    const replacement = { ...panel }
+    delete replacement.readOnly
+    expect(() =>
+      applyCommand(project(), {
+        type: 'scene.upsertShop',
+        sceneId: 'shop',
+        component: shop,
+        panels: [replacement],
+      }),
+    ).toThrow('invalid project')
+  })
+
   it('preserves extensions in shop prices, balance bindings, and linked panels', () => {
     const initial = project()
 

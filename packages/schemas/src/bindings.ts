@@ -1,6 +1,8 @@
 import { z } from 'zod'
 
-export const bindingAliasSchema = z.string().regex(/^[a-zA-Z0-9_-]+$/)
+import { gameIdSchema } from './gameId.js'
+
+export const bindingAliasSchema = gameIdSchema
 
 export const gameBindingSchema = z.object({
   source: z.enum([

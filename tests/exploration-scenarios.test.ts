@@ -206,6 +206,27 @@ describe('exploration scenario replay', () => {
     ).toMatchObject({ status: 'error', steps: [] })
   })
 
+  it('rejects unknown map views and invalid starting positions during authoring', async () => {
+    const { project, scene, scenarios } = await squareMap()
+    const original = scenarios['caravan-discovery']!
+
+    for (const changes of [
+      { mapView: 'missing' },
+      { start: { map: 'missing', position: { x: 0, y: 0 } } },
+      { start: { position: { x: 9999, y: 0 } } },
+      { steps: [{ ...original.steps[0]!, mapView: 'missing' }] },
+    ]) {
+      expect(() =>
+        applyCommand(project, {
+          type: 'scene.upsertExplorationScenario',
+          sceneId: scene.id,
+          scenarioId: 'invalid',
+          scenario: { ...original, ...changes },
+        }),
+      ).toThrow()
+    }
+  })
+
   it('saves and removes just the scenario and preserves gameplay save compatibility', async () => {
     const { project, scene, scenarios } = await squareMap()
     const scenario = scenarios['caravan-discovery']!

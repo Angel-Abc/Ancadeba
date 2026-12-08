@@ -5,16 +5,18 @@
 - Copied from: `skills/install-anti-slop/assets/anti-slop/`
 - Installed at: `tools/oxlint/anti-slop/`
 - License: MIT; see `LICENSE`. The nested ESLint Stylistic license and provenance are retained.
-- This folder is excluded from project linting and formatting to preserve upstream source conventions.
-- `@oxlint/plugins` is pinned to 1.88.0, matching the Oxlint version bundled with Vite+ 1.3.0. Keep these versions compatible when upgrading Vite+.
+- Project lint and format checks cover the plugin entry points, rules, and shared helpers. The nested ESLint Stylistic snapshot keeps its upstream formatting. The root TypeScript check includes both.
+- The project pins `@oxlint/plugins` 1.91.0 and Vite+ 1.5.1. Check compatibility when upgrading either dependency.
 
-## Local source change
+## Local source changes
 
-`rules/no-module-mocking.ts` also recognizes `vi` imported from `vite-plus/test`, including import aliases and computed mock method names. Upstream only recognizes the `vitest` and `@jest/globals` import paths. This adaptation is covered by `tests/anti-slop.test.ts`; preserve it when updating the vendored plugin.
+`rules/no-module-mocking.ts` also recognizes `vi` imported from `vite-plus/test`, including import aliases and computed mock method names. Upstream only recognizes the `vitest` and `@jest/globals` import paths. The rule tests exercise each enabled rule and the optional Effect constructor-import rule. Preserve these cases when updating the plugin.
 
 ## Local policy
 
 The root `vite.config.ts` enables nine generic rules: chained assertions, known-value widening, module mocking, broad `object` parameters, `Reflect.apply`, `Reflect.get`, widen-then-assert flows, readable spacing, and assertion justifications.
+
+The optional Effect rule `no-service-constructor-imports` takes a `constructors` map from project-relative module paths to protected runtime export names. For example, `{ "constructors": { "src/services/mail.ts": ["createMailer", "default"] } }` protects both named and default constructors from relative imports, including aliases. A namespace import brings all protected exports into scope. Named helper imports, type-only imports, and imports in test or spec files are allowed. Use explicit module filenames for directory indexes.
 
 The other generic rules and the Effect plugin are intentionally disabled. In particular, unvalidated JSON/MCP dictionaries, `unknown` boundary parameters, runtime type checks, and conditional property omission remain supported. Reconsider dictionary restrictions alongside a deliberate redesign of the raw-document contracts, rather than replacing them solely to satisfy lint.
 

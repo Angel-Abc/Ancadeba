@@ -55,17 +55,26 @@ describe('built-in runtime localization', () => {
             equipmentSlotKeys: { hand: 'hand' },
           },
         },
-        itemTypes: { stone: { label: 'Stone' } },
-        items: { stone: { itemType: 'stone', placement: { type: 'carried', owner: 'player' } } },
+        itemTypes: {
+          stone: { label: 'Stone' },
+          bag: { labelKey: 'bag', container: true, capacity: 1 },
+        },
+        items: {
+          stone: { itemType: 'stone', placement: { type: 'carried', owner: 'player' } },
+          other: { itemType: 'stone', placement: { type: 'inside', container: 'bag' } },
+          bag: { itemType: 'bag', placement: { type: 'carried', owner: 'player' } },
+        },
       },
       'languages/en/messages.json': {
         player: 'Player',
+        bag: 'Pouch',
         hand: 'Hand',
         'runtime.inventory.unknownItem': 'Missing {id}',
         'runtime.save.save': 'Keep progress',
       },
       'languages/nl/messages.json': {
         player: 'Speler',
+        bag: 'Buidel',
         hand: 'Handslot',
         'runtime.inventory.unknownItem': 'Ontbrekend {id}',
       },
@@ -97,7 +106,9 @@ describe('built-in runtime localization', () => {
         'Missing missing',
       )
       expect(runtimeText(game, 'save.save')).toBe('Keep progress')
+      expect(inventory.checkMove('stone', { type: 'inside', container: 'bag' })).toContain('Pouch')
       game.localization!.select('nl')
+      expect(inventory.checkMove('stone', { type: 'inside', container: 'bag' })).toContain('Buidel')
       expect(game.inventory!.owners.player!.label).toBe('Speler')
       expect(game.inventory!.owners.player!.equipmentSlots.hand).toBe('Handslot')
       expect(inventory.checkMove('missing', { type: 'carried', owner: 'player' })).toBe(

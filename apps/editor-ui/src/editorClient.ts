@@ -278,13 +278,20 @@ export class HttpEditorClient implements IEditorClient {
   private async request(url: string, init?: RequestInit): Promise<unknown> {
     const fetcher = this.fetcher
     const response = await fetcher(url, { ...init, cache: 'no-store' })
-    const value: unknown = await response.json()
+    let value: unknown
+
+    try {
+      value = await response.json()
+    } catch {
+      if (response.ok)
+        throw new EditorClientError('invalid_response', 'Editor response was malformed')
+    }
 
     if (!response.ok) {
       const parsed = apiErrorSchema.safeParse(value)
       throw new EditorClientError(
         parsed.success ? parsed.data.code : 'request_failed',
-        parsed.success ? parsed.data.error : 'Editor request failed',
+        parsed.success ? parsed.data.error : `Editor request failed (HTTP ${response.status})`,
         parsed.success ? parsed.data.diagnostics : [],
       )
     }

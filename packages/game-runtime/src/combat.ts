@@ -52,11 +52,11 @@ import type { GameData } from './gameData.js'
 
 import { savedCombatSchema, type GameSave } from '@ancadeba/schemas'
 
-import type { IGameLifecycle, SceneInstance } from './gameLifecycle.js'
+import type { GameInstance, IGameLifecycle, SceneInstance } from './gameLifecycle.js'
 
 import type { IGameBindings } from './gameBindings.js'
 
-import type { IMessageBus } from '@ancadeba/utilities'
+import { runCleanups, type IMessageBus } from '@ancadeba/utilities'
 
 import type { EngineMessages } from './messages.js'
 
@@ -253,6 +253,7 @@ export class GameCombat implements IGameCombat {
   private disposed = false
 
   private publishing = false
+  private synchronizing = false
 
   save(): GameSave['combat'] {
     return Object.fromEntries(
@@ -291,6 +292,14 @@ export class GameCombat implements IGameCombat {
   }
 
   restore(save: GameSave['combat'], data: GameData): void {
+    if (this.disposed || this.sessions.size)
+      throw new Error('Combat restore requires a fresh session')
+
+    const staged = new Map<string, { definition: CombatDefinition; session: Session }>()
+    const equipmentLocks = new Map<string, string>()
+    const reservedItems = new Set<string>()
+    const items = new Map(this.inventory?.snapshot.map((item) => [item.id, item]))
+
     for (const definition of data.combat?.values() ?? [])
       if (!this.health(definition)) throw new Error('Invalid saved combat health')
 
@@ -321,6 +330,13 @@ export class GameCombat implements IGameCombat {
           )
             throw new Error('Saved enemy plan requires unequipped combat gear')
       }
+
+      if (
+        Object.keys(saved.enemies).some(
+          (id) => !definition.enemies.some((enemy) => enemy.id === id),
+        )
+      )
+        throw new Error('Invalid saved enemy plan')
 
       for (const entry of [
         ...saved.plan,
@@ -390,29 +406,69 @@ export class GameCombat implements IGameCombat {
         issue: undefined,
       }
 
-      this.sessions.set(id, session)
+      if (saved.started && !saved.outcome && this.stats) {
+        if (this.stats.encounterIssue(definition)) throw new Error('Invalid saved equipment lock')
 
-      if (saved.started && !saved.outcome && this.stats && !this.stats.acquire(definition))
-        throw new Error('Invalid saved equipment lock')
+        for (const actor of [definition.player, ...definition.enemies]) {
+          if (!actor.equipmentOwner) continue
+          const owner = equipmentLocks.get(actor.equipmentOwner)
+
+          if (owner && owner !== id) throw new Error('Conflicting saved equipment locks')
+          equipmentLocks.set(actor.equipmentOwner, id)
+        }
+      }
 
       for (const entry of session.plan) {
         if (entry.item) {
-          const item = this.inventory?.snapshot.find((item) => item.id === entry.item)
+          const item = items.get(entry.item)
 
           if (
             !item ||
             item.itemType !== entry.itemType ||
             !this.inventory?.reserveItem ||
-            this.inventory.reserveItem(entry.item, session.itemReservation, 'defer')
+            !this.inventory.releaseItems ||
+            this.inventory.isReserved?.(entry.item) ||
+            reservedItems.has(entry.item)
           )
             throw new Error('Invalid saved item reservation')
 
+          reservedItems.add(entry.item)
           session.itemVersions.set(entry.item, {})
         }
 
         if (definition.moves[entry.move]?.cooldown) session.reservations.set(entry.move, {})
       }
+
+      staged.set(id, { definition, session })
     }
+
+    const rollback: (() => void)[] = []
+
+    try {
+      for (const [id, { definition, session }] of staged) {
+        if (session.started && !session.outcome && this.stats) {
+          rollback.push(() => this.stats?.release(id))
+
+          if (!this.stats.acquire(definition, 'defer'))
+            throw new Error('Invalid saved equipment lock')
+        }
+
+        if (session.itemVersions.size) {
+          rollback.push(() =>
+            this.inventory?.releaseItems?.(session.itemReservation, undefined, 'defer'),
+          )
+
+          for (const item of session.itemVersions.keys())
+            if (this.inventory!.reserveItem!(item, session.itemReservation, 'defer'))
+              throw new Error('Invalid saved item reservation')
+        }
+      }
+    } catch (error) {
+      runCleanups(rollback.reverse())
+      throw error
+    }
+
+    for (const [id, { session }] of staged) this.sessions.set(id, session)
   }
 
   constructor(
@@ -435,15 +491,14 @@ export class GameCombat implements IGameCombat {
     private readonly stats?: CombatStatsService,
 
     private readonly inventory: IGameInventory | undefined = lifecycle.currentGame?.inventory,
+    private readonly owner: GameInstance | undefined = lifecycle.currentGame,
   ) {
     this.cleanups = [
       ...(stats ? [stats.setTemporaryEffects((owner) => this.ownerEffects(owner))] : []),
 
-      lifecycle.subscribeSceneChanges(({ current }) => {
-        if (current?.type !== 'game') return
-
-        for (const component of current.data.components)
-          if (component.type === 'combat') this.snapshot(current, component.id)
+      lifecycle.subscribeSceneChanges(() => {
+        this.synchronize()
+        this.notify()
       }),
 
       messages.subscribe('combat.command', (request) => this.execute(request)),
@@ -451,7 +506,9 @@ export class GameCombat implements IGameCombat {
       ...(leveling
         ? [
             leveling.subscribeChanges(() => {
-              if (!this.publishing) this.notify()
+              if (this.publishing || this.synchronizing) return
+              this.synchronize()
+              this.notify()
             }),
           ]
         : []),
@@ -465,9 +522,12 @@ export class GameCombat implements IGameCombat {
         : []),
 
       bindings.subscribeChanges(() => {
-        if (!this.publishing) this.notify()
+        if (this.synchronizing || this.publishing) return
+        this.synchronize()
+        this.notify()
       }),
     ]
+    this.synchronize()
   }
 
   definition(scene: SceneInstance, id: string): CombatDefinition | undefined {
@@ -475,6 +535,7 @@ export class GameCombat implements IGameCombat {
       this.disposed ||
       scene.disposed ||
       scene.type !== 'game' ||
+      scene.game !== this.owner ||
       scene !== this.lifecycle.activeScene
     )
       return
@@ -693,7 +754,26 @@ export class GameCombat implements IGameCombat {
     return Object.freeze(values)
   }
 
-  private session(definition: CombatDefinition): Session {
+  private synchronize(): void {
+    const scene = this.lifecycle.activeScene
+
+    if (this.disposed || this.synchronizing || scene?.type !== 'game' || scene.game !== this.owner)
+      return
+    this.synchronizing = true
+
+    try {
+      for (const component of scene.data.components) {
+        if (component.type !== 'combat') continue
+        const definition = this.definition(scene, component.id)
+
+        if (definition) this.synchronizeSession(definition)
+      }
+    } finally {
+      this.synchronizing = false
+    }
+  }
+
+  private synchronizeSession(definition: CombatDefinition): void {
     let session = this.sessions.get(definition.id)
 
     const values = this.health(definition)
@@ -823,8 +903,6 @@ export class GameCombat implements IGameCombat {
       if (!session.target && living.length === 1)
         session.target = Object.freeze({ id: living[0]!.id })
     }
-
-    return session
   }
 
   snapshot(scene: SceneInstance, id: string): CombatSnapshot | undefined {
@@ -832,7 +910,9 @@ export class GameCombat implements IGameCombat {
 
     if (!definition) return
 
-    const session = this.session(definition)
+    const session = this.sessions.get(definition.id)
+
+    if (!session) return
 
     const values = this.health(definition)
 
@@ -982,7 +1062,9 @@ export class GameCombat implements IGameCombat {
 
     if (!definition) return
 
-    const session = this.session(definition)
+    const session = this.sessions.get(definition.id)
+
+    if (!session) return
 
     if (isRewardOperation(command.type)) return this.rewards?.capture(scene, id, command.type)
 
@@ -1096,7 +1178,9 @@ export class GameCombat implements IGameCombat {
 
     if (!definition) return
 
-    const session = this.session(definition)
+    const session = this.sessions.get(definition.id)
+
+    if (!session) return
 
     if (
       session.outcome ||
@@ -1128,7 +1212,7 @@ export class GameCombat implements IGameCombat {
     if (snapshot.phase !== 'planning') return false
 
     if (
-      !this.session(definition).started ||
+      !this.sessions.get(definition.id)?.started ||
       !this.statValues(definition) ||
       this.stats?.encounterIssue(definition)
     )
@@ -1205,7 +1289,9 @@ export class GameCombat implements IGameCombat {
 
     if (!definition) return
 
-    const session = this.session(definition)
+    const session = this.sessions.get(definition.id)
+
+    if (!session) return
 
     if (combatStunned(definition, session.statuses[definition.player.id]))
       return definition.messages.stunned.replaceAll('{actor}', definition.player.label)
@@ -1359,7 +1445,9 @@ export class GameCombat implements IGameCombat {
       return
     }
 
-    const session = this.session(definition)
+    const session = this.sessions.get(definition.id)
+
+    if (!session) return
 
     session.issue = undefined
 
@@ -1617,6 +1705,9 @@ export class GameCombat implements IGameCombat {
             this.baseStatValues(definition),
           )
 
+      const commitRewards =
+        candidate.outcome === 'victory' ? this.rewards?.prepareVictory(definition) : undefined
+
       removal?.commit()
 
       writes.commit()
@@ -1658,7 +1749,7 @@ export class GameCombat implements IGameCombat {
 
       notifyProgression = () => progression.notify()
 
-      if (candidate.outcome === 'victory') notifyRewards = this.rewards?.complete(definition)
+      notifyRewards = commitRewards?.()
     } catch {
       session.issue = definition.messages.unavailable
 
@@ -1683,6 +1774,7 @@ export class GameCombat implements IGameCombat {
     }
 
     try {
+      this.synchronize()
       this.notify()
     } catch (error) {
       errors.push(error)

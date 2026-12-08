@@ -66,11 +66,11 @@ export const gameSchema = z
       .optional(),
     maps: z
       .array(gameIdSchema)
-      .refine((ids) => new Set(ids).size === ids.length, {
+      .refine(uniqueFileIds, {
         message: 'Map references must be unique',
       })
       .optional(),
-    scenes: z.array(gameIdSchema).refine((ids) => new Set(ids).size === ids.length, {
+    scenes: z.array(gameIdSchema).refine(uniqueFileIds, {
       message: 'Scene references must be unique',
     }),
   })

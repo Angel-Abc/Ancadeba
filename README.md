@@ -976,7 +976,7 @@ styles. The preview's scene picker sits outside that scope.
 
 Game stylesheets use a browser with native `@scope` support and may include
 selectors, media queries, support queries, and container queries. Keep the CSS
-self-contained. Imports are ignored and global at-rules such as `@font-face`,
+self-contained. Only preview or play stylesheets from authors you trust. CSS declarations can request external resources from inside the game viewport. Imports are ignored and global at-rules such as `@font-face`,
 `@keyframes`, and `@layer` are rejected. The museum's `museum.css` sets inventory
 column widths and includes an optional style for inline inspection details.
 
@@ -1758,6 +1758,8 @@ during mounting after an explicit `session.lifecycle.startGame()`. It exposes:
 - `scheduleWorld(action, delayWorldMs, payload?, options?)`: schedule relative to synchronized world time and return a `WorldScheduleId`.
 - `scheduleWorldAt(action, dueAtWorldMs, payload?, options?)`: schedule at an absolute world-time deadline.
 - `cancelWorldScheduled(id)`: cancel a pending world-time schedule before its action request is published.
+
+World-time schedules accept JSON payloads. Saves retain their deadlines, payloads and cancellation IDs, including occurrences awaiting delivery while a menu is open.
 
 A timer wakeup queues its associated request once. Cancellation cannot retract a
 wakeup already published to the bus. The processor handles requests in bus order,

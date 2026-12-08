@@ -29,6 +29,8 @@ export type BindingResult =
 
 export interface IGameBindings {
   read(binding: GameBinding): BindingResult
+  /** Publish changes after a host updates custom state outside the action system. */
+  invalidate?(): void
   /** Invalidation only, with no initial replay. Read again to obtain the latest values. */
   subscribeChanges(handler: () => void): Unsubscribe
 }

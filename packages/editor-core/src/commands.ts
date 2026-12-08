@@ -10,6 +10,7 @@ import {
   characterProgressionComponentSchema,
 } from '@ancadeba/schemas'
 import { z } from 'zod'
+import { authoredDocument } from './authoredDocument.js'
 import { unavailableEditorFeatures } from './capabilities.js'
 import { componentSourceSchema } from './componentClipboard.js'
 import { sceneSourceSchema } from './sceneSourceSchema.js'
@@ -99,7 +100,7 @@ const metadata = {
   descriptionKey: translationKeySchema.nullable().optional(),
 }
 
-export const commandSchema = z.discriminatedUnion('type', [
+const commandVariants = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('game.updateMetadata'),
     ...metadata,
@@ -419,6 +420,9 @@ export const commandSchema = z.discriminatedUnion('type', [
     file: stylesheetPathSchema.nullable(),
   }),
 ])
+
+export const commandOptions = commandVariants.options
+export const commandSchema = authoredDocument(commandVariants)
 
 // Paths are further checked by the server's workspace boundary.
 export const commandRequestSchema = z.strictObject({

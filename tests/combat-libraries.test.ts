@@ -471,6 +471,40 @@ describe('combat library editing', () => {
     ).toMatchObject({ type: 'guard', extension: 'move', damage: undefined })
   })
 
+  it('copies the shared status used in a status scaling term', () => {
+    const docs = documents()
+    const shared = combatLibrarySchema.parse(docs['combat-libraries/common.json'])
+    shared.statuses.boost = { type: 'stun', label: 'Boost', description: '', duration: 1 }
+    shared.statuses.scaled = {
+      type: 'damage',
+      label: 'Scaled',
+      description: '',
+      duration: 1,
+      amount: 2,
+      valueScaling: {
+        amount: { terms: [{ type: 'status', actor: 'self', status: 'boost', factor: 1 }] },
+      },
+    }
+
+    const result = applyCommand(
+      { revision: 'one', documents: { ...docs, 'combat-libraries/common.json': shared } },
+      {
+        type: 'combat.copySharedEntry',
+        encounterId: 'first',
+        kind: 'statuses',
+        reference: { library: 'common', id: 'scaled' },
+        localId: 'local-scaled',
+      },
+    )
+
+    const view = inspectProject(result.project)
+    expect(view.combatSources!.first!.sharedStatuses).toContainEqual({
+      library: 'common',
+      id: 'boost',
+    })
+    expect(view.combatSources!.first!.statuses).toHaveProperty('local-scaled')
+  })
+
   it('preserves reference extensions while copying moves and makes independent local statuses', () => {
     const project = {
       revision: 'one',

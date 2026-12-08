@@ -85,6 +85,7 @@ export function bindCombatLibraryEditor(
   )
 
   const reset = () => {
+    if (!view?.combatLibraries?.[libraryId]) libraryId = ''
     draft = view?.combatLibraries?.[libraryId]
       ? structuredClone(view.combatLibraries[libraryId])
       : undefined

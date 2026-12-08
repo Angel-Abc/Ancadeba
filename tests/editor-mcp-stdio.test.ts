@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -39,7 +40,7 @@ describe('MCP stdio process', () => {
   beforeEach(async () => {
     transport = undefined
     client = undefined
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-mcp-process-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-mcp-process-'))
     await mkdir(join(root, 'basic'))
     await writeFile(
       join(root, 'basic/game.json'),
@@ -82,11 +83,12 @@ describe('MCP stdio process', () => {
     await client?.close()
     await transport?.close()
 
-    if (server.listening)
+    if (server?.listening)
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
       )
-    await rm(root, { recursive: true, force: true })
+
+    if (root) await rm(root, { recursive: true, force: true })
   })
 
   function args(game: string | null = 'basic') {

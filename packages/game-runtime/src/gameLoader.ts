@@ -190,7 +190,8 @@ export class GameLoader implements IGameLoader {
         ...(forms.size
           ? [[...forms].map(([id, form]) => [id, gameplaySaveDefinition(formSchema, form)])]
           : []),
-        styling,
+        // Keep the presentation slot stable across stylesheet edits.
+        {},
       ]
 
       const gameplayScenes = scenes.map(([id, scene]) => [

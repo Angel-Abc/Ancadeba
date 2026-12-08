@@ -1,6 +1,6 @@
+import { tmpdir } from 'node:os'
 import { link, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import { FileWorkspace } from '../apps/editor-server/src/workspace.js'
 
@@ -10,7 +10,7 @@ describe('workspace fallbacks for restrictive filesystems', () => {
   let root: string
 
   beforeEach(async () => {
-    root = await mkdtemp(fileURLToPath(new URL('./.tmp-workspace-fallback-', import.meta.url)))
+    root = await mkdtemp(join(tmpdir(), 'ancadeba-workspace-fallback-'))
   })
 
   afterEach(async () => {

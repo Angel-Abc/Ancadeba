@@ -86,7 +86,7 @@ describe('project editor controller', () => {
 
     const controller = new ProjectEditorController(client, (state) => states.push(state))
     await controller.load('demo')
-    controller.recoverDrafts(view('old'))
+    controller.recoverDrafts('old')
     expect(states.at(-1)).toMatchObject({ view: { revision: 'old' }, changedElsewhere: true })
     await controller.save({
       type: 'game.updateMetadata',
@@ -521,17 +521,20 @@ describe('project editor controller', () => {
     })
   })
 
-  it('normalizes malformed error responses without trusting their diagnostics', async () => {
+  it.each([
+    JSON.stringify({ error: ['unexpected'], diagnostics: 'invalid' }),
+    '<html>Unavailable</html>',
+  ])('reports HTTP status for malformed server errors (%s)', async (body) => {
     const client = new HttpEditorClient(
       async () =>
-        new Response(JSON.stringify({ error: ['unexpected'], diagnostics: 'invalid' }), {
+        new Response(body, {
           status: 500,
         }),
     )
 
     await expect(client.inspect('basic')).rejects.toMatchObject({
       code: 'request_failed',
-      message: 'Editor request failed',
+      message: 'Editor request failed (HTTP 500)',
       diagnostics: [],
     })
   })

@@ -179,12 +179,12 @@ export class GameMapMovement implements IGameMapMovement {
       scene,
     }: SavedLocations & Pick<GameSave, 'scene'>,
   ): void {
-    this.objects.restore(mapObjectPositions ?? {})
+    const objects = this.objects.prepareRestore(mapObjectPositions ?? {})
 
     if (playerLocation) {
       const map = data.maps?.get(playerLocation.map)
 
-      if (!map || this.potentialCost(map, playerLocation.position) === undefined)
+      if (!map || this.potentialCost(map, playerLocation.position, objects) === undefined)
         throw new Error('Invalid saved player location')
     }
 
@@ -204,7 +204,7 @@ export class GameMapMovement implements IGameMapMovement {
           component.followPlayer ||
           !component.playerSpawn ||
           component.interactive === false ||
-          this.potentialCost(component.map, position) === undefined
+          this.potentialCost(component.map, position, objects) === undefined
         )
           throw new Error('Invalid saved map position')
         states.set(id, { position: Object.freeze({ ...position }) })
@@ -232,12 +232,13 @@ export class GameMapMovement implements IGameMapMovement {
         ?.get(playerLeash.map)
         ?.objects?.find(({ id }) => id === playerLeash.object)
 
-      if (mapId !== playerLeash.map || !state || !leader || !this.canAttach(leader, state))
+      if (mapId !== playerLeash.map || !state || !leader || !this.canAttach(leader, state, objects))
         throw new Error('Invalid saved player leash')
       leash = { target: { ...playerLeash }, leader, state, scene }
     }
 
     this.exploration.restore(exploredTiles)
+    objects.commit()
     this.cancelSteps()
     this.maps.clear()
     this.player = player
@@ -340,9 +341,13 @@ export class GameMapMovement implements IGameMapMovement {
     return this.objects.tileCost(map, position, read)
   }
 
-  private potentialCost(map: MapDefinition, point: MapPosition) {
+  private potentialCost(
+    map: MapDefinition,
+    point: MapPosition,
+    objects: Pick<MapObjectMovement, 'position'>,
+  ) {
     return getMapPotentialMovementCostMs(map, point, {
-      positionOf: (object) => this.objects.position(object),
+      positionOf: (object) => objects.position(object),
     })
   }
 
@@ -372,11 +377,15 @@ export class GameMapMovement implements IGameMapMovement {
       : undefined
   }
 
-  private canAttach(leader: MapObject, state: MapState) {
-    const tile = this.objects.position(leader)
+  private canAttach(
+    leader: MapObject,
+    state: MapState,
+    objects: Pick<MapObjectMovement, 'position' | 'canLead'> = this.objects,
+  ) {
+    const tile = objects.position(leader)
 
     return (
-      this.objects.canLead(leader) &&
+      objects.canLead(leader) &&
       Math.abs(tile.x - state.position.x) + Math.abs(tile.y - state.position.y) === 1
     )
   }

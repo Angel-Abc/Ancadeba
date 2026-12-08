@@ -1,6 +1,12 @@
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { describe, expect, it } from 'vite-plus/test'
-import { capabilities, commandSchema, object, type EditorCommand } from '@ancadeba/editor-core'
+import {
+  capabilities,
+  commandOptions,
+  commandSchema,
+  object,
+  type EditorCommand,
+} from '@ancadeba/editor-core'
 import { commandDetailSchema, mcpCapabilitiesSchema } from '../apps/editor-mcp/src/protocol.js'
 import { createMcpServer } from '../apps/editor-mcp/src/mcpServer.js'
 import { EditorApiError, type IEditorApi } from '../apps/editor-mcp/src/editorApiClient.js'
@@ -757,7 +763,7 @@ describe('MCP adapter tools', () => {
   }, 60_000)
   it('dispatches every advertised editor command through the typed generic tool', async () => {
     expect(new Set(capabilities.commands.map(({ type }) => type))).toEqual(
-      new Set(commandSchema.options.map((option) => option.shape.type.value)),
+      new Set(commandOptions.map((option) => option.shape.type.value)),
     )
 
     const remote = api()

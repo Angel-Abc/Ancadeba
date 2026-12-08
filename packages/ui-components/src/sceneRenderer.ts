@@ -41,7 +41,7 @@ export class SceneRenderer {
       this.render(lifecycle.activeScene)
       this.unsubscribe = lifecycle.subscribeSceneChanges(({ current }) => this.render(current))
       this.unsubscribeLanguage = options.localization?.subscribe(() =>
-        this.render(lifecycle.activeScene),
+        this.render(lifecycle.activeScene, true),
       )
     } catch (error) {
       this.dispose()
@@ -62,7 +62,7 @@ export class SceneRenderer {
     this.backdrop = undefined
   }
 
-  private render(scene: SceneInstance | undefined): void {
+  private render(scene: SceneInstance | undefined, refresh = false): void {
     if (this.disposed) return
     const focused = this.target.ownerDocument.activeElement
 
@@ -108,21 +108,29 @@ export class SceneRenderer {
 
       this.scene = next
 
+      const select =
+        focusedId && (!next?.overlay || refresh)
+          ? next?.element.querySelector<HTMLElement>(`select[data-component-id="${focusedId}"]`)
+          : undefined
+
       if (next?.overlay) {
+        const focus = select ?? next.overlay.focusTarget
+
         if (this.backdrop) next.element.prepend(this.backdrop.element)
-        next.overlay.focusTarget.focus()
+        focus.focus()
 
         return
       }
 
-      if (focusedId)
-        next?.element
-          .querySelector<HTMLElement>(`select[data-component-id="${focusedId}"]`)
-          ?.focus()
+      select?.focus()
 
       const active = this.target.ownerDocument.activeElement
 
-      if (next?.hasMapInput && (!active || active === this.target.ownerDocument.body))
+      if (
+        next &&
+        this.options.keyboardSurface &&
+        (!active || active === this.target.ownerDocument.body)
+      )
         this.options.keyboardSurface?.focus({ preventScroll: true })
       else if (
         focusedButton &&
@@ -291,7 +299,6 @@ export class SceneRenderer {
       return {
         element: overlay?.layer ?? root,
         overlay,
-        hasMapInput: maps.length > 0 && Boolean(unbindInput),
         refreshShortcutBadges() {
           for (const component of components) component.refreshShortcutBadges?.()
         },

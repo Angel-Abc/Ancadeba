@@ -47,9 +47,16 @@ export function engineRuntimeConfigPlugin(gameUrl: string): Plugin {
           return
         }
 
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+          response.writeHead(405, { Allow: 'GET, HEAD' })
+          response.end()
+
+          return
+        }
+
         response.setHeader('Content-Type', 'application/json')
         response.setHeader('Cache-Control', 'no-store')
-        response.end(source)
+        response.end(request.method === 'HEAD' ? undefined : source)
       })
     },
     generateBundle() {

@@ -717,7 +717,8 @@ export function bindCombatSimulationPanel(
       inspectIndex = Number(
         (inspectKind === 'enemy-decision'
           ? [...choices].reverse().find(([index]) => frames[Number(index)]?.decision?.choice)
-          : undefined)?.[0] ??
+          : undefined
+        )?.[0] ??
           choices.at(-1)?.[0] ??
           -1,
       )
