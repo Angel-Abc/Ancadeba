@@ -65,7 +65,12 @@ export class SaveSlotsComponentRenderer implements IComponentRenderer<
 
     slot.addEventListener('change', onSlot)
     name.addEventListener('input', onName)
-    const unsubscribe = saves?.subscribe(update)
+
+    const unsubscribe = saves?.subscribe((change) => {
+      if (change === 'draft-name') name.value = saves.draftName ?? ''
+      else update()
+    })
+
     update()
 
     return {

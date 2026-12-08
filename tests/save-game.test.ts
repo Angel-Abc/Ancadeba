@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import {
   Engine,
   GameLoader,
+  GameSaves,
   maxGameSaveBytes,
   type EngineMessages,
   type GameSaveLocation,
@@ -317,6 +318,32 @@ describe('persistent player progress', () => {
       advance(500)
 
       if (autosave === 'save-points') expect(store.read('basic-game', 'autosave')).toBe(saved)
+    },
+  )
+
+  it.each(['manual', 'autosave'] as const)(
+    'preserves the previous %s checkpoint when queued travel leaves a save point',
+    async (mode) => {
+      const store = new MemorySaves()
+
+      const { engine, start } = await launch(
+        store,
+        await savingFixtures('save-points', 'save-points'),
+      )
+
+      const game = start()
+      const saves = engine.saves
+
+      if (!(saves instanceof GameSaves)) throw new Error('Expected authored game saves')
+      const save = () => (mode === 'manual' ? saves.save() : saves.autosave())
+      const slot = mode === 'manual' ? '1' : 'autosave'
+      expect(save()).toBe(true)
+      const checkpoint = store.read('basic-game', slot)
+      expect(JSON.parse(checkpoint!).scene).toBe('standard')
+      game.actions!.request('walk-east')
+      expect(save()).toBe(false)
+      expect(engine.lifecycle!.activeScene!.data.id).toBe('gallery')
+      expect(store.read('basic-game', slot)).toBe(checkpoint)
     },
   )
 

@@ -6,6 +6,9 @@ export type GameSaveSlotId = (typeof gameSaveSlotIds)[number]
 
 export type GameSaveLocation = GameSaveSlotId | 'autosave'
 
+/** A draft-name edit changes only the text field. Other notifications refresh all save controls. */
+type GameSaveListener = (change?: 'draft-name') => void
+
 export const maxGameSaveBytes = 5 * 1024 * 1024
 
 export interface GameSaveSlot {
@@ -64,7 +67,7 @@ export interface IGameSaves {
   loadAutosave(): boolean
   importFile(text: string, name?: string): boolean
   exportFile(): GameSaveFile | undefined
-  subscribe(listener: () => void): () => void
+  subscribe(listener: GameSaveListener): () => void
 }
 
 export class GameSaveError extends Error {
@@ -107,7 +110,7 @@ export class GameSaves implements IGameSaves {
   reportError(error: SaveError): void {
     if (!this.disposed && !this.working) this.fail(error)
   }
-  private readonly listeners = new Set<() => void>()
+  private readonly listeners = new Set<GameSaveListener>()
   private disposed = false
   private working = false
   private notifying = false
@@ -121,7 +124,7 @@ export class GameSaves implements IGameSaves {
   setName(name: string): void {
     if (this.disposed || this.working || this.notifying) return
     this.pendingName = name
-    this.notify()
+    this.notify('draft-name')
   }
   status: IGameSaves['status'] = 'idle'
   error: SaveError | undefined
@@ -226,8 +229,8 @@ export class GameSaves implements IGameSaves {
 
     return this.perform(() => {
       const slotName = this.name(name ?? this.draftName)
-      const save = gameSaveSchema.parse({ ...this.capture(), slotName })
-      this.write(save)
+      const save = this.captureAllowed(this.manualAllowed)
+      this.write(gameSaveSchema.parse({ ...save, slotName }))
       this.pendingName = undefined
 
       this.status = 'saved'
@@ -273,7 +276,7 @@ export class GameSaves implements IGameSaves {
     this.working = true
 
     try {
-      this.write(gameSaveSchema.parse(this.capture()), 'autosave')
+      this.write(gameSaveSchema.parse(this.captureAllowed(this.autosaveAllowed)), 'autosave')
       this.autosaveStatus = 'saved'
       this.autosaveError = undefined
 
@@ -358,6 +361,15 @@ export class GameSaves implements IGameSaves {
     return parsed.data || undefined
   }
 
+  private captureAllowed(allowed: () => boolean): GameSave {
+    // Capture settles queued actions, which can move the player away from a save point.
+    const save = this.capture()
+
+    if (this.disposed || !this.available() || !allowed()) throw new GameSaveError('unavailable')
+
+    return save
+  }
+
   private parse(text: string): GameSave {
     if (saveByteLength(text) > maxGameSaveBytes) throw new GameSaveError('too-large')
 
@@ -409,7 +421,7 @@ export class GameSaves implements IGameSaves {
     return false
   }
 
-  notify(): void {
+  notify(change?: 'draft-name'): void {
     if (this.disposed || this.notifying) return
     this.notifying = true
 
@@ -418,7 +430,7 @@ export class GameSaves implements IGameSaves {
         if (!this.listeners.has(listener)) continue
 
         try {
-          listener()
+          listener(change)
         } catch (error) {
           this.onObserverError(error)
         }
@@ -428,7 +440,7 @@ export class GameSaves implements IGameSaves {
     }
   }
 
-  subscribe(listener: () => void): () => void {
+  subscribe(listener: GameSaveListener): () => void {
     this.listeners.add(listener)
 
     return () => this.listeners.delete(listener)

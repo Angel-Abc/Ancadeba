@@ -1729,8 +1729,16 @@ describe('authored game menus', () => {
     component('save-game').click()
     expect(engine.lifecycle!.activeScene!.data.id).toBe('save-game')
     engine.saves!.selectSlot('3')
-    engine.saves!.setName!('Museum pause save')
+    const name = component('save-slots').find((node) => node.tagName === 'INPUT')!
+    const slots = vi.spyOn(engine.saves!, 'slots', 'get')
+    engine.saves!.setName!('Museum')
+    expect(name.value).toBe('Museum')
+    name.value = 'Museum pause save'
+    name.dispatchEvent(new Event('input'))
+    expect(slots).not.toHaveBeenCalled()
+    slots.mockRestore()
     component('save-game').click()
+    expect(component('save-slots').textContent).toContain('Museum pause save')
     expect(JSON.parse(storage.get('basic-game:3')!)).toMatchObject({
       scene: 'standard',
       slotName: 'Museum pause save',
