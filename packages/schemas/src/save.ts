@@ -1,4 +1,5 @@
 import { isUnreservedId } from './gameId.js'
+import { containsProtoKey } from './jsonKeys.js'
 import { combatPassiveSourceSchema } from './combatPassiveReferences.js'
 import { combatConditionSchema } from './combatConditions.js'
 import { combatDamageTypeSchema } from './combatDamage.js'
@@ -165,7 +166,14 @@ const messageHistoryEntrySchema = z.strictObject({
 
 export type MessageHistoryEntry = Readonly<z.infer<typeof messageHistoryEntrySchema>>
 
-export const worldActionPayloadSchema = z.json().optional()
+export const worldActionPayloadSchema = z
+  .preprocess((input, context) => {
+    if (containsProtoKey(input))
+      context.addIssue({ code: 'custom', message: 'Reserved world action payload key: __proto__' })
+
+    return input
+  }, z.json())
+  .optional()
 
 const savedWorldAction = z.strictObject({
   order: counter.positive(),

@@ -287,6 +287,9 @@ describe('combat collaborator ports', () => {
     const reserve = vi.spyOn(inventory, 'reserveItem')
 
     try {
+      expect(() =>
+        candidate.restore({ fight: { ...fight, outcome: 'escaped' } }, game.data),
+      ).toThrow('Invalid saved combat plan')
       expect(() => candidate.restore({ fight, missing: saved }, game.data)).toThrow(
         'Unknown saved encounter',
       )

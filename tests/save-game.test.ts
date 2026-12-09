@@ -115,6 +115,28 @@ async function launch(
 }
 
 describe('persistent player progress', () => {
+  it('rejects nested __proto__ keys before registering a world action', async () => {
+    const store = new MemorySaves()
+    const { engine } = await launch(store, {}, 'square-map')
+    const payload = JSON.parse('{"rows":[{"__proto__":42}]}')
+    expect(() => engine.actions!.scheduleWorld('open-market', 100, payload)).toThrow('__proto__')
+    expect(engine.saves!.save()).toBe(true)
+    expect(gameSaveSchema.parse(JSON.parse(store.read('square-map')!)).worldActions).toBeUndefined()
+  })
+
+  it('rejects a lossy world action import without overwriting the slot', async () => {
+    const store = new MemorySaves()
+    const { engine } = await launch(store, {}, 'square-map')
+    engine.actions!.scheduleWorldAt('open-market', 100, { rows: [{ value: 42 }] })
+    expect(engine.saves!.save()).toBe(true)
+    const original = store.read('square-map')!
+    const save = gameSaveSchema.parse(JSON.parse(original))
+    save.worldActions!.pending[0]!.payload = JSON.parse('{"rows":[{"__proto__":42}]}')
+    expect(engine.saves!.importFile(JSON.stringify(save))).toBe(false)
+    expect(engine.saves!.error).toBe('invalid-save')
+    expect(store.read('square-map')).toBe(original)
+  })
+
   it('restores pending world actions with their payloads, ordering and cancellation handles', async () => {
     const store = new MemorySaves()
     const first = await launch(store, {}, 'square-map')

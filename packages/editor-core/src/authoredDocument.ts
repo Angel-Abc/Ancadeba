@@ -1,3 +1,4 @@
+import { containsProtoKey } from '@ancadeba/schemas'
 import { z } from 'zod'
 
 export function discardedRecordKeys(source: unknown, parsed: unknown): (string | number)[][] {
@@ -26,29 +27,10 @@ export function discardedRecordKeys(source: unknown, parsed: unknown): (string |
   return issues
 }
 
-function containsReservedKey(input: unknown): boolean {
-  const pending = [input]
-  const seen = new WeakSet<object>()
-
-  while (pending.length) {
-    const value = pending.pop()
-
-    if (!value || typeof value !== 'object' || seen.has(value)) continue
-
-    if (Object.hasOwn(value, '__proto__')) return true
-    seen.add(value)
-
-    for (const child of Object.values(value))
-      if (child && typeof child === 'object') pending.push(child)
-  }
-
-  return false
-}
-
 /** Report discarded command entries before the transport serializes the parsed command. */
 export function authoredDocument<T extends z.ZodType>(schema: T) {
   return z.preprocess((input, context) => {
-    if (containsReservedKey(input)) {
+    if (containsProtoKey(input)) {
       const result = schema.safeParse(input)
 
       if (result.success)

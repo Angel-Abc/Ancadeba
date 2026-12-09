@@ -309,6 +309,8 @@ export class GameCombat implements IGameCombat {
       if (!definition || saved.log.length > definition.logCapacity)
         throw new Error('Unknown saved encounter')
 
+      if (saved.outcome && saved.plan.length) throw new Error('Invalid saved combat plan')
+
       const actors = new Set([definition.player, ...definition.enemies].map((actor) => actor.id))
 
       if (saved.started && !saved.outcome) {

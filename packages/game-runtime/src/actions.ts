@@ -83,14 +83,14 @@ export interface IGameActions {
     options?: ActionRequestOptions,
   ): TimerId | undefined
   cancelScheduled(timerId: TimerId): boolean
-  /** Queues a world action after this delay. Its optional payload must be JSON so it can be saved. */
+  /** Queues a world action after this delay. JSON payloads cannot contain __proto__ keys. */
   scheduleWorld(
     action: string,
     delayWorldMs: number,
     payload?: unknown,
     options?: ActionRequestOptions,
   ): WorldScheduleId | undefined
-  /** Queues an action with an optional JSON payload. Past deadlines are due immediately. */
+  /** Past deadlines are due immediately. JSON payloads cannot contain __proto__ keys. */
   scheduleWorldAt(
     action: string,
     dueAtWorldMs: number,
