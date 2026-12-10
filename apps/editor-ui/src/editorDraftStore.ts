@@ -22,14 +22,13 @@ export interface EditorDraftStorage {
 const prefix = 'ancadeba.editor.draft.v2:'
 
 export class EditorDraftStore {
+  private readonly checkpoints = new Map<string, string>()
+  private sequence = 0
+
   constructor(
     private readonly storage: () => EditorDraftStorage | undefined,
     private readonly session: string,
   ) {}
-
-  private key(path: string): string {
-    return `${prefix}${encodeURIComponent(path)}:${this.session}`
-  }
 
   latest(path: string): { key: string; draft: EditorDraft } | undefined {
     const storage = this.storage()
@@ -64,7 +63,7 @@ export class EditorDraftStore {
     return matches.sort((a, b) => b.draft.savedAt - a.draft.savedAt)[0]
   }
 
-  write(draft: EditorDraft): string {
+  write(draft: EditorDraft, protectedKey?: string): string {
     const storage = this.storage()
 
     if (!storage) throw new Error('Local recovery storage is unavailable')
@@ -76,13 +75,23 @@ export class EditorDraftStore {
     )
 
     if (text.length > 4 * 1024 * 1024) throw new Error('Draft exceeds local recovery capacity')
-    storage.setItem(this.key(draft.path), text)
+    // Never reuse a key that another tab may still offer for recovery.
+    const previous = this.checkpoints.get(draft.path)
+    const key = `${prefix}${encodeURIComponent(draft.path)}:${this.session}:${++this.sequence}`
+    storage.setItem(key, text)
+    this.checkpoints.set(draft.path, key)
 
-    return this.key(draft.path)
+    if (previous && previous !== protectedKey) storage.removeItem(previous)
+
+    return key
   }
 
-  clear(path: string): void {
-    this.storage()?.removeItem(this.key(path))
+  clear(path: string, protectedKey?: string): void {
+    const key = this.checkpoints.get(path)
+
+    if (!key || key === protectedKey) return
+    this.storage()?.removeItem(key)
+    this.checkpoints.delete(path)
   }
 
   discard(key: string): void {

@@ -29,7 +29,7 @@ export function bindEditorDraftRecovery(
   const render = () => {
     if (panel) panel.hidden = !pending && !notice
 
-    if (message) message.textContent = t(pending ? 'drafts.available' : notice)
+    if (message) message.textContent = t(notice || (pending ? 'drafts.available' : ''))
 
     if (recover) {
       recover.hidden = !pending
@@ -50,15 +50,17 @@ export function bindEditorDraftRecovery(
 
     if (paused || disposed || currentPath === undefined) return
 
-    if (pending && !hasDrafts()) return
-
     try {
       if (hasDrafts()) {
         const draft = capture()
 
-        if (draft) store.write(draft)
+        if (draft) {
+          store.write(draft, pending?.key)
+
+          if (notice === 'drafts.storageError') notice = ''
+        }
       } else {
-        store.clear(currentPath)
+        store.clear(currentPath, pending?.key)
         notice = ''
       }
     } catch {
@@ -110,9 +112,8 @@ export function bindEditorDraftRecovery(
         const draft = capture()
 
         if (draft) {
-          const key = store.write(draft)
-
-          if (key !== source.key) store.discard(source.key)
+          store.write(draft)
+          store.discard(source.key)
         }
       } catch {
         notice = 'drafts.storageError'
@@ -179,6 +180,7 @@ export function bindEditorDraftRecovery(
 
       if (currentPath !== state.path) {
         currentPath = state.path
+        pending = undefined
         notice = ''
 
         try {

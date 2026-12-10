@@ -249,6 +249,105 @@ describe('editor draft model recovery', () => {
 })
 
 describe('browser draft recovery lifecycle', () => {
+  it.each(['restore', 'discard'])('keeps newer edits in the source tab on %s', (action) => {
+    const storage = new Storage()
+    const source = new EditorDraftStore(() => storage, 'source')
+    source.write(snapshot())
+    const ui = harness(storage)
+    const newer = { ...snapshot(), drafts: { text: 'Newer edits at the same timestamp' } }
+    source.write(newer)
+    ui.controls.get(`draft-${action}`)!.dispatchEvent(new Event('click'))
+
+    if (action === 'restore') expect(ui.restore).toHaveBeenCalledWith(snapshot())
+    ui.dirty(false)
+    ui.binding.dispose()
+    expect(source.latest('demo')?.draft).toEqual(newer)
+  })
+
+  it('detaches the previous project recovery controls when the next lookup fails', () => {
+    const storage = new Storage()
+    const source = new EditorDraftStore(() => storage, 'source')
+    source.write(snapshot())
+    const ui = harness(storage)
+    vi.spyOn(storage, 'key').mockImplementationOnce(() => {
+      throw new Error('Storage unavailable')
+    })
+    ui.binding.afterRender({ ...ui.state, path: 'other' })
+    expect(ui.controls.get('draft-recovery-message')?.textContent).toBe('drafts.storageError')
+
+    for (const id of ['draft-restore', 'draft-discard']) {
+      expect(ui.controls.get(id)?.hidden).toBe(true)
+      ui.controls.get(id)!.dispatchEvent(new Event('click'))
+    }
+
+    expect(ui.restore).not.toHaveBeenCalled()
+    expect(source.latest('demo')?.draft).toEqual(snapshot())
+    ui.binding.dispose()
+  })
+
+  it('shows checkpoint failures alongside recovery controls until a successful retry', () => {
+    const storage = new Storage()
+    new EditorDraftStore(() => storage, 'source').write(snapshot())
+    const ui = harness(storage)
+    ui.dirty(true)
+    vi.spyOn(storage, 'setItem').mockImplementationOnce(() => {
+      throw new Error('Quota exceeded')
+    })
+    ui.binding.beforeRender()
+    expect(ui.controls.get('draft-recovery-message')?.textContent).toBe('drafts.storageError')
+    expect(ui.controls.get('draft-restore')?.hidden).toBe(false)
+    expect(ui.controls.get('draft-discard')?.hidden).toBe(false)
+    ui.binding.beforeRender()
+    expect(ui.controls.get('draft-recovery-message')?.textContent).toBe('drafts.available')
+    ui.binding.dispose()
+  })
+
+  it('keeps the previous checkpoint if writing its replacement fails', () => {
+    const ui = harness()
+    ui.dirty(true)
+    ui.binding.beforeRender()
+    ui.draft({ ...snapshot(), drafts: { text: 'Not persisted' } })
+    vi.spyOn(ui.storage, 'setItem').mockImplementationOnce(() => {
+      throw new Error('Quota exceeded')
+    })
+    ui.binding.beforeRender()
+    expect(ui.store.latest('demo')?.draft.drafts).toEqual(snapshot().drafts)
+    ui.binding.dispose()
+    expect(ui.storage.length).toBe(1)
+  })
+
+  it('protects a pending copy when returning to the same project in this tab', () => {
+    const ui = harness()
+    ui.store.write(snapshot())
+    ui.binding.afterRender({ ...ui.state, path: 'other' })
+    ui.binding.afterRender(ui.state)
+    ui.binding.beforeRender()
+    expect(ui.store.latest('demo')?.draft).toEqual(snapshot())
+    ui.dirty(true)
+    ui.draft({ ...snapshot(), drafts: { text: 'New edits' } })
+    ui.binding.beforeRender()
+    ui.dirty(false)
+    ui.binding.dispose()
+    expect(ui.store.latest('demo')?.draft).toEqual(snapshot())
+  })
+
+  it('clears only saved edits from this tab while an older recovery is pending', () => {
+    vi.useFakeTimers()
+    const storage = new Storage()
+    new EditorDraftStore(() => storage, 'source').write(snapshot())
+    const ui = harness(storage)
+    ui.dirty(true)
+    ui.draft({ ...snapshot(), drafts: { text: 'Saved edits' } })
+    ui.binding.beforeRender()
+    expect(storage.length).toBe(2)
+    ui.dirty(false)
+    ui.binding.afterRender(ui.state)
+    vi.advanceTimersByTime(250)
+    expect(ui.store.latest('demo')?.draft).toEqual(snapshot())
+    expect(ui.controls.get('draft-restore')?.hidden).toBe(false)
+    ui.binding.dispose()
+  })
+
   it('checkpoints edits, warns on close or reload, and stops warning after saving or discarding', () => {
     vi.useFakeTimers()
     const ui = harness()
