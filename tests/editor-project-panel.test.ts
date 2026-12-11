@@ -788,7 +788,7 @@ describe('project panel form reconciliation', () => {
     first.window.dispatchEvent(close)
     expect(close.defaultPrevented).toBe(true)
     first.dispose()
-    expect(values.size).toBe(1)
+    expect(values.size).toBe(2)
 
     const second = panel(undefined, storage)
 

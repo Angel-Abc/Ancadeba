@@ -19,10 +19,23 @@ export interface EditorDraftStorage {
   removeItem(key: string): void
 }
 
+const storedDraftSchema = editorDraftSchema.extend({
+  generation: z.number().int().positive().optional(),
+})
+
 const prefix = 'ancadeba.editor.draft.v2:'
 
+interface Checkpoint {
+  key: string
+  generation: number
+}
+
+function marker({ key, generation }: Checkpoint): string {
+  return `ancadeba.editor.draft-generation:${key}:${generation}`
+}
+
 export class EditorDraftStore {
-  private readonly checkpoints = new Map<string, string>()
+  private readonly checkpoints = new Map<string, Checkpoint>()
   private sequence = 0
 
   constructor(
@@ -30,11 +43,11 @@ export class EditorDraftStore {
     private readonly session: string,
   ) {}
 
-  latest(path: string): { key: string; draft: EditorDraft } | undefined {
+  latest(path: string): (Checkpoint & { draft: EditorDraft }) | undefined {
     const storage = this.storage()
 
-    if (!storage) return undefined
-    const matches: { key: string; draft: EditorDraft }[] = []
+    if (!storage) throw new Error('Local recovery storage is unavailable')
+    const matches: (Checkpoint & { draft: EditorDraft })[] = []
 
     for (let index = 0; index < storage.length; index++) {
       const key = storage.key(index)
@@ -44,8 +57,10 @@ export class EditorDraftStore {
 
       if (!text) continue
 
+      let record: z.infer<typeof storedDraftSchema>
+
       try {
-        const draft = editorDraftSchema.parse(
+        record = storedDraftSchema.parse(
           JSON.parse(text, (_key, value: unknown) => {
             if (value && typeof value === 'object' && '\u0000draft-number' in value)
               return Number(value['\u0000draft-number'])
@@ -53,48 +68,97 @@ export class EditorDraftStore {
             return value
           }),
         )
-
-        if (draft.path === path) matches.push({ key, draft })
       } catch {
         // Leave damaged records untouched; valid drafts in other tabs remain recoverable.
+        continue
       }
+
+      const { generation = 0, ...draft } = record
+
+      if (draft.path === path && (!generation || storage.getItem(marker({ key, generation }))))
+        matches.push({ key, generation, draft })
     }
 
     return matches.sort((a, b) => b.draft.savedAt - a.draft.savedAt)[0]
   }
 
-  write(draft: EditorDraft, protectedKey?: string): string {
+  write(draft: EditorDraft, protectedKey?: string): void {
+    const storage = this.storage()
+
+    if (!storage) throw new Error('Local recovery storage is unavailable')
+    const previous = this.checkpoints.get(draft.path)
+
+    const fresh = (): Checkpoint => ({
+      key: `${prefix}${encodeURIComponent(draft.path)}:${this.session}:${++this.sequence}`,
+      generation: 1,
+    })
+
+    let next =
+      previous && previous.key !== protectedKey
+        ? { key: previous.key, generation: previous.generation + 1 }
+        : fresh()
+
+    // Reserve the successor before checking ownership. A concurrent discard either
+    // sees this reservation or revokes the old generation before we can reuse its slot.
+    storage.setItem(marker(next), '1')
+
+    try {
+      if (previous && next.key === previous.key && !storage.getItem(marker(previous))) {
+        storage.removeItem(marker(next))
+        storage.removeItem(previous.key)
+        next = fresh()
+        storage.setItem(marker(next), '1')
+      }
+
+      const text = JSON.stringify(
+        { ...draft, generation: next.generation },
+        (_key, value: unknown) =>
+          typeof value === 'number' && !Number.isFinite(value)
+            ? { '\u0000draft-number': String(value) }
+            : value,
+      )
+
+      if (text.length > 4 * 1024 * 1024) throw new Error('Draft exceeds local recovery capacity')
+      storage.setItem(next.key, text)
+    } catch (error) {
+      storage.removeItem(marker(next))
+
+      if (previous && previous.key === next.key && !storage.getItem(marker(previous)))
+        storage.removeItem(previous.key)
+      throw error
+    }
+
+    this.checkpoints.set(draft.path, next)
+
+    if (previous?.key === next.key) storage.removeItem(marker(previous))
+  }
+
+  clear(path: string, protectedKey?: string): void {
+    const checkpoint = this.checkpoints.get(path)
+
+    if (!checkpoint || checkpoint.key === protectedKey) return
+    this.discard(checkpoint)
+    this.checkpoints.delete(path)
+  }
+
+  discard(checkpoint: Checkpoint): void {
+    const { key, generation } = checkpoint
+
+    if (!key.startsWith(prefix)) return
     const storage = this.storage()
 
     if (!storage) throw new Error('Local recovery storage is unavailable')
 
-    const text = JSON.stringify(draft, (_key, value: unknown) =>
-      typeof value === 'number' && !Number.isFinite(value)
-        ? { '\u0000draft-number': String(value) }
-        : value,
-    )
+    if (generation) {
+      if (!storage.getItem(marker(checkpoint))) return
+      storage.removeItem(marker(checkpoint))
 
-    if (text.length > 4 * 1024 * 1024) throw new Error('Draft exceeds local recovery capacity')
-    // Never reuse a key that another tab may still offer for recovery.
-    const previous = this.checkpoints.get(draft.path)
-    const key = `${prefix}${encodeURIComponent(draft.path)}:${this.session}:${++this.sequence}`
-    storage.setItem(key, text)
-    this.checkpoints.set(draft.path, key)
+      if (storage.getItem(marker({ key, generation: generation + 1 }))) return
+      const text = storage.getItem(key)
 
-    if (previous && previous !== protectedKey) storage.removeItem(previous)
+      if (!text || JSON.parse(text).generation !== generation) return
+    }
 
-    return key
-  }
-
-  clear(path: string, protectedKey?: string): void {
-    const key = this.checkpoints.get(path)
-
-    if (!key || key === protectedKey) return
-    this.storage()?.removeItem(key)
-    this.checkpoints.delete(path)
-  }
-
-  discard(key: string): void {
-    if (key.startsWith(prefix)) this.storage()?.removeItem(key)
+    storage.removeItem(key)
   }
 }

@@ -19,6 +19,7 @@ export function bindEditorDraftRecovery(
   const discard = root.querySelector<HTMLButtonElement>('#draft-discard')
   let pending: ReturnType<EditorDraftStore['latest']>
   let currentPath: string | undefined
+  let needsLookup = false
   let paused = false
   let disposed = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -44,6 +45,12 @@ export function bindEditorDraftRecovery(
     }
   }
 
+  const lookup = (path: string) => {
+    pending = store.latest(path)
+    needsLookup = false
+    notice = ''
+  }
+
   const checkpoint = () => {
     if (timer) clearTimeout(timer)
     timer = undefined
@@ -51,6 +58,8 @@ export function bindEditorDraftRecovery(
     if (paused || disposed || currentPath === undefined) return
 
     try {
+      if (needsLookup) lookup(currentPath)
+
       if (hasDrafts()) {
         const draft = capture()
 
@@ -61,7 +70,8 @@ export function bindEditorDraftRecovery(
         }
       } else {
         store.clear(currentPath, pending?.key)
-        notice = ''
+
+        if (!pending || notice !== 'drafts.partial') notice = ''
       }
     } catch {
       notice = 'drafts.storageError'
@@ -103,7 +113,6 @@ export function bindEditorDraftRecovery(
       paused = false
     }
 
-    pending = undefined
     notice = failed.length ? 'drafts.partial' : 'drafts.restored'
 
     // Keep the source record if any part could not be restored or stored again.
@@ -113,7 +122,8 @@ export function bindEditorDraftRecovery(
 
         if (draft) {
           store.write(draft)
-          store.discard(source.key)
+          store.discard(source)
+          pending = undefined
         }
       } catch {
         notice = 'drafts.storageError'
@@ -126,7 +136,7 @@ export function bindEditorDraftRecovery(
     if (!pending || busy) return
 
     try {
-      store.discard(pending.key)
+      store.discard(pending)
       pending = undefined
       notice = ''
     } catch {
@@ -180,11 +190,14 @@ export function bindEditorDraftRecovery(
 
       if (currentPath !== state.path) {
         currentPath = state.path
+        needsLookup = true
         pending = undefined
         notice = ''
+      }
 
+      if (needsLookup) {
         try {
-          pending = store.latest(state.path)
+          lookup(state.path)
         } catch {
           notice = 'drafts.storageError'
         }

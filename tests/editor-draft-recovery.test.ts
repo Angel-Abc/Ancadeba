@@ -146,7 +146,7 @@ describe('local editor draft storage', () => {
     first.write({ ...snapshot('', 1), drafts: { number: NaN } })
     second.write(snapshot('', 2))
     first.write(snapshot('other', 3))
-    expect(storage.length).toBe(3)
+    expect(storage.length).toBe(6)
     expect(first.latest('')?.draft.savedAt).toBe(2)
     second.clear('')
     expect(first.latest('')?.draft.drafts.number).toBeNaN()
@@ -164,7 +164,7 @@ describe('local editor draft storage', () => {
       JSON.stringify({ ...snapshot(), version: 1 }),
     )
     expect(store.latest('demo')?.draft.revision).toBe('one')
-    expect(storage.length).toBe(3)
+    expect(storage.length).toBe(4)
   })
 })
 
@@ -313,7 +313,7 @@ describe('browser draft recovery lifecycle', () => {
     ui.binding.beforeRender()
     expect(ui.store.latest('demo')?.draft.drafts).toEqual(snapshot().drafts)
     ui.binding.dispose()
-    expect(ui.storage.length).toBe(1)
+    expect(ui.storage.length).toBe(2)
   })
 
   it('protects a pending copy when returning to the same project in this tab', () => {
@@ -339,7 +339,7 @@ describe('browser draft recovery lifecycle', () => {
     ui.dirty(true)
     ui.draft({ ...snapshot(), drafts: { text: 'Saved edits' } })
     ui.binding.beforeRender()
-    expect(storage.length).toBe(2)
+    expect(storage.length).toBe(4)
     ui.dirty(false)
     ui.binding.afterRender(ui.state)
     vi.advanceTimersByTime(250)
@@ -380,7 +380,7 @@ describe('browser draft recovery lifecycle', () => {
     expect(ui.controls.get('draft-restore')?.hidden).toBe(false)
     ui.controls.get('draft-restore')!.dispatchEvent(new Event('click'))
     expect(ui.restore).toHaveBeenCalledWith(snapshot())
-    expect(storage.length).toBe(1)
+    expect(storage.length).toBe(2)
     expect(ui.controls.get('draft-recovery-message')?.textContent).toBe('drafts.restored')
     ui.dirty(false)
     ui.binding.dispose()
@@ -425,8 +425,104 @@ describe('browser draft recovery lifecycle', () => {
     ui.dirty(true)
     ui.root.dispatchEvent(new Event('input'))
     vi.advanceTimersByTime(250)
-    expect(storage.length).toBe(2)
+    expect(storage.length).toBe(4)
     expect(ui.store.latest('demo')?.draft.drafts.text).toBe('New edits')
+    ui.binding.dispose()
+  })
+})
+
+describe('editor draft recovery regressions', () => {
+  it('updates a large draft when the quota holds one full copy', () => {
+    const storage = new Storage()
+    vi.spyOn(storage, 'setItem').mockImplementation((key, value) => {
+      const next = new Map(storage.values).set(key, value)
+      const used = [...next].reduce((sum, [k, v]) => sum + k.length + v.length, 0)
+
+      if (used > 5 * 1024 * 1024) throw new Error('Quota exceeded')
+      storage.values = next
+    })
+    const store = new EditorDraftStore(() => storage, 'source')
+    const text = 'A'.repeat(3 * 1024 * 1024)
+    store.write({ ...snapshot(), drafts: { text } })
+    store.write({ ...snapshot(), drafts: { text: text + 'B' } })
+    expect(store.latest('demo')?.draft.drafts.text).toBe(text + 'B')
+  })
+
+  it.each(['reservation', 'replacement'])('handles a discard during %s', (step) => {
+    const storage = new Storage()
+    const source = new EditorDraftStore(() => storage, 'source')
+    const reader = new EditorDraftStore(() => storage, 'reader')
+    source.write(snapshot())
+    const offered = reader.latest('demo')!
+    const setItem = storage.setItem.bind(storage)
+    vi.spyOn(storage, 'setItem').mockImplementation((key, value) => {
+      if (step === 'replacement' && key === offered.key) reader.discard(offered)
+      setItem(key, value)
+
+      if (step === 'reservation' && key !== offered.key) reader.discard(offered)
+    })
+    const updated = { ...snapshot(), drafts: { text: 'Updated' } }
+    source.write(updated)
+    expect(reader.latest('demo')?.draft).toEqual(updated)
+    source.clear('demo')
+    expect(storage.length).toBe(0)
+  })
+
+  it('preserves the previous generation when replacing the payload fails', () => {
+    const storage = new Storage()
+    const store = new EditorDraftStore(() => storage, 'source')
+    store.write(snapshot())
+    const previous = store.latest('demo')!
+    const setItem = storage.setItem.bind(storage)
+    vi.spyOn(storage, 'setItem').mockImplementation((key, value) => {
+      if (key === previous.key) throw new Error('Quota exceeded')
+      setItem(key, value)
+    })
+    expect(() => store.write(snapshot('demo', 2))).toThrow('Quota exceeded')
+    expect(store.latest('demo')).toEqual(previous)
+    store.clear('demo')
+    expect(storage.length).toBe(0)
+  })
+
+  it('keeps unrecovered fields through later checkpoints and allows retry', () => {
+    const ui = harness()
+    const original = { ...snapshot(), drafts: { text: 'Recovered', other: 'Still needed' } }
+    ui.store.write(original)
+    ui.binding.afterRender({ ...ui.state, path: 'elsewhere' })
+    ui.binding.afterRender(ui.state)
+    ui.restore.mockImplementationOnce(() => {
+      ui.dirty(true)
+      ui.draft({ ...snapshot(), drafts: { text: 'Recovered' } })
+
+      return ['other']
+    })
+    const restore = ui.controls.get('draft-restore')!
+    restore.dispatchEvent(new Event('click'))
+    expect(ui.controls.get('draft-recovery-message')?.textContent).toBe('drafts.partial')
+    expect(restore.hidden).toBe(false)
+    ui.binding.beforeRender()
+    ui.dirty(false)
+    ui.binding.beforeRender()
+    expect(ui.store.latest('demo')?.draft).toEqual(original)
+    restore.dispatchEvent(new Event('click'))
+    expect(ui.restore).toHaveBeenLastCalledWith(original)
+    expect(restore.hidden).toBe(true)
+    ui.binding.dispose()
+  })
+
+  it('retries recovery after a transient project lookup error', () => {
+    const storage = new Storage()
+    new EditorDraftStore(() => storage, 'old').write(snapshot('other'))
+    const ui = harness(storage)
+    vi.spyOn(storage, 'key').mockImplementationOnce(() => {
+      throw new Error('Storage unavailable')
+    })
+    const next = { ...ui.state, path: 'other' }
+    ui.binding.afterRender(next)
+    ui.binding.beforeRender()
+    ui.binding.afterRender(next)
+    expect(ui.controls.get('draft-recovery-message')?.textContent).toBe('drafts.available')
+    expect(ui.controls.get('draft-restore')?.hidden).toBe(false)
     ui.binding.dispose()
   })
 })
