@@ -1,10 +1,13 @@
 import { buttonComponentSchema, gameIdSchema, gameSchema, sceneSchema } from '@ancadeba/schemas'
 import { z } from 'zod'
 import type { ProjectDocuments } from './project.js'
+import { isProjectFolder } from './portablePaths.js'
 
 /** New games live in a new, single folder beneath the configured workspace. */
 export const createProjectRequestSchema = z.strictObject({
-  path: gameIdSchema.max(64),
+  path: gameIdSchema
+    .max(64)
+    .refine(isProjectFolder, 'Choose a portable, non-private project folder'),
   title: z.string().trim().min(1).max(200),
   description: z.string().default(''),
   template: z.enum(['starter', 'empty']).optional(),

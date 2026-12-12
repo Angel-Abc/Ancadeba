@@ -1,4 +1,3 @@
-import { isUnreservedId } from './gameId.js'
 import { z } from 'zod'
 import { bindingAliasSchema, gameBindingSchema } from './bindings.js'
 import { translationKeySchema } from './languages.js'
@@ -14,7 +13,7 @@ const amount = z.number().int().nonnegative().safe()
 
 export const statFieldSchema = gameBindingSchema.safeExtend({
   source: z.literal('game.state'),
-  path: z.array(bindingAliasSchema.refine(isUnreservedId)).min(1),
+  path: z.array(bindingAliasSchema).min(1),
 })
 
 const base = z.union([amount, statFieldSchema])

@@ -802,6 +802,8 @@ export class GameQuests implements IGameQuests {
       return
     const finalValues = projectedValues(state?.values)
 
+    if (scalars.length && this.game.combatStats?.acceptsState(finalValues) === false) return
+
     // Only completed transaction facts can advance the cursors that will be committed.
     this.advance(records, scene, finalValues, items)
     const signature = this.capture(scene).signature

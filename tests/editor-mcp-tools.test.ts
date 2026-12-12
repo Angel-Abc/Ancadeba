@@ -713,6 +713,15 @@ describe('MCP adapter tools', () => {
         'ancadeba_upload_asset',
       ])
       expect(tools.filter((tool) => tool.annotations?.readOnlyHint)).toHaveLength(9)
+
+      for (const kind of ['game', 'scene']) {
+        const tool = tools.find((entry) => entry.name === `ancadeba_update_${kind}_metadata`)
+        expect(tool?.description).toContain(
+          'Omit titleKey or descriptionKey to keep its translation',
+        )
+        expect(tool?.description).toContain('Send null to clear it')
+      }
+
       // Complete command and project-view schemas are fetched on demand, not on every discovery.
       expect(JSON.stringify(tools).length).toBeLessThan(150_000)
       expect(

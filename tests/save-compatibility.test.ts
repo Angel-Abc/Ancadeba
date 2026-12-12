@@ -74,6 +74,7 @@ describe('gameplay save compatibility', () => {
     inventory.owners.player!.equipmentSlots.charm = 'Renamed slot'
     inventory.owners.player!.equipmentSlotKeys = { charm: 'translation.replacement' }
     inventory.itemTypes['folded-letter']!.properties[0]!.value = 'Revised property text'
+    inventory.itemTypes['folded-letter']!.properties[0]!.valueKey = 'translation.replacement'
     combat.labelKey = 'translation.replacement'
     combat.moves.heavy!.labelKey = 'translation.replacement'
     combat.messageKeys.planning = 'translation.replacement'

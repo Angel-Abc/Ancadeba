@@ -1,12 +1,8 @@
-import { isUnreservedId } from './gameId.js'
 import { z } from 'zod'
 import { bindingAliasSchema } from './bindings.js'
 
 /** Damage types are encounter-independent IDs; omitted types mean physical. */
-export const combatDamageTypeSchema = bindingAliasSchema.refine(
-  isUnreservedId,
-  'Reserved damage type identifier',
-)
+export const combatDamageTypeSchema = bindingAliasSchema
 
 const percentage = (maximum: number) =>
   z

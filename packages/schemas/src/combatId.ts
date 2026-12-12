@@ -1,3 +1,3 @@
-import { gameIdSchema, isUnreservedId } from './gameId.js'
+import { gameIdSchema } from './gameId.js'
 
-export const combatIdSchema = gameIdSchema.refine(isUnreservedId, 'Reserved combat identifier')
+export const combatIdSchema = gameIdSchema

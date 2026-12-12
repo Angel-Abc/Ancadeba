@@ -62,12 +62,15 @@ function restoreFields(root: HTMLElement, values: z.infer<typeof fieldSchema>[])
 
 /** Drafts may have unfinished values, but must retain their model's structure and discriminants. */
 function structuralSchema(schema: z.core.$ZodType): z.core.$ZodType {
-  if (schema instanceof z.ZodObject)
-    return z.object(
+  if (schema instanceof z.ZodObject) {
+    const object = z.object(
       Object.fromEntries(
         Object.entries(schema.shape).map(([key, field]) => [key, structuralSchema(field)]),
       ),
     )
+
+    return schema.def.catchall ? object.catchall(structuralSchema(schema.def.catchall)) : object
+  }
 
   if (schema instanceof z.ZodArray) return z.array(structuralSchema(schema.element))
 

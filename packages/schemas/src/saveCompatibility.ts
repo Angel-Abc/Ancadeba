@@ -7,6 +7,7 @@ const presentationFields = new Set([
   'descriptionKey',
   'label',
   'labelKey',
+  'valueKey',
   'submitLabel',
   'submitLabelKey',
   'cancelLabel',

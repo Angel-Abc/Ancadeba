@@ -76,6 +76,11 @@ describe('stylesheet commands', () => {
       'styles/../theme.css',
       'game.json',
       'styles/file.css/other.css',
+      'dist/print.css',
+      'styles/COVERAGE/print.css',
+      'node_modules/print.css',
+      'styles/_netrc/print.css',
+      'styles/NUL.css',
     ])
       expect(() => applyCommand(source, { ...create(), file })).toThrow('Invalid editing command')
     expect(() =>
@@ -183,6 +188,18 @@ describe('stylesheet persistence', () => {
     expect(unassigned.stylesheets?.['styles/custom.css']).toBe(css)
     await restore('undo')
     expect((await service.inspect('game')).game?.stylesheet).toBe('styles/custom.css')
+  })
+
+  it('rejects unassigned stylesheets outside the current project before writing', async () => {
+    await workspace.create('game/nested/game.json', Buffer.from('{}'))
+    const before = await service.inspect('game')
+
+    for (const file of ['dist/print.css', 'nested/styles/print.css']) {
+      await expect(apply({ ...create(), file, assign: false })).rejects.toThrow()
+      await expect(workspace.read(`game/${file}`)).rejects.toMatchObject({ code: 'ENOENT' })
+    }
+
+    expect((await service.inspect('game')).revision).toBe(before.revision)
   })
 
   it('discovers unassigned CSS, excludes nested games and dependency folders, and detects external changes', async () => {

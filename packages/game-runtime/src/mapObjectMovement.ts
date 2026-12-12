@@ -387,10 +387,11 @@ export class MapObjectMovement {
     for (const map of this.active) {
       if (stepMap && map !== stepMap) continue
 
-      for (const object of map.objects ?? []) {
-        // The player may reach the radius just before the patrol moves away on this turn.
-        if (!map.sightRadius) this.checkFirstSighting(map, object)
+      // Check the new player position against the patrols before any of them move away.
+      if (map.objects?.some((object) => object.patrol?.firstSighting))
+        changed = this.refreshSight(map) || changed
 
+      for (const object of map.objects ?? []) {
         if (object.patrol?.approach)
           changed = this.updateEncounter(map, object, this.state(object)) || changed
         const trigger = object.patrol?.trigger.type
@@ -444,20 +445,28 @@ export class MapObjectMovement {
         }
       }
 
-      const blocked = map.sightRadius
-        ? mapSightBlockers(map, {
-            present: (object) => this.present(object),
-            position: (object) => this.position(object),
-            read: this.read,
-          })
-        : undefined
-
-      if (blocked) changed = this.exploration.update(map, this.playersOn(map), blocked) || changed
-
-      for (const object of map.objects ?? []) this.checkFirstSighting(map, object)
+      changed = this.refreshSight(map) || changed
     }
 
     this.syncTimers()
+
+    return changed
+  }
+
+  private refreshSight(map: MapDefinition): boolean {
+    let changed = false
+
+    if (map.sightRadius) {
+      const blocked = mapSightBlockers(map, {
+        present: (object) => this.present(object),
+        position: (object) => this.position(object),
+        read: this.read,
+      })
+
+      changed = this.exploration.update(map, this.playersOn(map), blocked)
+    }
+
+    for (const object of map.objects ?? []) this.checkFirstSighting(map, object)
 
     return changed
   }

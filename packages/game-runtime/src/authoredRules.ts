@@ -410,6 +410,9 @@ export class AuthoredPlaythrough {
 
             if (!batch) return rejected('Arithmetic requires a numeric value and a finite result')
 
+            if (batch.values.size && game.combatStats?.acceptsState(batch.values) === false)
+              return rejected('Rule would leave invalid combat health or stats')
+
             if (external?.type === 'enter-scene') {
               const destination = data.scenes.get(external.scene)
 

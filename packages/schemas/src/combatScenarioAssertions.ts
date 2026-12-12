@@ -1,9 +1,8 @@
-import { isUnreservedId } from './gameId.js'
 import { z } from 'zod'
 import { bindingAliasSchema } from './bindings.js'
 import { combatEffectDeliveries, combatInterceptionEffectTypes } from './combatEvents.js'
 
-const id = bindingAliasSchema.refine(isUnreservedId)
+const id = bindingAliasSchema
 
 const comparison = {
   operator: z.enum(['eq', 'gte', 'lte', 'gt', 'lt']),

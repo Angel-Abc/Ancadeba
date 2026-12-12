@@ -191,6 +191,9 @@ function prepareSubmission(
 
   if (!batch) throw new Error(text('form.arithmetic'))
 
+  if (!quest && !runtime.combatStats.acceptsState(batch.values))
+    throw new Error(text('form.rejected'))
+
   const proposedState = (path: readonly string[]) => {
     const key = JSON.stringify(path)
     const value = quest?.values.get(key) ?? batch.values.get(key)

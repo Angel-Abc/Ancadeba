@@ -1,3 +1,4 @@
+import { projectStylesheetPathSchema } from './portablePaths.js'
 import {
   formFile,
   choiceSchema,
@@ -111,7 +112,14 @@ export function validateProject(
 
   if (!game.success) return diagnostics
 
-  if (
+  if (game.data.stylesheet && !projectStylesheetPathSchema.safeParse(game.data.stylesheet).success)
+    diagnostics.push({
+      code: 'invalid_stylesheet',
+      file: game.data.stylesheet,
+      path: [],
+      message: 'Choose a stylesheet outside private, dependency, and generated folders',
+    })
+  else if (
     game.data.stylesheet &&
     typeof documents[game.data.stylesheet] !== 'string' &&
     !sourceDiagnostics.some((diagnostic) => diagnostic.file === game.data.stylesheet)

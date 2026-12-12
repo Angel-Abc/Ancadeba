@@ -263,7 +263,7 @@ function resolve(
   })
 }
 
-async function launch(documents = fixture().documents, store?: GameSaveStore) {
+async function launch(documents = fixture().documents, store?: GameSaveStore, startGame = true) {
   const logger = { debug: () => '', info: () => '', warn: () => '', error: () => '' }
 
   const engine = new Engine(
@@ -288,7 +288,8 @@ async function launch(documents = fixture().documents, store?: GameSaveStore) {
 
   onTestFinished(() => engine.stop())
   await engine.start()
-  engine.lifecycle!.startGame()
+
+  if (startGame) engine.lifecycle!.startGame()
 
   const flush = () => {
     for (let i = 0; i < 6; i++) engine.flushMessages()
@@ -704,7 +705,9 @@ describe('equipment combat defenses and mechanics', () => {
       },
     }
 
-    const app = await launch(fixture().documents, store)
+    const { documents } = fixture()
+    documents['scenes/home.json'].type = 'stand-alone'
+    const app = await launch(documents, store)
     app.enter('fight')
     app.command({ type: 'queue-move', move: 'vent' })
     app.command({ type: 'end-turn' })
@@ -718,7 +721,9 @@ describe('equipment combat defenses and mechanics', () => {
     app.command({ type: 'queue-move', move: 'vent' })
     expect(app.engine.saves!.save()).toBe(true)
     app.engine.stop()
-    const restored = await launch(fixture().documents, store)
+    const restored = await launch(documents, store, false)
+    expect(restored.engine.lifecycle!.currentGame).toBeUndefined()
+    expect(restored.engine.saves!.importFile(values.get('gear')!)).toBe(true)
     expect(restored.engine.saves!.load()).toBe(true)
     expect(restored.snapshot().plan).toEqual([{ move: 'vent', target: 'player' }])
     expect(restored.snapshot().equipment?.player?.map((entry) => entry.item)).toEqual([

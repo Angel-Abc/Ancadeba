@@ -71,7 +71,7 @@ export class ActionBarComponentRenderer implements IComponentRenderer<ActionBarC
         button.disabled = !scene || !actionBar?.isEnabled(scene, component.id, id)
         button.hidden = !available || Boolean(slot.showOnlyWhenActive && button.disabled)
         label.textContent =
-          action.type === 'dialogue-action'
+          action.type === 'dialogue-action' && action.command.type === 'choose'
             ? ((scene && actionBar?.getSlot(scene, component.id, id)?.label) ?? slot.label)
             : slot.label
         button.setAttribute('aria-label', label.textContent)

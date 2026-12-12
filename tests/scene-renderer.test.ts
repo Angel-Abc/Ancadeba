@@ -6391,6 +6391,51 @@ describe.each([
 })
 
 describe('editor scene picker', () => {
+  it('updates the visible and accessible dialogue command label on a language switch', async () => {
+    const localized = {
+      ...source,
+      readText: async (path: string) => {
+        const text = await source.readText(path)
+
+        if (path === 'scenes/standard.json') {
+          const scene = sceneSchema.parse(JSON.parse(text))
+          const bar = scene.components.find((component) => component.type === 'action-bar')!
+          bar.slots['11']!.labelKey = 'test.talk'
+
+          return JSON.stringify(scene)
+        }
+
+        if (path === 'languages/en/messages.json' || path === 'languages/nl/messages.json')
+          return JSON.stringify({
+            ...languageCatalogSchema.parse(JSON.parse(text)),
+            'test.talk': path.includes('/nl/') ? 'Praten' : 'Talk',
+          })
+
+        return text
+      },
+    }
+
+    const game = await new GameLoader(new JsonResourceLoader(localized, logger), ['en']).load()
+    const { target } = setup(game)
+
+    const engine = new Engine(
+      { load: async () => game },
+      new DomEngineHost(target.asElement()),
+      logger,
+      () => new MessageBus<EngineMessages>(),
+      timing,
+    )
+
+    onTestFinished(() => engine.stop())
+    await engine.start()
+    startSampleGame(target)
+    const slot = () => target.find((node) => node.dataset.actionBarSlot === '11')!
+    expect(slot().attributes.get('aria-label')).toBe('Talk')
+    game.localization!.select('nl')
+    expect(slot().attributes.get('aria-label')).toBe('Praten')
+    expect(slot().textContent).toContain('Praten')
+  })
+
   it.each([false, true])(
     'uses dialogue replies and quest journals in preview=%s',
     async (preview) => {

@@ -6,7 +6,7 @@ import {
   type CombatStatsProfile,
 } from '@ancadeba/schemas'
 import type { GameInstance } from './gameLifecycle.js'
-import type { IGameBindings } from './gameBindings.js'
+import type { BindingValue, GameBinding, IGameBindings } from './gameBindings.js'
 import type { IStateTransactions, StateWrite } from './stateTransactions.js'
 import type { InventoryItemSnapshot, InventoryEquipmentPreparation } from './inventory.js'
 import { temporaryCombatStats, type TemporaryStatContribution } from './combatEffects.js'
@@ -37,6 +37,7 @@ export interface EquipmentComparison {
 }
 
 export interface IGameCombatStats {
+  acceptsState(values: ReadonlyMap<string, BindingValue>): boolean
   snapshot(owner: string): CombatStatsSnapshot | undefined
   compare(owner: string, item: string, slot?: string): EquipmentComparison | undefined
   reason(owner: string): string | undefined
@@ -89,11 +90,43 @@ export class GameCombatStats implements CombatStatsService, IGameCombatStats {
   prepareState(writes: readonly StateWrite[]) {
     if (this.disposed || !this.state) return
 
-    const read = (source: number | CombatStatsProfile['health']) =>
-      typeof source === 'number'
-        ? source
-        : (writes.find((write) => JSON.stringify(write.path) === JSON.stringify(source.path))
-            ?.value ?? this.read(source))
+    const values = new Map(writes.map(({ path, value }) => [JSON.stringify(path), value]))
+
+    return this.acceptsState(values) ? this.state.prepare(writes) : undefined
+  }
+
+  /** Check final values together so a rule can raise maximum and current health in either order. */
+  acceptsState(values: ReadonlyMap<string, BindingValue>): boolean {
+    if (this.disposed) return false
+
+    const proposed = (source: number | GameBinding) =>
+      typeof source !== 'number' && source.source === 'game.state'
+        ? values.get(JSON.stringify(source.path))
+        : undefined
+
+    const read = (source: number | GameBinding) => {
+      const value = proposed(source)
+
+      if (value === undefined) return this.read(source)
+
+      return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+        ? value
+        : undefined
+    }
+
+    for (const encounter of this.game.data.combat?.values() ?? []) {
+      for (const actor of [encounter.player, ...encounter.enemies]) {
+        // Equipment owners use their effective maximum below.
+        if (actor.equipmentOwner) continue
+
+        if (proposed(actor.health) === undefined && proposed(actor.maximumHealth) === undefined)
+          continue
+        const hp = read(actor.health)
+        const maximum = read(actor.maximumHealth)
+
+        if (hp === undefined || !maximum || hp > maximum) return false
+      }
+    }
 
     for (const owner of Object.keys(this.game.data.inventory?.owners ?? {})) {
       const profile = this.profile(owner)
@@ -104,7 +137,7 @@ export class GameCombatStats implements CombatStatsService, IGameCombatStats {
       for (const stat of combatStatNames) {
         const base = read(profile[stat])
 
-        if (base === undefined || !Number.isSafeInteger(base) || base < 0) return
+        if (base === undefined) return false
         totals[stat] = (this.game.inventory?.snapshot ?? []).reduce(
           (sum, item) =>
             sum +
@@ -118,18 +151,17 @@ export class GameCombatStats implements CombatStatsService, IGameCombatStats {
           !Number.isSafeInteger(totals[stat]) ||
           totals[stat] < (stat === 'maximumHealth' ? 1 : 0)
         )
-          return
+          return false
       }
 
       const hp = read(profile.health)
 
-      if (hp === undefined || !Number.isSafeInteger(hp) || hp < 0 || hp > totals.maximumHealth)
-        return
+      if (hp === undefined || hp > totals.maximumHealth) return false
     }
 
-    return this.state.prepare(writes)
+    return true
   }
-  private read(source: number | CombatStatsProfile['health']): number | undefined {
+  private read(source: number | GameBinding): number | undefined {
     const result = typeof source === 'number' ? source : this.bindings.read(source)
 
     const value =

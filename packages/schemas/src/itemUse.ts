@@ -1,4 +1,3 @@
-import { isUnreservedId } from './gameId.js'
 import { z } from 'zod'
 import { gameIdSchema } from './game.js'
 import { gameBindingSchema } from './bindings.js'
@@ -30,7 +29,7 @@ export const itemUseTextSchema = z.object({
 export const itemUseSchema = z.object({
   ability: z.object({
     library: gameIdSchema,
-    id: gameIdSchema.refine(isUnreservedId, 'Reserved ability identifier'),
+    id: gameIdSchema,
   }),
   consumption: z.enum(['consume', 'keep']).default('consume'),
   contexts: z

@@ -14,6 +14,7 @@ import { authoredDocument } from './authoredDocument.js'
 import { unavailableEditorFeatures } from './capabilities.js'
 import { componentSourceSchema } from './componentClipboard.js'
 import { sceneSourceSchema } from './sceneSourceSchema.js'
+import { projectStylesheetPathSchema } from './portablePaths.js'
 import {
   itemUseSchema,
   combatBonusesSchema,
@@ -65,7 +66,6 @@ import {
   languageTagSchema,
   languageCatalogSchema,
   translationKeySchema,
-  stylesheetPathSchema,
   savingPolicySchema,
   saveSlotsComponentSchema,
   saveStatusComponentSchema,
@@ -410,14 +410,14 @@ const commandVariants = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('game.upsertStylesheet'),
-    file: stylesheetPathSchema,
+    file: projectStylesheetPathSchema,
     css: z.string(),
     createOnly: z.boolean().optional(),
     assign: z.boolean().optional(),
   }),
   z.strictObject({
     type: z.literal('game.assignStylesheet'),
-    file: stylesheetPathSchema.nullable(),
+    file: projectStylesheetPathSchema.nullable(),
   }),
 ])
 

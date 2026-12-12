@@ -6,6 +6,7 @@ import {
   localizeCombat,
   gameSchema,
   gameRulesSchema,
+  gameSaveSchema,
   mapDefinitionSchema,
   sceneSchema,
   inputSchema,
@@ -13,6 +14,7 @@ import {
 import {
   Engine,
   GameLifecycle,
+  GameSaves,
   MapStateTransactions,
   assembleGameData,
   type EngineMessages,
@@ -304,6 +306,141 @@ async function setup(
   return { engine, game, active, snapshot, flush, bar, select, state, fallback, logger, definition }
 }
 
+async function savedCombat() {
+  const slots = new Map<string, string>()
+
+  const authored = gameRulesSchema.parse({
+    ...rules,
+    state: [...rules.state, { path: ['limit'], value: 50 }],
+    actions: {
+      overheal: [{ when: [], effects: [{ type: 'set-state', path: ['health'], value: 51 }] }],
+      grow: [
+        {
+          when: [],
+          effects: [
+            { type: 'set-state', path: ['health'], value: 55 },
+            { type: 'set-state', path: ['limit'], value: 55 },
+          ],
+        },
+      ],
+      shrink: [{ when: [], effects: [{ type: 'set-state', path: ['limit'], value: 49 }] }],
+    },
+  })
+
+  const definition = combatDefinitionSchema.parse({
+    ...encounter,
+    player: { ...encounter.player, maximumHealth: { source: 'game.state', path: ['limit'] } },
+  })
+
+  const data = assembleGameData(
+    manifest,
+    new Map([
+      ['fight', scene],
+      ['other', sceneSchema.parse({ ...scene, id: 'other', components: [] })],
+    ]),
+    input,
+    undefined,
+    new Map(),
+    new Map(),
+    undefined,
+    new Map([['values', authored]]),
+    new Map([['training', definition]]),
+  )
+
+  const engine = new Engine(
+    { load: async () => data },
+    { mount: () => () => {} },
+    { debug: () => '', info: () => '', warn: () => '', error: vi.fn() },
+    () => new MessageBus<EngineMessages>(),
+    {
+      clock: { now: () => 0 },
+      scheduler: { schedule: () => () => {} },
+      saveStore: {
+        read: (_game, slot = '1') => slots.get(slot),
+        write: (_game, text, slot = '1') => {
+          slots.set(slot, text)
+        },
+      },
+    },
+  )
+
+  onTestFinished(() => engine.stop())
+  await engine.start()
+  const saves = engine.saves
+
+  if (!(saves instanceof GameSaves)) throw new Error('Expected authored saves')
+  const game = engine.lifecycle!.currentGame!
+  const state = game.state
+
+  if (!(state instanceof Map)) throw new Error('Expected authored state')
+
+  return { engine, game, state, slots, saves }
+}
+
+describe('combat save integrity', () => {
+  it.each(['constructor', 'prototype', '__proto__'])(
+    'rejects unsavable scene ID %s at authoring time',
+    (id) => {
+      expect(sceneSchema.safeParse({ ...scene, id }).success).toBe(false)
+      expect(gameSchema.safeParse({ ...manifest, scenes: [id], 'initial-scene': id }).success).toBe(
+        false,
+      )
+    },
+  )
+
+  it('validates current and maximum health together for a combatant without equipment', async () => {
+    const { game, state, engine, saves } = await savedCombat()
+    game.actions!.request('overheal')
+    engine.flushMessages()
+    expect(state.get('health')).toBe(50)
+    game.actions!.request('shrink')
+    engine.flushMessages()
+    expect(state.get('limit')).toBe(50)
+    game.actions!.request('grow')
+    engine.flushMessages()
+    expect(state.get('health')).toBe(55)
+    expect(state.get('limit')).toBe(55)
+    expect(saves.save()).toBe(true)
+    expect(saves.load()).toBe(true)
+  })
+
+  it('preserves both checkpoints if a live snapshot cannot be restored', async () => {
+    const { state, slots, saves } = await savedCombat()
+    expect(saves.save()).toBe(true)
+    expect(saves.autosave()).toBe(true)
+    const before = new Map(slots)
+    // Simulate an invalid external state change independent of authored rule guards.
+    state.set('health', 51)
+    expect(saves.save()).toBe(false)
+    expect(saves.error).toBe('invalid-save')
+    expect(saves.autosave()).toBe(false)
+    expect(saves.autosaveError).toBe('invalid-save')
+    expect(slots).toEqual(before)
+    expect(saves.load()).toBe(true)
+    expect(saves.loadAutosave()).toBe(true)
+  })
+
+  it('rejects an incomplete enemy plan before replacing the slot or current game', async () => {
+    const { game, engine, saves, slots } = await savedCombat()
+    game.actionBar!.activate(engine.lifecycle!.activeScene!, 'bar', '3')
+
+    for (let i = 0; i < 6; i++) engine.flushMessages()
+    expect(saves.save()).toBe(true)
+    const original = slots.get('1')!
+    const save = gameSaveSchema.parse(JSON.parse(original))
+    expect(Object.keys(save.combat.training!.enemies)).toEqual(['first', 'second'])
+    delete save.combat.training!.enemies.second
+    const partial = JSON.stringify(save)
+    expect(saves.importFile(partial)).toBe(false)
+    save.combat.training!.started = false
+    expect(saves.importFile(JSON.stringify(save))).toBe(false)
+    expect(slots.get('1')).toBe(original)
+    slots.set('1', partial)
+    expect(saves.load()).toBe(false)
+    expect(engine.lifecycle!.currentGame).toBe(game)
+  })
+})
+
 describe('AP combat planning and resolution', () => {
   it('requires multi-enemy target selection, reserves AP, and supports undo, clear, and repeated moves', async () => {
     const { game, active, snapshot, bar, select } = await setup()
@@ -578,7 +715,7 @@ describe('combat validation, localization, and editing', () => {
         ...encounter,
         player: { ...encounter.player, id: '__proto__' },
       }),
-    ).toThrow('Reserved combat identifier')
+    ).toThrow('Reserved game identifier')
     expect(() =>
       combatDefinitionSchema.parse({ ...encounter, enemies: [encounter.player] }),
     ).toThrow('unique')

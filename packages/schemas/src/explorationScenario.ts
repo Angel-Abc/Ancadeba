@@ -1,12 +1,9 @@
 import { z } from 'zod'
-import { gameIdSchema, isUnreservedId } from './gameId.js'
+import { gameIdSchema } from './gameId.js'
 import { mapPositionSchema } from './map.js'
 import { storyPathSchema } from './storyConditions.js'
 
-export const explorationScenarioIdSchema = gameIdSchema.refine(
-  isUnreservedId,
-  'Reserved scenario identifier',
-)
+export const explorationScenarioIdSchema = gameIdSchema
 
 const count = z.number().int().nonnegative().safe()
 

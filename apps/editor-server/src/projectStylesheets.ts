@@ -1,9 +1,30 @@
-import { stylesheetPathSchema } from '@ancadeba/schemas'
+import { EditorError, projectStylesheetPathSchema } from '@ancadeba/editor-core'
 import type { WorkspaceService } from './workspace.js'
 import { inspectProjectDirectory } from './projectBoundary.js'
 import { workspaceError } from './workspace.js'
 
-const ignoredDirectories = new Set(['node_modules', 'dist', 'coverage'])
+/** A new file cannot be discovered by its parent game if a nested project owns it. */
+export async function assertStylesheetOwner(
+  workspace: Pick<WorkspaceService, 'list' | 'read'>,
+  folder: string,
+  file: string,
+) {
+  const parents = file.split('/').slice(0, -1)
+
+  if (!parents.length) return
+
+  let directory = folder
+  let current = await inspectProjectDirectory(workspace, folder, undefined)
+
+  for (const part of parents) {
+    if (!current.directories.some((name) => name.toLowerCase() === part.toLowerCase())) return
+    directory = directory ? `${directory}/${part}` : part
+    current = await inspectProjectDirectory(workspace, directory, current.childOwner ?? null)
+
+    if (current.kind !== 'directory')
+      throw new EditorError(422, 'invalid_stylesheet', 'This folder belongs to a nested game')
+  }
+}
 
 /** Find reusable project CSS without traversing dependency/build folders or nested games. */
 export async function projectStylesheets(
@@ -33,14 +54,13 @@ export async function projectStylesheets(
     for (const entry of listing.entries) {
       const file = directory ? `${directory}/${entry.name}` : entry.name
 
-      if (entry.type === 'file' && stylesheetPathSchema.safeParse(file).success) files.push(file)
+      if (entry.type === 'file' && projectStylesheetPathSchema.safeParse(file).success)
+        files.push(file)
 
       if (
         entry.type === 'directory' &&
-        !entry.name.toLowerCase().startsWith('.ancadeba-') &&
         file !== excludedDirectory &&
-        !ignoredDirectories.has(entry.name.toLowerCase()) &&
-        stylesheetPathSchema.safeParse(`${file}/style.css`).success
+        projectStylesheetPathSchema.safeParse(`${file}/style.css`).success
       )
         pending.push({ directory: file, owner: listing.childOwner ?? null })
     }

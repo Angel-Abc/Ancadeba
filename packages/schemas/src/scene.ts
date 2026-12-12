@@ -1,4 +1,3 @@
-import { isUnreservedId } from './gameId.js'
 import { z } from 'zod'
 import { explorationScenarioIdSchema, explorationScenarioSchema } from './explorationScenario.js'
 import { dialogueCommandSchema, questOperationSchema } from './story.js'
@@ -473,7 +472,7 @@ export type ShopMessage = z.infer<typeof shopMessageSchema>
 
 export const shopBalanceSchema = gameBindingSchema.safeExtend({
   source: z.literal('game.state'),
-  path: z.array(gameIdSchema.refine(isUnreservedId)).min(1),
+  path: z.array(gameIdSchema).min(1),
 })
 
 export const shopPriceSchema = z.union([z.number().int().nonnegative().safe(), gameBindingSchema])

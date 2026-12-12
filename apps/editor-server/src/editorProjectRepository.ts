@@ -37,7 +37,7 @@ import {
 import { readProjectCopyFiles } from './projectDuplication.js'
 import { saveProjectStructureChanges } from './projectPersistence.js'
 import { readHistoryFiles, restoreHistoryFiles, type HistoryFile } from './historyFiles.js'
-import { projectStylesheets } from './projectStylesheets.js'
+import { assertStylesheetOwner, projectStylesheets } from './projectStylesheets.js'
 import { suggestRecoveryManifest } from './manifestRecovery.js'
 import { ProjectStorage } from './projectStorage.js'
 import { ProjectDirectoryManagement } from './projectDirectoryManagement.js'
@@ -450,6 +450,9 @@ export class WorkspaceProjectRepository implements EditorProjectRepository {
   }
 
   async save(folder: string, change: CommandResult): Promise<void> {
+    for (const file of change.changedFiles)
+      if (file.endsWith('.css')) await assertStylesheetOwner(this.workspace, folder, file)
+
     if (change.createdFiles || change.removedFiles) {
       await saveProjectStructureChanges(this.workspace, folder, change)
 

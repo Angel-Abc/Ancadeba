@@ -1,4 +1,3 @@
-import { isUnreservedId } from './gameId.js'
 import { containsProtoKey } from './jsonKeys.js'
 import { combatPassiveSourceSchema } from './combatPassiveReferences.js'
 import { combatConditionSchema } from './combatConditions.js'
@@ -10,7 +9,7 @@ import { gameIdSchema } from './game.js'
 import { inventorySchema } from './inventory.js'
 import { mapPositionSchema } from './map.js'
 
-const id = gameIdSchema.refine(isUnreservedId)
+const id = gameIdSchema
 
 const counter = z.number().int().nonnegative().safe()
 const scalar = z.union([z.string(), z.number().finite(), z.boolean()])

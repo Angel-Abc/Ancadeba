@@ -1,4 +1,3 @@
-import { isUnreservedId } from './gameId.js'
 import { z } from 'zod'
 import { gameIdSchema } from './game.js'
 import { gameBindingSchema, textBindingsSchema, textPlaceholders } from './bindings.js'
@@ -8,7 +7,7 @@ import { numericRewardSchema } from './combatRewards.js'
 import { colorSchema } from './assets.js'
 import { worldConditionSchema, storyPathSchema } from './storyConditions.js'
 
-const id = gameIdSchema.refine(isUnreservedId)
+const id = gameIdSchema
 
 const presentation = {
   label: z.string().default(''),

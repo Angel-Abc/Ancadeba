@@ -38,6 +38,19 @@ describe('input definitions', () => {
     expect(inputSchema.parse(definition)).toEqual(definition)
   })
 
+  it.each(['constructor', 'prototype', '__proto__'])(
+    'rejects reserved input context %s before play',
+    (id) => {
+      expect(
+        inputSchema.safeParse({
+          ...definition,
+          contexts: { [id]: definition.contexts.gameplay },
+          'initial-context': id,
+        }).success,
+      ).toBe(false)
+    },
+  )
+
   it.each([
     { ...definition, 'schema-version': '2.0.0' },
     { ...definition, 'virtual-keys': [] },

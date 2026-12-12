@@ -1,4 +1,3 @@
-import { isUnreservedId } from './gameId.js'
 import { z } from 'zod'
 import { gameIdSchema } from './game.js'
 import { gameBindingSchema } from './bindings.js'
@@ -9,7 +8,7 @@ import type { CombatDefinition } from './combat.js'
 import type { SceneDefinition } from './scene.js'
 import type { GameRulesDefinition } from './rules.js'
 
-const id = gameIdSchema.refine(isUnreservedId)
+const id = gameIdSchema
 
 export const numericRewardSchema = z
   .object({

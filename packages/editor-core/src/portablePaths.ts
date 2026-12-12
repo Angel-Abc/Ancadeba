@@ -1,3 +1,5 @@
+import { stylesheetPathSchema } from '@ancadeba/schemas'
+
 const reservedDeviceName =
   /^(con|prn|aux|nul|conin\$|conout\$|clock\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i
 
@@ -47,3 +49,18 @@ export function isPrivateProjectEntry(name: string): boolean {
     lower.startsWith('.game-export-')
   )
 }
+
+export function isProjectFolder(name: string): boolean {
+  return !name.startsWith('.') && !isPrivateProjectEntry(name) && isPortablePathSegment(name)
+}
+
+const generatedDirectories = new Set(['dist', 'coverage'])
+
+/** Reusable CSS must remain discoverable when detached and travel with the project. */
+export const projectStylesheetPathSchema = stylesheetPathSchema.refine(
+  (file) =>
+    file
+      .split('/')
+      .every((part) => isProjectFolder(part) && !generatedDirectories.has(part.toLowerCase())),
+  'Choose a stylesheet path outside private, dependency, and generated folders',
+)

@@ -312,6 +312,15 @@ export class GameCombat implements IGameCombat {
       if (saved.outcome && saved.plan.length) throw new Error('Invalid saved combat plan')
 
       const actors = new Set([definition.player, ...definition.enemies].map((actor) => actor.id))
+      const enemyIds = Object.keys(saved.enemies)
+
+      // A dormant session may have no plans yet. A partial set would prevent replanning.
+      if (
+        (enemyIds.length > 0 || (saved.started && !saved.outcome)) &&
+        (enemyIds.length !== definition.enemies.length ||
+          definition.enemies.some((enemy) => !Object.hasOwn(saved.enemies, enemy.id)))
+      )
+        throw new Error('Invalid saved enemy plan')
 
       if (saved.started && !saved.outcome) {
         const equipment = this.equipmentValues(definition)
@@ -326,19 +335,12 @@ export class GameCombat implements IGameCombat {
 
         for (const enemy of definition.enemies)
           if (
-            saved.enemies[enemy.id]?.moves.some(
+            saved.enemies[enemy.id]!.moves.some(
               (entry) => !combatActorMoves(enemy, equipment).includes(entry.move),
             )
           )
             throw new Error('Saved enemy plan requires unequipped combat gear')
       }
-
-      if (
-        Object.keys(saved.enemies).some(
-          (id) => !definition.enemies.some((enemy) => enemy.id === id),
-        )
-      )
-        throw new Error('Invalid saved enemy plan')
 
       for (const entry of [
         ...saved.plan,
@@ -556,7 +558,7 @@ export class GameCombat implements IGameCombat {
   private equipmentValues(definition: CombatDefinition): CombatEquipment {
     return combatEquipmentFor(
       definition,
-      this.lifecycle.currentGame?.data.inventory,
+      this.owner?.data.inventory,
       this.inventory?.snapshot ?? [],
     )
   }
@@ -606,7 +608,7 @@ export class GameCombat implements IGameCombat {
     for (const [id, session] of this.sessions) {
       if (!session.started || session.outcome) continue
 
-      const definition = this.lifecycle.currentGame?.data.combat?.get(id)
+      const definition = this.owner?.data.combat?.get(id)
 
       const actor =
         definition &&
@@ -1125,13 +1127,8 @@ export class GameCombat implements IGameCombat {
 
     const lineage =
       command.type === 'queue-item'
-        ? usableItem(
-            this.inventory,
-            this.lifecycle.currentGame?.data.inventory,
-            command.item,
-            this.bindings,
-            true,
-          ).lineage
+        ? usableItem(this.inventory, this.owner?.data.inventory, command.item, this.bindings, true)
+            .lineage
         : undefined
 
     let capture = session.captures.get(key)
@@ -1485,7 +1482,7 @@ export class GameCombat implements IGameCombat {
 
       const item = this.inventory?.snapshot.find((item) => item.id === command.item)
 
-      const use = item && this.lifecycle.currentGame?.data.inventory?.itemTypes[item.itemType]?.use
+      const use = item && this.owner?.data.inventory?.itemTypes[item.itemType]?.use
 
       if (!item || !use || !this.inventory?.reserveItem) return
 
@@ -1608,7 +1605,7 @@ export class GameCombat implements IGameCombat {
 
         const selected = usableItem(
           this.inventory,
-          this.lifecycle.currentGame?.data.inventory,
+          this.owner?.data.inventory,
           queued.item,
           this.bindings,
           true,
@@ -1826,7 +1823,7 @@ export class GameCombat implements IGameCombat {
             entry.passive?.kind === 'status'
               ? definition.statuses?.[entry.passive.id]?.label || entry.passive.id
               : entry.passive
-                ? this.lifecycle.currentGame?.data.inventory?.itemTypes[
+                ? this.owner?.data.inventory?.itemTypes[
                     this.inventory?.snapshot.find((item) => item.id === entry.passive?.id)
                       ?.itemType ?? ''
                   ]?.label || entry.passive.id
@@ -1864,10 +1861,7 @@ export class GameCombat implements IGameCombat {
 
           phase: definition.mechanics?.phases[entry.phase ?? '']?.label || entry.phase || '',
 
-          item:
-            this.lifecycle.currentGame?.data.inventory?.itemTypes[entry.item ?? '']?.label ??
-            entry.item ??
-            '',
+          item: this.owner?.data.inventory?.itemTypes[entry.item ?? '']?.label ?? entry.item ?? '',
         }),
       )
 
@@ -1930,12 +1924,12 @@ export class GameCombat implements IGameCombat {
 
     if (!selected || !definition.itemUse?.itemTypes.includes(selected.itemType)) return
 
-    return this.lifecycle.currentGame?.data.inventory?.itemTypes[selected.itemType]?.use?.ability.id
+    return this.owner?.data.inventory?.itemTypes[selected.itemType]?.use?.ability.id
   }
 
   unfinishedOwner(owner: string): boolean {
     return [...this.sessions].some(([id, session]) => {
-      const definition = this.lifecycle.currentGame?.data.combat?.get(id)
+      const definition = this.owner?.data.combat?.get(id)
 
       return (
         session.started &&

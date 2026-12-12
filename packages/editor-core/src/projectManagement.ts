@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { createProjectRequestSchema } from './projectCreation.js'
 import { projectViewSchema } from './protocol.js'
-import { isPortablePathSegment } from './portablePaths.js'
+import { isProjectFolder } from './portablePaths.js'
 
 export const projectRegistryFile = '.ancadeba-projects.json'
 export const projectTrashDirectory = '.ancadeba-trash'
@@ -11,15 +11,7 @@ export const managedProjectPathSchema = z
   .string()
   .min(1)
   .refine(
-    (path) =>
-      path
-        .split('/')
-        .every(
-          (part) =>
-            !part.startsWith('.') &&
-            part.toLowerCase() !== 'node_modules' &&
-            isPortablePathSegment(part),
-        ),
+    (path) => path.split('/').every(isProjectFolder),
     'Choose a non-root project folder within the workspace',
   )
 

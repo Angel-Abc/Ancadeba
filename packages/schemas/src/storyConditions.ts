@@ -1,8 +1,7 @@
-import { isUnreservedId } from './gameId.js'
 import { z } from 'zod'
 import { bindingAliasSchema } from './bindings.js'
 
-const id = bindingAliasSchema.refine(isUnreservedId)
+const id = bindingAliasSchema
 
 export const storyPathSchema = z.array(id).min(1)
 export const questStatusSchema = z.enum(['not-started', 'active', 'ready', 'completed'])

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createStarterProject, inspectProject } from '@ancadeba/editor-core'
-import { textComponentSchema } from '@ancadeba/schemas'
+import { sceneComponentSchema, textComponentSchema } from '@ancadeba/schemas'
 import {
   EditorDraftStore,
   type EditorDraft,
@@ -169,6 +169,31 @@ describe('local editor draft storage', () => {
 })
 
 describe('editor draft model recovery', () => {
+  it('keeps story page metadata with the edited page after recovery', () => {
+    const root = new Control().asElement()
+    const page = { text: 'Edited', extension: { tags: ['opening'], duration: 4 } }
+
+    let draft = sceneComponentSchema.parse({
+      id: 'reader',
+      type: 'story-reader',
+      placement: { row: 1, column: 1 },
+      pages: [page],
+    })
+
+    registerEditorDraft(
+      root,
+      'component',
+      sceneComponentSchema,
+      () => draft,
+      (saved) => {
+        draft = saved
+      },
+    )
+    const captured = structuredClone(captureEditorDrafts(root))
+    expect(restoreEditorDrafts(root, captured)).toEqual([])
+    expect(draft).toMatchObject({ pages: [page] })
+  })
+
   it('restores incomplete model values without applying game validation or accepting damaged structure', () => {
     const root = new Control()
 

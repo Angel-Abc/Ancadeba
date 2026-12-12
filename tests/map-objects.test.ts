@@ -583,50 +583,55 @@ describe('map object patrol validation', () => {
     expect(lifecycle.suspendedScene).toBeUndefined()
   })
 
-  it('saves a first sighting exactly once when paused immediately after the patrol moves away', async () => {
-    const candidate = structuredClone(map)
-    const wagon = candidate.objects![0]!
-    candidate.objects = [wagon]
-    Object.assign(wagon, { x: 4, y: 2 })
-    wagon.patrol = {
-      mode: 'reverse',
-      trigger: { type: 'player-step' },
-      route: [
-        { x: 4, y: 2 },
-        { x: 4, y: 3 },
-      ],
-      firstSighting: { radius: 3, action: 'read' },
-    }
-    let saved: string | undefined
+  it.each([undefined, 5])(
+    'saves a first sighting exactly once when paused immediately after the patrol moves away (sight radius %s)',
+    async (sightRadius) => {
+      const candidate = structuredClone(map)
 
-    const { scene, movement, objects, applied, flush, lifecycle, engine } = await setup(
-      candidate,
-      rules,
-      {
-        read: () => saved,
-        write: (_id, value) => {
-          saved = value
+      if (sightRadius) candidate.sightRadius = sightRadius
+      const wagon = candidate.objects![0]!
+      candidate.objects = [wagon]
+      Object.assign(wagon, { x: 4, y: 2 })
+      wagon.patrol = {
+        mode: 'reverse',
+        trigger: { type: 'player-step' },
+        route: [
+          { x: 4, y: 2 },
+          { x: 4, y: 3 },
+        ],
+        firstSighting: { radius: 3, action: 'read' },
+      }
+      let saved: string | undefined
+
+      const { scene, movement, objects, applied, flush, lifecycle, engine } = await setup(
+        candidate,
+        rules,
+        {
+          read: () => saved,
+          write: (_id, value) => {
+            saved = value
+          },
         },
-      },
-    )
+      )
 
-    expect(applied).toEqual([])
-    expect(movement.move(scene, 'map', 'east')).toBe(true)
-    expect(objects.getAppearance(scene, 'map', wagon.id)).toMatchObject({ x: 4, y: 3 })
-    lifecycle.openMenu!('pause')
-    expect(lifecycle.suspendedScene).toBe(scene)
-    expect(engine.saves!.save()).toBe(true)
-    expect(engine.saves!.load()).toBe(true)
-    flush()
-    expect(
-      lifecycle.currentGame!.bindings!.read({ source: 'game.state', path: ['read'] }),
-    ).toMatchObject({ value: true })
-    expect(lifecycle.currentGame!.mapMovement!.move(lifecycle.activeScene!, 'map', 'east')).toBe(
-      true,
-    )
-    flush()
-    expect(applied).toEqual(['read'])
-  })
+      expect(applied).toEqual([])
+      expect(movement.move(scene, 'map', 'east')).toBe(true)
+      expect(objects.getAppearance(scene, 'map', wagon.id)).toMatchObject({ x: 4, y: 3 })
+      lifecycle.openMenu!('pause')
+      expect(lifecycle.suspendedScene).toBe(scene)
+      expect(engine.saves!.save()).toBe(true)
+      expect(engine.saves!.load()).toBe(true)
+      flush()
+      expect(
+        lifecycle.currentGame!.bindings!.read({ source: 'game.state', path: ['read'] }),
+      ).toMatchObject({ value: true })
+      expect(lifecycle.currentGame!.mapMovement!.move(lifecycle.activeScene!, 'map', 'east')).toBe(
+        true,
+      )
+      flush()
+      expect(applied).toEqual(['read'])
+    },
+  )
 
   it('remembers the first sighting across reloads, retreats and later crossings independently of the guard', async () => {
     const candidate = structuredClone(map)

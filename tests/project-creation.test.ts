@@ -5,6 +5,9 @@ import type { Server } from 'node:http'
 import { join } from 'node:path'
 import {
   createProjectRequestSchema,
+  duplicateProjectRequestSchema,
+  projectImportRequestSchema,
+  renameProjectRequestSchema,
   createStarterProject,
   projectViewSchema,
   validateProject,
@@ -202,6 +205,22 @@ describe('new project creation', () => {
     expect((await post({ ...request, title })).status).toBe(400)
     expect(await readdir(root)).toEqual([])
   })
+
+  it.each(['node_modules', 'Node_Modules', '_netrc', 'COM1'])(
+    'rejects unmanaged folder %s for every destination',
+    async (destination) => {
+      const source = { path: request.path, expectedRevision: 'one' }
+      expect((await post({ ...request, path: destination })).status).toBe(400)
+      expect(
+        renameProjectRequestSchema.safeParse({ ...source, folderName: destination }).success,
+      ).toBe(false)
+      expect(projectImportRequestSchema.safeParse({ destination }).success).toBe(false)
+      expect(
+        duplicateProjectRequestSchema.safeParse({ ...source, destination, title: 'Copy' }).success,
+      ).toBe(false)
+      expect(await readdir(root)).toEqual([])
+    },
+  )
 
   it('rejects unsupported fields, malformed JSON, and incorrect content types', async () => {
     expect(

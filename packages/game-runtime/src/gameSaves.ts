@@ -331,8 +331,6 @@ export class GameSaves implements IGameSaves {
     return this.perform(() => {
       const save = this.parse(text)
 
-      if (!this.compatible(save)) throw new GameSaveError('incompatible-save')
-      this.validate(save)
       this.write({ ...save, slotName: this.name(name ?? save.slotName) })
       this.pendingName = undefined
       this.status = 'imported'
@@ -388,9 +386,13 @@ export class GameSaves implements IGameSaves {
   }
 
   private write(save: GameSave, location: GameSaveLocation = this.slot): void {
+    if (!this.compatible(save)) throw new GameSaveError('incompatible-save')
     const text = JSON.stringify(save)
 
     if (saveByteLength(text) > maxGameSaveBytes) throw new GameSaveError('too-large')
+
+    // Both live snapshots and imports must restore before replacing a working checkpoint.
+    this.validate(save)
 
     try {
       this.store.write(this.gameId, text, location)

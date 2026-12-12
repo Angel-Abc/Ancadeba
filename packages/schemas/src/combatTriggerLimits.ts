@@ -1,4 +1,3 @@
-import { isUnreservedId } from './gameId.js'
 import { z } from 'zod'
 import { bindingAliasSchema } from './bindings.js'
 import { combatPassiveSourceSchema } from './combatPassiveReferences.js'
@@ -13,7 +12,7 @@ export const combatTriggerControlFields = {
 const counter = z.number().int().nonnegative().safe()
 
 export const combatTriggerActivationSchema = z.strictObject({
-  trigger: bindingAliasSchema.refine(isUnreservedId),
+  trigger: bindingAliasSchema,
   passive: combatPassiveSourceSchema.optional(),
   uses: counter.positive(),
   turn: counter,
