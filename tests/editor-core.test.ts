@@ -279,6 +279,48 @@ describe('editor core', () => {
     })
   })
 
+  it('keeps story page extensions on label edits and when moving and editing pages', () => {
+    const first = { text: 'Once', title: 'Opening', notes: { narrator: 'Ada' } }
+    const second = { text: 'Later', notes: { narrator: 'Bo' } }
+
+    const reader = {
+      id: 'book',
+      type: 'story-reader',
+      placement: { row: 1, column: 1 },
+      pages: [first, second],
+    }
+
+    const source = project()
+    const file = 'scenes/start.json'
+
+    const original = {
+      ...source,
+      documents: { ...source.documents, [file]: { ...scene, components: [reader] } },
+    }
+
+    const component = inspectProject(original).scenes[0]!.components[0]!
+
+    if (component.type !== 'story-reader') throw new Error('Expected story reader')
+
+    const save = () =>
+      applyCommand(original, {
+        type: 'scene.upsertComponent',
+        sceneId: 'start',
+        component,
+      }).project.documents[file]
+
+    component.label = 'Read'
+    expect(save()).toMatchObject({ components: [{ label: 'Read', pages: [first, second] }] })
+    component.pages.reverse()
+    delete component.pages[1]!.title
+    component.pages[1]!.text = 'Once upon a time'
+    component.pages.splice(1, 0, { text: 'New' })
+    expect(object(save()).components).toMatchObject([
+      { pages: [second, { text: 'New' }, { text: 'Once upon a time', notes: first.notes }] },
+    ])
+    expect(JSON.stringify(save())).not.toContain('Opening')
+  })
+
   it('saves basic components in place, clearing removed fields and keeping extensions', () => {
     const source = project()
 

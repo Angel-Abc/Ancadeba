@@ -297,6 +297,63 @@ describe('component duplication and order', () => {
 })
 
 describe('scene structure commands', () => {
+  it('does not redirect inventory character IDs whose owner is named scene', () => {
+    const source = project()
+    const scene = object(source.documents['scenes/adventure.json'])
+    const image = { format: 'svg', bounds: { x: 0, y: 0, width: 10, height: 10 } }
+
+    const panel = {
+      id: 'bag',
+      type: 'inventory',
+      placement: { row: 1, column: 1 },
+      owners: ['scene'],
+      characterPreviews: { scene: 'adventure' },
+    }
+
+    const documents = {
+      ...source.documents,
+      'game.json': {
+        ...object(source.documents['game.json']),
+        inventory: ['bag'],
+        assets: 'art',
+        appearances: {
+          presets: { first: { visual: 'face' }, second: { visual: 'head' } },
+          characters: {
+            adventure: { owner: 'scene', preset: 'first' },
+            journey: { owner: 'scene', preset: 'second' },
+          },
+        },
+      },
+      'assets/art.json': {
+        'schema-version': '1.0.0',
+        images: {
+          face: { ...image, source: 'face.svg' },
+          head: { ...image, source: 'head.svg' },
+        },
+      },
+      'inventory/bag.json': {
+        'schema-version': '1.0.0',
+        owners: { scene: { label: 'Owner' } },
+        itemTypes: {},
+        items: {},
+      },
+      'scenes/adventure.json': { ...scene, components: [panel] },
+    }
+
+    expect(validateProject(documents)).toEqual([])
+
+    const renamed = applyCommand(
+      { ...source, documents },
+      {
+        type: 'scene.rename',
+        sceneId: 'adventure',
+        newId: 'journey',
+      },
+    )
+
+    expect(renamed.project.documents['scenes/journey.json']).toMatchObject({ components: [panel] })
+  })
+
   it('renames references in buttons, action bars, rules, conversations, quests, and combat without touching text or extensions', () => {
     const source = project()
     expect(validateProject(source.documents)).toEqual([])

@@ -5,6 +5,7 @@ import {
   questSchema,
   combatSourceSchema,
   type GameDefinition,
+  type WorldCondition,
 } from '@ancadeba/schemas'
 import type { EditorCommand } from './commands.js'
 import { EditorError, object, type ProjectDocuments } from './project.js'
@@ -21,44 +22,91 @@ interface SceneReference {
 function references(documents: ProjectDocuments, game: GameDefinition): SceneReference[] {
   const result: SceneReference[] = []
 
-  const inspect = (value: unknown, file: string, path: Path = []) => {
-    if (Array.isArray(value)) {
-      value.forEach((child, index) => inspect(child, file, [...path, index]))
-
-      return
-    }
-
-    for (const [key, child] of Object.entries(object(value))) {
-      if (
-        ['scene', 'menuScene', 'continueScene', 'backScene'].includes(key) &&
-        typeof child === 'string'
-      )
-        result.push({ file, path: [...path, key], scene: child })
-      else inspect(child, file, [...path, key])
-    }
+  const add = (file: string, path: Path, scene: string | undefined) => {
+    if (scene) result.push({ file, path, scene })
   }
 
-  for (const id of game.scenes)
-    inspect(sceneSchema.parse(documents[`scenes/${id}.json`]), `scenes/${id}.json`)
+  // Only visit navigation fields. User-defined record keys can also be named "scene".
+  for (const id of game.scenes) {
+    const file = `scenes/${id}.json`
+    const scene = sceneSchema.parse(documents[file])
 
-  if (game['menu-scene'])
-    result.push({ file: 'game.json', path: ['menu-scene'], scene: game['menu-scene'] })
+    scene.components.forEach((component, index) => {
+      const path = ['components', index]
 
-  for (const id of game.rules ?? [])
-    inspect(gameRulesSchema.parse(documents[`rules/${id}.json`]), `rules/${id}.json`)
+      if (component.type === 'button' && component.action && 'scene' in component.action)
+        add(file, [...path, 'action', 'scene'], component.action.scene)
 
-  for (const id of game.dialogues ?? [])
-    inspect(dialogueSchema.parse(documents[`dialogues/${id}.json`]), `dialogues/${id}.json`)
+      if (component.type === 'action-bar')
+        for (const [slot, { action }] of Object.entries(component.slots))
+          if ('scene' in action)
+            add(file, [...path, 'slots', slot, 'action', 'scene'], action.scene)
 
-  for (const id of game.quests ?? [])
-    inspect(questSchema.parse(documents[`quests/${id}.json`]), `quests/${id}.json`)
+      if (component.type === 'save-point') add(file, [...path, 'menuScene'], component.menuScene)
+
+      if (component.type === 'form') {
+        add(file, [...path, 'continueScene'], component.continueScene)
+        add(file, [...path, 'backScene'], component.backScene)
+      }
+    })
+  }
+
+  add('game.json', ['menu-scene'], game['menu-scene'])
+
+  for (const id of game.rules ?? []) {
+    const file = `rules/${id}.json`
+    const rules = gameRulesSchema.parse(documents[file])
+
+    for (const [action, branches] of Object.entries(rules.actions))
+      branches.forEach((branch, index) => {
+        for (const key of ['when', 'effects'] as const)
+          branch[key].forEach((entry, position) => {
+            if ('scene' in entry)
+              add(file, ['actions', action, index, key, position, 'scene'], entry.scene)
+          })
+      })
+  }
+
+  const conditions = (file: string, path: Path, entries: WorldCondition[]) => {
+    entries.forEach((condition, index) => {
+      if (condition.type === 'scene-is') add(file, [...path, index, 'scene'], condition.scene)
+    })
+  }
+
+  for (const id of game.dialogues ?? []) {
+    const file = `dialogues/${id}.json`
+    const dialogue = dialogueSchema.parse(documents[file])
+
+    for (const [node, { choices }] of Object.entries(dialogue.nodes))
+      choices.forEach((choice, index) => {
+        const path = ['nodes', node, 'choices', index]
+        add(file, [...path, 'scene'], choice.scene)
+        conditions(file, [...path, 'when'], choice.when)
+        conditions(file, [...path, 'visibleWhen'], choice.visibleWhen)
+      })
+  }
+
+  for (const id of game.quests ?? []) {
+    const file = `quests/${id}.json`
+    const quest = questSchema.parse(documents[file])
+    conditions(file, ['when'], quest.when)
+    conditions(file, ['turnInWhen'], quest.turnInWhen)
+    quest.outcomes.forEach((outcome, index) =>
+      conditions(file, ['outcomes', index, 'when'], outcome.when),
+    )
+    quest.stages.forEach((stage, index) =>
+      stage.objectives.forEach((objective, position) =>
+        conditions(file, ['stages', index, 'objectives', position, 'when'], objective.when),
+      ),
+    )
+  }
 
   for (const id of game.combat ?? []) {
     const file = `combat/${id}.json`
     const combat = combatSourceSchema.parse(documents[file])
 
     for (const [outcome, scene] of Object.entries(combat.outcomes))
-      if (scene) result.push({ file, path: ['outcomes', outcome], scene })
+      add(file, ['outcomes', outcome], scene)
   }
 
   return result

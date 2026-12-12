@@ -313,7 +313,8 @@ export const storyReaderComponentSchema = z.object({
   labelKey: translationKeySchema.optional(),
   pages: z
     .array(
-      z.object({
+      // Pages have no ID. Carry their extensions with them through edits and reordering.
+      z.looseObject({
         title: z.string().optional(),
         titleKey: translationKeySchema.optional(),
         text: z.string(),

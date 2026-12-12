@@ -1,10 +1,34 @@
-import { mapFile, type GameDefinition } from '@ancadeba/schemas'
+import { mapFile, type GameDefinition, type MapObject } from '@ancadeba/schemas'
 import type { EditorCommand } from './commands.js'
 import { EditorError, object } from './project.js'
 
 interface MapEditResult {
   changedFiles: string[]
   createdFiles?: string[]
+}
+
+function mergePatrol(previous: unknown, patrol: MapObject['patrol']) {
+  if (!patrol) return undefined
+  const old = object(previous)
+  const route = Array.isArray(old.route) ? old.route : []
+  const { intervalMs: _ms, intervalTurns: _turns, ...trigger } = object(old.trigger)
+
+  return {
+    ...old,
+    ...patrol,
+    returnDelayMs: patrol.returnDelayMs,
+    route: patrol.route.map((point, index) => ({ ...object(route[index]), ...point })),
+    trigger: { ...trigger, ...patrol.trigger },
+    approach: patrol.approach && {
+      ...object(old.approach),
+      ...patrol.approach,
+      onWarnedApproach: patrol.approach.onWarnedApproach,
+    },
+    firstSighting: patrol.firstSighting && {
+      ...object(old.firstSighting),
+      ...patrol.firstSighting,
+    },
+  }
 }
 
 export function editMap(
@@ -38,6 +62,14 @@ export function editMap(
   const previous = object(documents[file])
   const terrain = object(previous.terrain)
   const tilesets = object(previous.tilesets)
+
+  const oldObjects = new Map(
+    (Array.isArray(previous.objects) ? previous.objects.map(object) : []).map((entry) => [
+      entry.id,
+      entry,
+    ]),
+  )
+
   documents[file] = {
     ...previous,
     ...command.map,
@@ -51,25 +83,17 @@ export function editMap(
         ]),
       ),
     objects: command.map.objects?.map((entry) => ({
-      ...object(
-        Array.isArray(previous.objects)
-          ? previous.objects.find((value) => object(value).id === entry.id)
-          : undefined,
-      ),
+      ...oldObjects.get(entry.id),
       ...entry,
-      patrol: entry.patrol,
+      patrol: mergePatrol(oldObjects.get(entry.id)?.patrol, entry.patrol),
       blocking: entry.blocking,
       blocksSight: entry.blocksSight,
       visible: entry.visible,
       states: entry.states?.map((state) => {
-        const old = object(
-          Array.isArray(previous.objects)
-            ? previous.objects.find((value) => object(value).id === entry.id)
-            : undefined,
-        )
+        const old = oldObjects.get(entry.id)
 
         const prior = object(
-          Array.isArray(old.states)
+          Array.isArray(old?.states)
             ? old.states.find((value) => object(value).id === state.id)
             : undefined,
         )

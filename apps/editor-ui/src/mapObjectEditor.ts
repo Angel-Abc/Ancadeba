@@ -27,21 +27,29 @@ export function mapObjectEditor(
   let selectedRow: HTMLElement | undefined
 
   if (object) {
+    // A name being typed can temporarily match a different guard. Follow only the
+    // encounter assigned to this object when the input was opened.
+    const hasUniqueId = () => !objects.some((entry) => entry !== object && entry.id === object.id)
+    let linkedId = hasUniqueId() ? object.id : undefined
+
+    const encounter = linkedId
+      ? objects.find((entry) => entry.patrol?.approach?.guard === linkedId)?.patrol
+      : undefined
+
     const row = controls.group(
       object.id,
       controls.input(t('maps.objectId'), object.id, (value) => {
-        const previous = object.id
         object.id = value.trim()
 
-        for (const entry of objects) {
-          const approach = entry.patrol?.approach
+        if (linkedId !== object.id && hasUniqueId()) {
+          if (encounter?.approach) encounter.approach.guard = object.id
 
-          if (approach?.guard === previous) approach.guard = object.id
-        }
+          if (linkedId !== undefined && Object.hasOwn(state.overrides, linkedId)) {
+            state.overrides[object.id] = state.overrides[linkedId]!
+            delete state.overrides[linkedId]
+          }
 
-        if (previous !== object.id && Object.hasOwn(state.overrides, previous)) {
-          state.overrides[object.id] = state.overrides[previous]!
-          delete state.overrides[previous]
+          linkedId = object.id
         }
 
         repaint()
@@ -114,9 +122,7 @@ export function mapObjectEditor(
       ),
       controls.button(t('maps.removeObject'), () =>
         change(() => {
-          for (const entry of objects) {
-            if (entry.patrol?.approach?.guard === object.id) delete entry.patrol.approach
-          }
+          if (encounter) delete encounter.approach
 
           draft.data.objects = objects.filter((entry) => entry !== object)
           state.selected = Math.min(state.selected, objects.length - 2)

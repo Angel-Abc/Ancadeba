@@ -108,6 +108,62 @@ describe('map authoring persistence', () => {
     await apply({ type: 'game.updateRules', ruleId: 'travel', rules: { state: [], actions: {} } })
   })
 
+  it('keeps nested patrol metadata through painting while clearing removed options', async () => {
+    const rules = { state: [], actions: { talk: [{ when: [], effects: [] }] } }
+    await apply({ type: 'game.updateRules', ruleId: 'patrol', rules })
+    const base = { label: 'Actor', action: 'talk', terrain: 'grass', x: 0 }
+
+    const patrol = {
+      extension: 'route',
+      mode: 'one-way' as const,
+      returnDelayMs: 2000,
+      trigger: { type: 'timer' as const, intervalMs: 500, notes: 'trigger' },
+      route: [
+        { x: 0, y: 0, notes: 'start' },
+        { x: 1, y: 0 },
+      ],
+      approach: { guard: 'guard', radius: 2, onWarnedApproach: 'talk', notes: 'approach' },
+      firstSighting: { radius: 5, action: 'talk', notes: 'sighting' },
+    }
+
+    const original = {
+      ...garden,
+      objects: [
+        { ...base, id: 'wagon', y: 0, patrol },
+        { ...base, id: 'guard', y: 1 },
+      ],
+    }
+
+    const file = 'game/maps/garden.json'
+    await apply({ type: 'game.upsertMap', mapId: 'garden', map: original })
+    await workspace.write(file, Buffer.from(JSON.stringify(original)))
+    const map = (await service.inspect('game')).maps!.garden!
+    map.tiles[1]![1] = 'grass'
+    const save = () => apply({ type: 'game.upsertMap', mapId: 'garden', map })
+
+    const read = async () =>
+      JSON.parse(Buffer.from(await workspace.read(file)).toString()).objects[0]
+
+    await save()
+    expect((await read()).patrol).toEqual(patrol)
+    const wagon = map.objects![0]!
+    wagon.patrol!.trigger = { type: 'player-step' }
+    delete wagon.patrol!.returnDelayMs
+    delete wagon.patrol!.approach!.onWarnedApproach
+    delete wagon.patrol!.firstSighting
+    await save()
+    expect((await read()).patrol).toEqual({
+      mode: 'one-way',
+      extension: 'route',
+      route: patrol.route,
+      trigger: { type: 'player-step', notes: 'trigger' },
+      approach: { guard: 'guard', radius: 2, notes: 'approach' },
+    })
+    delete wagon.patrol
+    await save()
+    expect(await read()).not.toHaveProperty('patrol')
+  })
+
   it('validates the patrol and reaction links in map and rule updates', async () => {
     const branch = [{ when: [], effects: [] }]
     const rules = { state: [], actions: { talk: branch, capture: branch, sight: branch } }

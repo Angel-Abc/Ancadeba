@@ -750,6 +750,63 @@ describe('visual map editor', () => {
     }
   })
 
+  it('keeps guard references on the right object when typing through an existing ID', async () => {
+    const current = triggerView()
+    const base = { label: 'Actor', action: 'inspect', terrain: 'ground', y: 1 }
+    current.maps!.gates!.objects = [
+      { ...base, id: 'guard', x: 2 },
+      { ...base, id: 'other', x: 0 },
+      {
+        ...base,
+        id: 'wagon',
+        x: 1,
+        patrol: {
+          mode: 'one-way',
+          trigger: { type: 'player-step' },
+          route: [
+            { x: 1, y: 1 },
+            { x: 1, y: 2 },
+          ],
+          approach: { guard: 'guard', radius: 2 },
+        },
+      },
+    ]
+    const ui = setup(current)
+
+    try {
+      ui.button('Place or edit map objects').dispatchEvent(new Event('click'))
+      ui.tile(0, 1).dispatchEvent(new Event('click'))
+      expect(ui.control('Object ID').value).toBe('other')
+
+      for (const id of ['g', 'gu', 'gua', 'guar', 'guard', 'guard2']) ui.edit('Object ID', id)
+      await ui.submit()
+      expect(ui.saved.at(-1)).toMatchObject({
+        map: {
+          objects: [
+            { id: 'guard' },
+            { id: 'guard2' },
+            { patrol: { approach: { guard: 'guard' } } },
+          ],
+        },
+      })
+      ui.tile(2, 1).dispatchEvent(new Event('click'))
+      ui.edit('Object ID', 'guard2')
+      ui.edit('Object ID', 'guard20')
+      await ui.submit()
+      expect(ui.saved.at(-1)).toMatchObject({
+        map: {
+          objects: [
+            { id: 'guard20' },
+            { id: 'guard2' },
+            { patrol: { approach: { guard: 'guard20' } } },
+          ],
+        },
+      })
+    } finally {
+      ui.editor.dispose()
+    }
+  })
+
   it('authors a one-way crossing and guard, and can undo clearing its optional return delay', async () => {
     const ui = setup(triggerView())
 
