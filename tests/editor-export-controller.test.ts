@@ -59,6 +59,40 @@ describe('editor export controller', () => {
     expect(onStateChange.mock.calls).toEqual([['exporting'], ['ready', 'basic.zip']])
   })
 
+  it('requests an offline export and downloads the HTML attachment', async () => {
+    const { controller, fetcher, download, onStateChange } = createController()
+    fetcher.mockResolvedValueOnce(
+      new Response('<!doctype html>', {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="basic.html"',
+        },
+      }),
+    )
+    await controller.export('basic', 'html')
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/exports',
+      expect.objectContaining({ body: '{"path":"basic","format":"html"}' }),
+    )
+    expect(download).toHaveBeenCalledWith(expect.any(Blob), 'basic.html')
+    expect(onStateChange).toHaveBeenLastCalledWith('ready', 'basic.html')
+  })
+
+  it('rejects fallback pages and ZIP responses to an offline request', async () => {
+    const { controller, fetcher, download, onStateChange } = createController()
+    fetcher.mockResolvedValueOnce(
+      new Response('<html>fallback</html>', { headers: { 'Content-Type': 'text/html' } }),
+    )
+    await controller.export('', 'html')
+    await controller.export('', 'html')
+    expect(download).not.toHaveBeenCalled()
+    expect(onStateChange.mock.calls.filter(([state]) => state === 'error')).toHaveLength(2)
+    expect(onStateChange).toHaveBeenLastCalledWith(
+      'error',
+      'The server did not return an offline HTML game',
+    )
+  })
+
   it('supports exporting the workspace root', async () => {
     const { controller, fetcher } = createController()
     await controller.export('')

@@ -1,4 +1,6 @@
 import type {
+  PreviewChanges,
+  EncounterPreview,
   Diagnostic,
   CreateProjectRequest,
   DuplicateProjectRequest,
@@ -228,6 +230,48 @@ export class ProjectEditorController {
         conflict: false,
         changedElsewhere: false,
         projectChange: { kind: 'restored', previousPath: next.previousPath },
+      }
+
+      return true
+    })
+  }
+
+  async previewEncounters(
+    expectedRevision: string,
+    commands: PreviewChanges['commands'] | { previewId: string; offset: number },
+  ) {
+    let review: EncounterPreview | undefined
+    const path = this.state.path
+    await this.perform(async () => {
+      if (!this.client.previewEncounters)
+        throw new EditorClientError('unsupported_encounter_changes', 'Preview is unavailable')
+      review = await this.client.previewEncounters({
+        path,
+        expectedRevision,
+        ...(Array.isArray(commands) ? { commands } : commands),
+      })
+
+      return false
+    })
+
+    return review
+  }
+
+  commitEncounters(expectedRevision: string, previewId: string) {
+    const path = this.state.path
+
+    return this.perform(async () => {
+      if (!this.client.commitEncounters)
+        throw new EditorClientError('unsupported_encounter_changes', 'Commit is unavailable')
+      const next = await this.client.commitEncounters({ path, expectedRevision, previewId })
+      this.state = {
+        ...this.state,
+        view: next,
+        lastCommand: 'encounter.replaceProject',
+        preserveDrafts: true,
+        error: '',
+        conflict: false,
+        changedElsewhere: false,
       }
 
       return true

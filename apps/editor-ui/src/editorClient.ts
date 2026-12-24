@@ -1,4 +1,11 @@
-import { editorFeaturesSchema, type EditorFeatures } from '@ancadeba/editor-core'
+import {
+  encounterPreviewSchema,
+  type PreviewChanges,
+  type CommitChanges,
+  type EncounterPreview,
+  editorFeaturesSchema,
+  type EditorFeatures,
+} from '@ancadeba/editor-core'
 import type {
   CommandRequest,
   CreateProjectRequest,
@@ -55,6 +62,10 @@ export interface IEditorClient {
   create?(request: CreateProjectRequest): Promise<ProjectView>
   duplicate?(request: DuplicateProjectRequest): Promise<ProjectView>
   inspect(path: string): Promise<ProjectView>
+  previewEncounters?(
+    request: PreviewChanges | import('@ancadeba/editor-core').PreviewPage,
+  ): Promise<EncounterPreview>
+  commitEncounters?(request: CommitChanges): Promise<ProjectView>
   apply(request: CommandRequest): Promise<ProjectView>
   importAsset?(
     metadata: {
@@ -242,6 +253,22 @@ export class HttpEditorClient implements IEditorClient {
 
   inspect(path: string): Promise<ProjectView> {
     return this.requestProject(`/api/editor/project?${new URLSearchParams({ path })}`)
+  }
+  async previewEncounters(request: PreviewChanges | import('@ancadeba/editor-core').PreviewPage) {
+    const value = await this.request('/api/editor/encounters/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    })
+
+    return encounterPreviewSchema.parse(value)
+  }
+  commitEncounters(request: CommitChanges) {
+    return this.requestProject('/api/editor/encounters/commit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    })
   }
   apply(request: CommandRequest): Promise<ProjectView> {
     return this.requestProject('/api/editor/commands', {

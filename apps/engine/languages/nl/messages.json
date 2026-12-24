@@ -1,3 +1,5 @@
 {
+  "offline.storage": "Lokale opslag is niet beschikbaar. Opgeslagen spellen blijven alleen in dit tabblad tot je het vernieuwt of sluit. Exporteer indien mogelijk een opslagbestand via het spelmenu.",
+  "offline.error": "Het offline spel kan niet worden geopend. Controleer of het HTML-bestand volledig is gedownload.",
   "startup.error": "De engine kan niet starten. Controleer config.json, game.json en de browserconsole."
 }

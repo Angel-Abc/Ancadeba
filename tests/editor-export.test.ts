@@ -1,3 +1,4 @@
+import { EmbeddedGameResources } from '../apps/engine/src/offlineGame.js'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
@@ -98,6 +99,40 @@ describe('editor game export API', () => {
     await vi.waitFor(async () => expect(await readdir(scratch)).toEqual([]))
   }, 20_000)
 
+  it('serves one standalone HTML file and bounds the completed response before transfer', async () => {
+    const folder = join(root, 'offline game')
+    await mkdir(folder)
+
+    const document = JSON.stringify(
+      gameDefinition('Tea </script><script>window.injected=true</script>'),
+    )
+
+    await writeFile(join(folder, 'game.json'), document)
+    await writeFile(join(folder, 'odd name #50%.bin'), bytes)
+    await writeFile(join(folder, '.env.secret'), 'private')
+    const response = await request({ path: 'offline game', format: 'html' })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('text/html')
+    expect(response.headers.get('content-disposition')).toContain('offline-game.html')
+    const html = await response.text()
+    expect(html).not.toContain('window.injected')
+    expect(html).not.toContain('window.fetch=')
+    const content = html.split('id="ancadeba-game">')[1]!.split('</script>')[0]!
+    const resources = await EmbeddedGameResources.open(content, 'test')
+    expect(await resources.readText('game.json')).toBe(document)
+    expect(await resources.readBytes('odd name #50%.bin')).toEqual(bytes)
+    await expect(resources.readBytes('.env.secret')).rejects.toThrow()
+    await vi.waitFor(async () => expect(await readdir(scratch)).toEqual([]))
+    const tooLarge = await request({ path: 'offline game', format: 'html', maxBytes: 100 })
+    expect(tooLarge.status).toBe(413)
+    expect(await tooLarge.json()).toMatchObject({
+      code: 'export_too_large',
+      outcome: 'not_applied',
+      error: expect.stringContaining('hosted ZIP'),
+    })
+    await vi.waitFor(async () => expect(await readdir(scratch)).toEqual([]))
+  }, 30000)
+
   it('exports current saved files from the workspace root with binary assets', async () => {
     await writeFile(join(root, 'game.json'), JSON.stringify(gameDefinition('Saved changes')))
     const response = await request({ path: '' })
@@ -158,13 +193,17 @@ describe('editor game export API', () => {
     expect(await readdir(scratch)).toEqual([])
   }, 20_000)
 
-  it.each([null, {}, { path: 123 }, { path: '', outputDirectory: 'C:/unexpected' }])(
-    'rejects an invalid export request %j',
-    async (body) => {
-      const response = await request(body)
-      expect(response.status).toBe(400)
-    },
-  )
+  it.each([
+    null,
+    {},
+    { path: 123 },
+    { path: '', format: 'exe' },
+    { path: '', maxBytes: -1 },
+    { path: '', outputDirectory: 'C:/unexpected' },
+  ])('rejects an invalid export request %j', async (body) => {
+    const response = await request(body)
+    expect(response.status).toBe(400)
+  })
 
   it('requires JSON requests and rejects malformed JSON', async () => {
     const unsupported = await fetch(`${baseUrl}/api/exports`, { method: 'POST', body: 'path=game' })

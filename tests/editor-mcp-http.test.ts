@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import { createAdapterServer } from '../apps/editor-mcp/src/adapter.js'
 import { parseHttpAdapterConfig } from '../apps/editor-mcp/src/httpConfig.js'
 import { createHttpAdapter } from '../apps/editor-mcp/src/httpServer.js'
-import { gameSummarySchema } from '../apps/editor-mcp/src/protocol.js'
+import { gameSummarySchema, fullGameSummarySchema } from '../apps/editor-mcp/src/protocol.js'
 import { maxMcpMessageBytes } from '../apps/editor-mcp/src/operationSupport.js'
 import { object } from '@ancadeba/editor-core'
 import { FileWorkspace } from '../apps/editor-server/src/workspace.js'
@@ -186,7 +186,7 @@ describe('MCP Streamable HTTP', () => {
   it('discovers the shared tools and preserves isolated project selections across HTTP requests', async () => {
     const first = await connect()
     const second = await connect()
-    expect((await first.client.listTools()).tools).toHaveLength(25)
+    expect((await first.client.listTools()).tools).toHaveLength(35)
     expect(first.transport.sessionId).toBeTruthy()
     expect(first.transport.sessionId).not.toBe(second.transport.sessionId)
     await first.client.callTool({ name: 'ancadeba_switch_project', arguments: { path: 'other' } })
@@ -199,6 +199,16 @@ describe('MCP Streamable HTTP', () => {
         .structuredContent,
     ).toMatchObject({ data: { gamePath: 'basic', game: { title: 'basic' } } })
 
+    const page = (offset: number) =>
+      first.client.callTool({
+        name: 'ancadeba_inspect_page',
+        arguments: { section: 'game', expectedRevision: selected.revision, offset, limit: 1 },
+      })
+
+    expect((await page(0)).structuredContent).toMatchObject({
+      data: { gamePath: 'other', revision: selected.revision, nextOffset: 1 },
+    })
+
     const edit = {
       expectedRevision: selected.revision,
       title: 'Saved over HTTP',
@@ -210,6 +220,14 @@ describe('MCP Streamable HTTP', () => {
       (await first.client.callTool({ name: 'ancadeba_update_game_metadata', arguments: edit }))
         .isError,
     ).toBe(false)
+    expect((await page(1)).structuredContent).toMatchObject({
+      error: {
+        code: 'revision_conflict',
+        status: 409,
+        outcome: 'not_applied',
+        recovery: expect.stringContaining('restart'),
+      },
+    })
     expect(JSON.parse(await readFile(join(root, 'other/game.json'), 'utf8')).title).toBe(
       'Saved over HTTP',
     )
@@ -288,7 +306,7 @@ describe('MCP Streamable HTTP', () => {
     expect(signals[0]?.aborted).toBe(true)
     expect(signals[1]?.aborted).toBe(false)
     expect((await fetch(url, { headers: { 'MCP-Session-Id': id } })).status).toBe(404)
-    expect((await second.client.listTools()).tools).toHaveLength(25)
+    expect((await second.client.listTools()).tools).toHaveLength(35)
   })
 
   it('accepts image uploads larger than the SDK default HTTP body limit', async () => {
@@ -312,8 +330,13 @@ describe('MCP Streamable HTTP', () => {
     })
 
     expect(uploaded.isError).toBe(false)
-    const inspected = await client.callTool({ name: 'ancadeba_inspect_game', arguments: {} })
-    const saved = gameSummarySchema.parse(object(inspected.structuredContent).data)
+
+    const inspected = await client.callTool({
+      name: 'ancadeba_inspect_game',
+      arguments: { detail: 'full' },
+    })
+
+    const saved = fullGameSummarySchema.parse(object(inspected.structuredContent).data)
     expect(
       await readFile(join(root, 'basic', saved.assets!.images['http-art']!.source), 'utf8'),
     ).toBe(svg)
@@ -370,7 +393,7 @@ describe('MCP Streamable HTTP', () => {
       expect(String(ready)).toContain('Ancadeba MCP listening')
       const first = (await connect()).client
       const second = (await connect()).client
-      expect((await first.listTools()).tools).toHaveLength(25)
+      expect((await first.listTools()).tools).toHaveLength(35)
 
       const switched = await first.callTool({
         name: 'ancadeba_switch_project',

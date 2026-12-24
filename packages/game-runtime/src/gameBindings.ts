@@ -35,6 +35,20 @@ export interface IGameBindings {
   subscribeChanges(handler: () => void): Unsubscribe
 }
 
+/** A missing binding hides a conditional component. Positive life and quantities are visible. */
+export function bindingShows(
+  bindings: Pick<IGameBindings, 'read'> | undefined,
+  condition?: GameBinding,
+) {
+  if (!condition) return true
+  const result = bindings?.read(condition)
+
+  return (
+    result?.status === 'resolved' &&
+    (result.value === true || (typeof result.value === 'number' && result.value > 0))
+  )
+}
+
 interface BindingRoots {
   readonly quests?: () => unknown
   readonly combatStats?: () => unknown

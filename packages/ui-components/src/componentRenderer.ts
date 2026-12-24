@@ -23,6 +23,7 @@ import { StatusPanelComponentRenderer } from './statusPanelComponentRenderer.js'
 import { ItemDetailsComponentRenderer } from './itemDetailsComponentRenderer.js'
 import { EquipmentComponentRenderer } from './equipmentComponentRenderer.js'
 import { ShopComponentRenderer } from './shopComponentRenderer.js'
+import { EncounterViewRenderer } from './encounterViewRenderer.js'
 import { CombatComponentRenderer } from './combatComponentRenderer.js'
 import type {
   ComponentRenderContext,
@@ -58,6 +59,7 @@ export class ComponentRenderer implements IComponentRenderer {
       equipment: new EquipmentComponentRenderer(),
       shop: new ShopComponentRenderer(),
       combat: new CombatComponentRenderer(),
+      'encounter-view': new EncounterViewRenderer(),
       'quest-log': new QuestLogComponentRenderer(),
       'character-progression': new CharacterProgressionComponentRenderer(),
       form: new FormRenderer(),
@@ -85,6 +87,8 @@ export class ComponentRenderer implements IComponentRenderer {
         return this.renderers['character-view'].render(component, context)
       case 'character-sheet':
         return this.renderers['character-sheet'].render(component, context)
+      case 'encounter-view':
+        return this.renderers['encounter-view'].render(component, context)
       case 'combat':
         return this.renderers.combat.render(component, context)
       case 'shop':

@@ -14,6 +14,7 @@ import {
   gameRulesSchema,
   gameIdSchema,
   inputSchema,
+  encounterProjectSchema,
   combatDefinitionSchema,
   combatSourceSchema,
   combatLibrarySchema,
@@ -47,6 +48,7 @@ export const projectViewSchema = z.object({
   dialogues: z.record(gameIdSchema, dialogueSchema).optional(),
   quests: z.record(gameIdSchema, questSchema).optional(),
   leveling: z.record(gameIdSchema, levelingProfileSchema).optional(),
+  encounters: encounterProjectSchema.optional(),
   combat: z.record(gameIdSchema, combatDefinitionSchema).optional(),
   combatSources: z.record(gameIdSchema, combatSourceSchema).optional(),
   combatLibraries: z.record(gameIdSchema, combatLibrarySchema).optional(),
@@ -67,6 +69,72 @@ export const projectViewSchema = z.object({
   scenes: z.array(sceneSchema),
   diagnostics: z.array(diagnosticSchema),
 })
+
+export const maxPageBytes = 512 * 1024
+
+// Leave room for the MCP response envelope and text fallback.
+export const pageBudget = maxPageBytes - 16 * 1024
+
+export const pageInputSchema = z.strictObject({
+  expectedRevision: z.string().min(1),
+  section: z.enum([
+    ...projectViewSchema.omit({ revision: true }).keyof().options,
+    'resolvedEncounters',
+    'encounterOrigins',
+    'encounterSimulation',
+  ]),
+  path: z
+    .array(z.union([z.string().max(4096), z.int().nonnegative()]))
+    .max(32)
+    .optional(),
+  offset: z.int().nonnegative().optional(),
+  limit: z.int().min(1).max(100).optional(),
+  keysOnly: z.boolean().optional(),
+})
+
+export const projectPageRequestSchema = z.strictObject({ path: z.string(), page: pageInputSchema })
+
+const workPath = z.array(z.union([z.string(), z.int()]))
+
+export const simulationSummarySchema = z.object({
+  status: z.enum(['passed', 'failed', 'invalid', 'inconclusive']),
+  instance: z.string(),
+  seed: z.uint32(),
+  steps: z.int().nonnegative(),
+  diagnostics: z.int().nonnegative(),
+  peakWork: z
+    .object({
+      step: z.int(),
+      used: z.int(),
+      budget: z.int(),
+      hottest: z.object({ path: workPath, units: z.int() }).optional(),
+      rejectedAt: workPath.optional(),
+    })
+    .optional(),
+  diagnosticCodes: z.array(z.string()).optional(),
+  conflictCount: z.int().nonnegative().optional(),
+  conflicts: z
+    .array(
+      z.object({ step: z.int().positive(), selected: z.string(), matched: z.array(z.string()) }),
+    )
+    .optional(),
+  outcome: z.string().nullable(),
+  replay: z.object({ saveAfter: z.int().nonnegative(), matched: z.boolean() }).nullable(),
+  proof: z.enum(['impossible', 'inconclusive']).nullable(),
+})
+
+export const pageResultSchema = z.object({
+  simulation: simulationSummarySchema.optional(),
+  revision: z.string(),
+  section: pageInputSchema.shape.section,
+  total: z.int(),
+  items: z.array(z.object({ key: z.union([z.string(), z.int()]), value: z.unknown().optional() })),
+  nextOffset: z.int().nullable(),
+})
+
+export type ProjectPageInput = z.infer<typeof pageInputSchema>
+
+export type ProjectPage = z.infer<typeof pageResultSchema>
 
 export const projectListSchema = z.object({
   projects: z.array(

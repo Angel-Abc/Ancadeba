@@ -11,6 +11,8 @@ import {
   levelingProfileSchema,
   combatSourceSchema,
   combatLibrarySchema,
+  encounterProjectSourceSchema,
+  encounterProjectSchema,
   assetCatalogSchema,
   inputSchema,
 } from '@ancadeba/schemas'
@@ -27,6 +29,7 @@ export const resourceDirectories = [
   ['quests', 'quests', questSchema],
   ['leveling', 'leveling', levelingProfileSchema],
   ['combat', 'combat', combatSourceSchema],
+  ['encounters', 'encounters', encounterProjectSourceSchema],
   ['combatLibraries', 'combat-libraries', combatLibrarySchema],
   ['assets', 'assets', assetCatalogSchema],
   ['input', 'input', inputSchema],
@@ -118,7 +121,8 @@ export async function inspectProjectDirectory(
       Object.keys(object(manifest)).some(
         (key) => !Object.hasOwn(gameSchema.shape, key) && Object.hasOwn(resource[2].shape, key),
       ) &&
-      resource[2].safeParse(manifest).success
+      (resource[0] === 'encounters' ? encounterProjectSchema : resource[2]).safeParse(manifest)
+        .success
 
     if (projectManifest || (!referenced && !resourceDocument)) kind = 'project'
   } else if (directories.some((child) => recoveryDirectories.has(child))) {

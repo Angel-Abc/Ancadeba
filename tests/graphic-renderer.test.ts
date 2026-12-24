@@ -113,6 +113,34 @@ const background = backgroundImageComponentSchema.parse({
 })
 
 describe('asynchronous graphic rendering', () => {
+  it('clips a contained crop independently of the outer aspect ratio', async () => {
+    const rendered = new GraphicComponentRenderer().render(
+      { ...component, visual: 'panel', fit: 'contain' },
+      {
+        document: new SurfaceDocument().asDocument(),
+        assets: assetCatalogSchema.parse({
+          ...catalog,
+          parts: {
+            panel: {
+              bounds: { x: 3, y: 7, width: 11, height: 12 },
+              pieces: [{ id: 'one', layer: 'base', image: 'art' }],
+            },
+          },
+        }),
+        graphics: { acquire: async () => ({ url: 'art', release: () => undefined }) },
+      },
+    )
+
+    await vi.waitFor(() =>
+      expect(
+        rendered.element.querySelector('svg')?.querySelector('svg')?.getAttribute('overflow'),
+      ).toBe('hidden'),
+    )
+    expect(
+      rendered.element.querySelector('svg')?.querySelector('svg')?.getAttribute('viewBox'),
+    ).toBe('3 7 11 12')
+    rendered.dispose()
+  })
   it('keeps a complete appearance visible and ignores late older results', async () => {
     const document = new SurfaceDocument()
     const pending: { color: string; finish: (lease: GraphicLease) => void }[] = []

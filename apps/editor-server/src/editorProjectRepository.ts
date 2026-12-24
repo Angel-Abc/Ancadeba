@@ -6,6 +6,7 @@ import {
   assetCatalogSchema,
   assetCatalogFile,
   inputFile,
+  encounterFile,
   ruleFile,
   inventoryFile,
   combatFile,
@@ -39,11 +40,14 @@ import { saveProjectStructureChanges } from './projectPersistence.js'
 import { readHistoryFiles, restoreHistoryFiles, type HistoryFile } from './historyFiles.js'
 import { assertStylesheetOwner, projectStylesheets } from './projectStylesheets.js'
 import { suggestRecoveryManifest } from './manifestRecovery.js'
+import { publishCampaign } from './campaignPublication.js'
+import type { EditorHistory } from './editorHistory.js'
 import { ProjectStorage } from './projectStorage.js'
 import { ProjectDirectoryManagement } from './projectDirectoryManagement.js'
 import { readProjectArchive, writeProjectArchive } from './projectArchive.js'
 import { walkProjectDirectories } from './projectBoundary.js'
 import { ProjectArchiveWorkspace } from './projectArchiveWorkspace.js'
+import { publishEncounterFiles, recoverEncounterFiles } from './encounterPublication.js'
 import { encodeProjectDocument } from './projectDocumentEncoding.js'
 
 export interface ProjectWorkspace extends WorkspaceService {
@@ -65,9 +69,19 @@ export interface EditorProjectRepository {
     folder: string,
     files: readonly string[],
   ): Promise<Record<string, Uint8Array | undefined>>
+  publishEncounterFiles?(
+    folder: string,
+    files: readonly HistoryFile[],
+    expectedRevision: string,
+  ): Promise<ProjectSnapshot>
   restoreHistoryFiles?(folder: string, files: readonly HistoryFile[]): Promise<void>
   create?(folder: string, documents: ProjectDocuments): Promise<void>
   duplicate?(request: DuplicateProjectRequest): Promise<void>
+  campaign?(
+    history: EditorHistory,
+    input: unknown,
+    archive: Uint8Array,
+  ): ReturnType<typeof publishCampaign>
   importProject?(request: ProjectImportRequest, archive: Uint8Array): Promise<void>
   exportProject?(folder: string, source: ProjectSnapshot): Promise<Uint8Array>
   rename?(request: RenameProjectRequest): Promise<string>
@@ -105,6 +119,7 @@ export class WorkspaceProjectRepository implements EditorProjectRepository {
 
     this.capabilities = Object.freeze({
       history: writable,
+      encounterChanges: writable,
       assetImport: writable,
       projectCreation: creates,
       projectDuplication: creates,
@@ -233,6 +248,23 @@ export class WorkspaceProjectRepository implements EditorProjectRepository {
     return snapshot
   }
 
+  campaign(history: EditorHistory, input: unknown, archive: Uint8Array) {
+    return publishCampaign(
+      {
+        workspace: this.workspace,
+        load: (path) => this.load(path),
+        validate: (files) =>
+          this.archiveSnapshot(files, () => 'The campaign must be a complete native project'),
+        publish: (path, files, revision) => this.publishEncounterFiles(path, files, revision),
+        register: async (path) => {
+          await this.storage?.registerNew(path)
+        },
+      },
+      history,
+      input,
+      archive,
+    )
+  }
   async importProject(request: ProjectImportRequest, archive: Uint8Array): Promise<void> {
     // An occupied folder is reported before the archive is unpacked and validated.
     await requireUnusedProjectFolder(this.workspace, request.destination)
@@ -296,7 +328,38 @@ export class WorkspaceProjectRepository implements EditorProjectRepository {
     return writeProjectArchive(files)
   }
 
+  async publishEncounterFiles(
+    folder: string,
+    files: readonly HistoryFile[],
+    expectedRevision: string,
+  ) {
+    const current = await this.load(folder)
+
+    if (current.revision !== expectedRevision)
+      throw new EditorError(409, 'revision_conflict', 'Project changed before publication')
+
+    return publishEncounterFiles(this.workspace, folder, files, async () => {
+      const saved = await this.readProject(folder)
+      const diagnostics = validateProject(saved.documents, saved.sourceDiagnostics)
+
+      if (diagnostics.length)
+        throw new EditorError(422, 'invalid_project', 'Invalid published project', diagnostics)
+
+      return saved
+    })
+  }
+
   async load(
+    folder: string,
+    overrides?: ReadonlyMap<string, string>,
+    excludedStylesheetDirectory?: string,
+  ) {
+    if (this.capabilities.encounterChanges) await recoverEncounterFiles(this.workspace, folder)
+
+    return this.readProject(folder, overrides, excludedStylesheetDirectory)
+  }
+
+  private async readProject(
     folder: string,
     overrides: ReadonlyMap<string, string> = new Map(),
     excludedStylesheetDirectory?: string,
@@ -374,6 +437,8 @@ export class WorkspaceProjectRepository implements EditorProjectRepository {
       for (const id of game.data.maps ?? []) await read(`maps/${id}.json`)
 
       if (game.data.input) await read(inputFile(game.data.input))
+
+      if (game.data.encounters) await read(encounterFile(game.data.encounters))
 
       for (const id of game.data.inventory ?? []) await read(inventoryFile(id))
 

@@ -1209,9 +1209,10 @@ describe('shared editor project API', () => {
   it('discovers, creates, edits, and loads the saved game through the unchanged engine loader', async () => {
     const capabilities = await fetch(`${base}/api/editor/capabilities`)
     const advertised = await capabilities.json()
-    expect(advertised.commands).toHaveLength(64)
+    expect(advertised.commands).toHaveLength(72)
     expect(advertised.features).toEqual({
       history: true,
+      encounterChanges: true,
       assetImport: true,
       gameExport: false,
       projectDiscovery: true,

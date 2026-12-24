@@ -1,3 +1,4 @@
+import type { ExportFormat } from '@ancadeba/schemas'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -12,7 +13,8 @@ export interface GameExportArchive {
 }
 
 export interface GameExportService {
-  create(path: string): Promise<GameExportArchive>
+  readonly offline?: boolean
+  create(path: string, format?: ExportFormat): Promise<GameExportArchive>
 }
 
 interface GameDirectoryResolver {
@@ -20,17 +22,22 @@ interface GameDirectoryResolver {
 }
 
 export class WorkspaceGameExporter implements GameExportService {
+  readonly offline = true
   private busy = false
 
   constructor(
     private readonly workspace: GameDirectoryResolver,
-    private readonly buildGame: (source: string, output: string) => Promise<void>,
+    private readonly buildGame: (
+      source: string,
+      output: string,
+      format?: ExportFormat,
+    ) => Promise<void>,
     private readonly writeArchive: (source: string, output: string) => Promise<void>,
     private readonly temporaryRoot = tmpdir(),
     private readonly reportError: ErrorReporter = ignoreErrors,
   ) {}
 
-  async create(path: string): Promise<GameExportArchive> {
+  async create(path: string, format: ExportFormat = 'zip'): Promise<GameExportArchive> {
     if (this.busy)
       throw new WorkspaceError(409, 'An export is already running. Please try again shortly.')
     this.busy = true
@@ -40,22 +47,20 @@ export class WorkspaceGameExporter implements GameExportService {
     const cleanup = async () => {
       if (disposed) return
       disposed = true
+      // The response is complete. A subsequent build has its own unique temporary folder.
+      this.busy = false
 
-      try {
-        if (temporary) {
-          const target = resolve(temporary)
+      if (temporary) {
+        const target = resolve(temporary)
 
-          if (
-            dirname(target) !== resolve(this.temporaryRoot) ||
-            !basename(target).startsWith('ancadeba-export-')
-          ) {
-            throw new Error('Unexpected export temporary directory')
-          }
-
-          await rm(target, { recursive: true, force: true })
+        if (
+          dirname(target) !== resolve(this.temporaryRoot) ||
+          !basename(target).startsWith('ancadeba-export-')
+        ) {
+          throw new Error('Unexpected export temporary directory')
         }
-      } finally {
-        this.busy = false
+
+        await rm(target, { recursive: true, force: true })
       }
     }
 
@@ -65,19 +70,20 @@ export class WorkspaceGameExporter implements GameExportService {
       const output = join(temporary, 'game')
 
       try {
-        await this.buildGame(gameDirectory, output)
+        await this.buildGame(gameDirectory, output, format)
       } catch (error) {
         this.reportError(`Game export build failed for ${gameDirectory}`, error)
 
         if (error instanceof WorkspaceError) throw error
         throw new WorkspaceError(
           422,
-          'Could not export the game. Check game.json and the game assets.',
+          'Could not export the game. Check game.json, game assets and stylesheet URLs. Offline resources must be local.',
         )
       }
 
-      const filePath = join(temporary, 'game.zip')
-      await this.writeArchive(output, filePath)
+      const filePath = format === 'html' ? join(output, 'index.html') : join(temporary, 'game.zip')
+
+      if (format === 'zip') await this.writeArchive(output, filePath)
 
       const name =
         basename(gameDirectory)
@@ -86,7 +92,7 @@ export class WorkspaceGameExporter implements GameExportService {
 
       const size = (await stat(filePath)).size
 
-      return { filePath, fileName: `${name}.zip`, size, dispose: cleanup }
+      return { filePath, fileName: `${name}.${format}`, size, dispose: cleanup }
     } catch (error) {
       await cleanup()
       throw error

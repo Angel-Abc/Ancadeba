@@ -1,3 +1,7 @@
+export { ExplorationReplayClock as ReplayClock } from './explorationReplayClock.js'
+
+export { GameTiming } from './gameTiming.js'
+
 export {
   Engine,
   type EngineState,
@@ -13,6 +17,7 @@ export { GameLoot, lootEntryAt } from './lootTables.js'
 
 export {
   GameBindings,
+  bindingShows,
   type IGameBindings,
   type GameBinding,
   type BindingValue,
@@ -176,6 +181,8 @@ export * from './storyConditions.js'
 
 export * from './gameSaves.js'
 
+export * from './playtestRecorder.js'
+
 export * from './mapObjects.js'
 
 export * from './sceneNavigation.js'
@@ -233,5 +240,15 @@ export * from './savePoints.js'
 export * from './combatCollaborators.js'
 
 export type { SubmitForm } from './formSubmission.js'
+
+export * from './encounterActions.js'
+
+export * from './encounterStep.js'
+
+export * from './gameEncounters.js'
+
+export * from './encounterSimulation.js'
+
+export * from './encounterPresenter.js'
 
 export { resolveCharacterAppearance } from './characterAppearance.js'

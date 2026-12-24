@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import { spawn, execFile } from 'node:child_process'
@@ -7,7 +8,7 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
@@ -18,11 +19,13 @@ import { WorkspaceProjectRepository } from '../apps/editor-server/src/editorProj
 import { createEditorServer } from '../apps/editor-server/src/server.js'
 import { WorkspaceGameExporter } from '../apps/editor-server/src/gameExports.js'
 import { writeGameArchive } from '../apps/editor-server/src/gameArchive.js'
-import { unzipSync, strFromU8 } from 'fflate'
+import { zipSync, unzipSync, strFromU8 } from 'fflate'
 import { object, deletedProjectSchema } from '@ancadeba/editor-core'
 import {
   historyResultSchema,
+  transferReceiptSchema,
   gameSummarySchema,
+  fullGameSummarySchema,
   projectCreationResultSchema,
   projectDiscoveryResultSchema,
   projectSwitchResultSchema,
@@ -123,7 +126,7 @@ describe('MCP stdio process', () => {
 
   it('initializes, discovers tools, and saves over stdio from an unrelated working directory without stdout contamination', async () => {
     const { activeClient, activeTransport, errors, stderr } = await connect()
-    expect((await activeClient.listTools()).tools).toHaveLength(25)
+    expect((await activeClient.listTools()).tools).toHaveLength(35)
     const inspection = await activeClient.callTool({ name: 'ancadeba_inspect_game', arguments: {} })
     // SAFETY: our inspect tool emits a revision-bearing data object on this successful fixture path.
     const current = (inspection.structuredContent as { data: { revision: string } }).data
@@ -235,8 +238,13 @@ describe('MCP stdio process', () => {
     })
 
     expect(result.isError).toBe(false)
-    const inspected = await activeClient.callTool({ name: 'ancadeba_inspect_game', arguments: {} })
-    const saved = gameSummarySchema.parse(object(inspected.structuredContent).data)
+
+    const inspected = await activeClient.callTool({
+      name: 'ancadeba_inspect_game',
+      arguments: { detail: 'full' },
+    })
+
+    const saved = fullGameSummarySchema.parse(object(inspected.structuredContent).data)
     const source = saved.assets!.images.large!.source
     expect(await readFile(join(root, 'basic', source), 'utf8')).toBe(svg)
     expect(errors).toEqual([])
@@ -273,6 +281,186 @@ describe('MCP stdio process', () => {
     expect(errors).toEqual([])
     expect(stderr.join('')).toBe('')
   })
+  it.each([64, 6 * 1024 * 1024 + 64])(
+    'round-trips an editable archive with %i bytes of asset data over stdio',
+    async (length) => {
+      const original = randomBytes(length)
+      await writeFile(join(root, 'basic/art.bin'), original)
+      const { activeClient, errors, stderr } = await connect()
+
+      const call = (transfer: Record<string, unknown>) =>
+        activeClient.callTool({ name: 'ancadeba_archive_transfer', arguments: { transfer } })
+
+      const send = async (transfer: Record<string, unknown>) => {
+        const response = await call(transfer)
+        expect(response.structuredContent).toMatchObject({ ok: true })
+
+        return transferReceiptSchema.parse(object(response.structuredContent).data)
+      }
+
+      const inspect = await activeClient.callTool({ name: 'ancadeba_inspect_game', arguments: {} })
+      const { revision } = gameSummarySchema.parse(object(inspect.structuredContent).data)
+      const start = await send({ action: 'beginExport', expectedRevision: revision })
+      expect(start.options).toEqual(length === 64 ? ['inline', 'chunked'] : ['chunked'])
+      expect(start.nextOffset).toBe(0)
+      expect(start.dataBase64).toBeUndefined()
+      const parts: Buffer[] = []
+
+      for (let offset = 0; offset < start.size;) {
+        const read = { action: 'read', transferId: start.transferId, offset }
+        const part = await send(read)
+
+        if (!offset) expect(await send(read)).toEqual(part)
+        parts.push(Buffer.from(part.dataBase64!, 'base64'))
+        expect(part.nextOffset).toBeGreaterThan(offset)
+        offset = part.nextOffset
+      }
+
+      const zip = Buffer.concat(parts)
+      const integrity = { size: zip.length, sha256: createHash('sha256').update(zip).digest('hex') }
+      expect(start).toMatchObject(integrity)
+      expect(
+        await send({ action: 'finish', transferId: start.transferId, ...integrity }),
+      ).toMatchObject({ status: 'complete' })
+      const begin = { action: 'beginImport', destination: 'copy', ...integrity }
+      expect((await call({ ...begin, destination: '../outside' })).isError).toBe(true)
+      const { transferId, chunkBytes } = await send(begin)
+      const finish = { action: 'finish', transferId, ...integrity }
+      expect((await call(finish)).structuredContent).toMatchObject({
+        error: { code: 'transfer_incomplete', recovery: expect.stringContaining('nextOffset') },
+      })
+      await expect(readFile(join(root, 'copy/game.json'))).rejects.toMatchObject({ code: 'ENOENT' })
+
+      for (let offset = 0; offset < zip.length; offset += chunkBytes) {
+        const append = {
+          action: 'append',
+          transferId,
+          offset,
+          dataBase64: zip.subarray(offset, offset + chunkBytes).toString('base64'),
+        }
+
+        const part = await send(append)
+
+        if (!offset) {
+          expect((await call(append)).structuredContent).toMatchObject({
+            error: { code: 'transfer_offset' },
+          })
+          expect(await send({ action: 'status' })).toEqual(part)
+        }
+      }
+
+      expect(await send(finish)).toMatchObject({
+        status: 'complete',
+        ...integrity,
+        gamePath: 'copy',
+        configuredGamePath: 'basic',
+        connection: {
+          endpoint: base,
+          workspace: basename(root),
+          selection: 'folder',
+          selectedProject: 'basic',
+          nextAction: expect.stringMatching(/ancadeba_switch_project.*copy/),
+        },
+      })
+      expect((await readFile(join(root, 'copy/art.bin'))).equals(original)).toBe(true)
+      expect((await call(finish)).structuredContent).toMatchObject({
+        error: { code: 'transfer_missing' },
+      })
+
+      if (length === 64) {
+        for (const destination of ['wrong', 'basic']) {
+          const sha256 = destination === 'wrong' ? '0'.repeat(64) : integrity.sha256
+          const pending = await send({ ...begin, destination, sha256 })
+          await send({
+            action: 'append',
+            transferId: pending.transferId,
+            offset: 0,
+            dataBase64: zip.toString('base64'),
+          })
+          expect(
+            (await call({ ...finish, transferId: pending.transferId, sha256 })).structuredContent,
+          ).toMatchObject({
+            error: {
+              code: destination === 'wrong' ? 'transfer_integrity' : 'project_exists',
+              outcome: 'not_applied',
+            },
+          })
+        }
+
+        await expect(readFile(join(root, 'wrong/game.json'))).rejects.toMatchObject({
+          code: 'ENOENT',
+        })
+        const pending = await send({ ...begin, destination: 'abandoned' })
+        expect((await send({ action: 'cancel', transferId: pending.transferId })).status).toBe(
+          'cancelled',
+        )
+        expect((await call({ action: 'status' })).isError).toBe(true)
+      }
+
+      expect((await readFile(join(root, 'basic/art.bin'))).equals(original)).toBe(true)
+      expect(errors).toEqual([])
+      expect(stderr.join('')).toBe('')
+    },
+    30000,
+  )
+
+  it('imports and opens a project whose old doubled reply exceeded the default stdio buffer', async () => {
+    const { activeClient, errors, stderr } = await connect()
+
+    const call = (name: string, args: Record<string, unknown> = {}) =>
+      activeClient.callTool({ name: 'ancadeba_' + name, arguments: args })
+
+    const manifest = JSON.parse(await readFile(join(root, 'basic/game.json'), 'utf8'))
+
+    const archive = zipSync({
+      'game.json': Buffer.from(JSON.stringify({ ...manifest, stylesheet: 'large.css' })),
+      'large.css': Buffer.from('/*' + 'x'.repeat(6 * 1024 * 1024) + '*/'),
+    })
+
+    const created = await call('import_project', {
+      destination: 'large',
+      dataBase64: Buffer.from(archive).toString('base64'),
+    })
+
+    expect(created.structuredContent).toMatchObject({
+      ok: true,
+      data: {
+        gamePath: 'large',
+        configuredGamePath: 'basic',
+        diagnosticCount: 0,
+        connection: {
+          endpoint: base,
+          workspace: basename(root),
+          selectedProject: 'basic',
+          nextAction: expect.stringMatching(/ancadeba_switch_project.*large/),
+        },
+      },
+    })
+    const selected = await call('switch_project', { path: 'large' })
+    const { revision } = projectSwitchResultSchema.parse(object(selected.structuredContent).data)
+    const overview = await call('inspect_game')
+
+    for (const result of [created, selected, overview]) {
+      expect(result.isError).toBe(false)
+      expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(64 * 1024)
+      expect(object(result.structuredContent).data).not.toHaveProperty('stylesheets')
+    }
+
+    const query = { section: 'stylesheets', expectedRevision: revision }
+    expect((await call('inspect_game', { detail: 'full' })).structuredContent).toMatchObject({
+      error: { code: 'response_too_large' },
+    })
+    expect((await call('inspect_page', query)).structuredContent).toMatchObject({
+      error: { code: 'entry_too_large', outcome: 'not_applied' },
+    })
+    expect(
+      (await call('inspect_page', { ...query, keysOnly: true })).structuredContent,
+    ).toMatchObject({ data: { items: [{ key: 'large.css' }], nextOffset: null } })
+    expect((await call('list_projects')).isError).toBe(false)
+    expect(errors).toEqual([])
+    expect(stderr).toEqual([])
+  }, 30000)
+
   it('round-trips editable project source ZIPs through stdio without changing selection', async () => {
     const { activeClient, errors, stderr } = await connect()
     const inspected = await activeClient.callTool({ name: 'ancadeba_inspect_game', arguments: {} })
@@ -379,6 +567,13 @@ describe('MCP stdio process', () => {
     expect(listed.structuredContent).toMatchObject({
       data: {
         gamePath: null,
+        connection: {
+          endpoint: base,
+          workspace: basename(root),
+          selection: 'none',
+          selectedProject: null,
+          nextAction: expect.stringContaining('ancadeba_switch_project'),
+        },
         projects: expect.arrayContaining([{ path: '', title: 'Process game' }]),
       },
     })
@@ -516,7 +711,7 @@ describe('MCP stdio process', () => {
       server.close((error) => (error ? reject(error) : resolve())),
     )
     const { activeClient } = await connect()
-    expect((await activeClient.listTools()).tools).toHaveLength(25)
+    expect((await activeClient.listTools()).tools).toHaveLength(35)
     const failed = await activeClient.callTool({ name: 'ancadeba_inspect_game', arguments: {} })
     expect(failed.isError).toBe(true)
     expect(failed.structuredContent).toMatchObject({
@@ -568,6 +763,21 @@ describe('MCP stdio process', () => {
       }),
     )
     const { activeClient } = await connect('')
+    expect(
+      (await activeClient.callTool({ name: 'ancadeba_get_capabilities', arguments: {} }))
+        .structuredContent,
+    ).toMatchObject({
+      data: {
+        gamePath: '',
+        connection: {
+          endpoint: base,
+          workspace: basename(root),
+          selectedProject: '',
+          selection: 'root',
+          nextAction: expect.stringContaining('ancadeba_inspect_game'),
+        },
+      },
+    })
     const result = await activeClient.callTool({ name: 'ancadeba_inspect_game', arguments: {} })
     expect(result.isError).toBe(false)
     expect(result.structuredContent).toMatchObject({

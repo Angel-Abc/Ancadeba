@@ -1,3 +1,4 @@
+import type { IGameEncounters } from './gameEncounters.js'
 import type { IGameQuests } from './quests.js'
 import type { IGameDialogue } from './dialogue.js'
 import type { IGameItemUse } from './itemUse.js'
@@ -27,6 +28,7 @@ import { runtimeText } from './runtimeText.js'
 import type { GameLoot } from './lootTables.js'
 
 export interface IGameRuntime {
+  readonly encounters?: IGameEncounters | undefined
   readonly loot?: GameLoot | undefined
   readonly messageHistory?: readonly MessageHistoryEntry[] | undefined
   setPaused?(paused: boolean): void
@@ -53,6 +55,7 @@ export interface IGameRuntime {
 export type GameRuntimeFactory = (game: GameInstance) => IGameRuntime
 
 export interface GameInstance<TState = unknown> {
+  readonly encounters?: IGameEncounters | undefined
   readonly loot?: GameLoot | undefined
   readonly messageHistory?: readonly MessageHistoryEntry[] | undefined
   readonly mapObjects?: IGameMapObjects | undefined
@@ -210,6 +213,10 @@ class OwnedGameInstance<TState> extends OwnedInstance<GameData, TState> {
   }
   get combatStats(): IGameCombatStats | undefined {
     return this.runtime?.combatStats
+  }
+
+  get encounters(): IGameEncounters | undefined {
+    return this.runtime?.encounters
   }
 
   get combat(): IGameCombat | undefined {

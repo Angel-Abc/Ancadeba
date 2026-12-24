@@ -416,6 +416,14 @@ code {
 
 .export-controls {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+#game-export-format {
+  width: auto;
+  min-width: 0;
+  font-size: 0.8125rem;
 }
 
 .export-feedback {
@@ -2616,8 +2624,32 @@ input[aria-invalid='true'] + datalist + .translation-preview {
   grid-template-columns: subgrid;
   gap: 0.6rem 1rem;
 }
-#project-general > .help {
+#project-general > .help,
+#editor-tools {
   grid-column: 1 / -1;
+}
+#editor-tools {
+  min-width: 0;
+  border-top: 1px solid currentColor;
+  padding-block: 0.75rem;
+}
+#editor-tools summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#editor-tools > div {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+}
+#editor-tools :is(input, textarea) {
+  min-width: 0;
+  width: 100%;
+}
+#editor-tools textarea {
+  resize: vertical;
+  font-family: monospace;
+  min-height: 7rem;
 }
 #editor-character-profile[hidden],
 #project-general[hidden] {

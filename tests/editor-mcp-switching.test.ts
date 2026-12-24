@@ -91,6 +91,13 @@ function fixture() {
 
         return view(input.path)
       },
+      inspectPage: async ({ section }) => ({
+        section,
+        total: 0,
+        items: [],
+        nextOffset: null,
+        revision: view(path).revision,
+      }),
       inspectGame: async () => {
         record(path, 'inspect')
 

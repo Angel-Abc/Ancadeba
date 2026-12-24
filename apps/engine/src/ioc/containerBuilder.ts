@@ -9,7 +9,7 @@ import {
 import { Container, JsonResourceLoader, MessageBus } from '@ancadeba/utilities'
 import { engineFactories, type EngineServices } from './factories/index.js'
 import type { EngineRuntimeConfig } from '@ancadeba/schemas'
-import { HttpGameResources } from '../gameResources.js'
+import { HttpGameResources, type GameResourceService } from '../gameResources.js'
 
 export interface IContainerBuilder {
   build(): Container<EngineServices>
@@ -21,7 +21,7 @@ export class ContainerBuilder implements IContainerBuilder {
   constructor(
     private readonly config: EngineRuntimeConfig,
     private readonly applicationUrl: string,
-    private readonly fetcher: typeof fetch,
+    private readonly resources: typeof fetch | GameResourceService,
     private readonly host: IEngineHost,
     private readonly runtime: EngineRuntimeServices,
     private readonly preferredLanguages: readonly string[] = [],
@@ -53,11 +53,13 @@ export class ContainerBuilder implements IContainerBuilder {
         jsonResourceLoader: (resolver) =>
           new JsonResourceLoader(resolver.resolve('gameResources'), resolver.resolve('logger')),
         gameResources: (resolver) =>
-          new HttpGameResources(
-            resolver.resolve('config').gameUrl,
-            this.applicationUrl,
-            this.fetcher,
-          ),
+          typeof this.resources === 'function'
+            ? new HttpGameResources(
+                resolver.resolve('config').gameUrl,
+                this.applicationUrl,
+                this.resources,
+              )
+            : this.resources,
       },
       { engine: (engine) => engine.stop() },
     )

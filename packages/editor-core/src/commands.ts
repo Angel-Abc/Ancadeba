@@ -1,4 +1,6 @@
 import {
+  encounterDocumentSchema,
+  encounterViewComponentSchema,
   formSchema,
   choiceSchema,
   dialogueSchema,
@@ -10,6 +12,7 @@ import {
   characterProgressionComponentSchema,
 } from '@ancadeba/schemas'
 import { z } from 'zod'
+import { encounterCommands, encounterExamples } from './encounterEditing.js'
 import { authoredDocument } from './authoredDocument.js'
 import { unavailableEditorFeatures } from './capabilities.js'
 import { componentSourceSchema } from './componentClipboard.js'
@@ -67,6 +70,7 @@ import {
   languageCatalogSchema,
   translationKeySchema,
   savingPolicySchema,
+  playerToolsSchema,
   saveSlotsComponentSchema,
   saveStatusComponentSchema,
   savePointComponentSchema,
@@ -74,6 +78,7 @@ import {
 
 /** Scene components without a dedicated authoring command are saved whole. */
 export const basicComponentSchema = z.discriminatedUnion('type', [
+  encounterViewComponentSchema,
   craftingComponentSchema,
   saveSlotsComponentSchema,
   saveStatusComponentSchema,
@@ -101,6 +106,7 @@ const metadata = {
 }
 
 const commandVariants = z.discriminatedUnion('type', [
+  ...encounterCommands,
   z.strictObject({
     type: z.literal('game.updateMetadata'),
     ...metadata,
@@ -111,6 +117,7 @@ const commandVariants = z.discriminatedUnion('type', [
         autosave: savingPolicySchema.shape.autosave.removeDefault().optional(),
       })
       .optional(),
+    playerTools: playerToolsSchema.nullable().optional(),
     menuScene: gameIdSchema.nullable().optional(),
     appearances: appearanceLibrarySchema.optional(),
     characterProfile: characterProfileSchema.nullable().optional(),
@@ -422,7 +429,29 @@ const commandVariants = z.discriminatedUnion('type', [
 ])
 
 export const commandOptions = commandVariants.options
-export const commandSchema = authoredDocument(commandVariants)
+
+// Bound recursive encounter expressions before dispatch while keeping the concrete
+// variant schemas available to command discovery.
+export const commandSchema = z.preprocess((input, ctx) => {
+  if (
+    input &&
+    typeof input === 'object' &&
+    'type' in input &&
+    typeof input.type === 'string' &&
+    input.type.startsWith('encounter.')
+  ) {
+    const checked = encounterDocumentSchema.safeParse(input)
+
+    if (!checked.success) {
+      for (const issue of checked.error.issues)
+        ctx.addIssue({ code: 'custom', message: issue.message })
+
+      return z.NEVER
+    }
+  }
+
+  return input
+}, authoredDocument(commandVariants))
 
 // Paths are further checked by the server's workspace boundary.
 export const commandRequestSchema = z.strictObject({
@@ -455,8 +484,9 @@ const scene = {
 export const capabilities = {
   features: unavailableEditorFeatures,
   version: 1,
-  requestSchema: z.toJSONSchema(commandRequestSchema),
+  requestSchema: z.toJSONSchema(commandRequestSchema, { reused: 'ref' }),
   commands: [
+    ...encounterExamples,
     {
       type: 'scene.upsertExplorationScenario',
       example: {

@@ -32,16 +32,32 @@ import { randomUUID } from 'node:crypto'
 import { applyCommand as editProject } from '@ancadeba/editor-core'
 import type { EditorProjectRepository } from './editorProjectRepository.js'
 import { EditorCoordinator } from './editorCoordinator.js'
+import { EncounterReviews } from './encounterReviews.js'
 import { EditorHistory } from './editorHistory.js'
 import { prepareProjectRepair } from './projectRepairs.js'
 import { blockingAssetDiagnostics } from './assetRepairDiagnostics.js'
 
 export class EditorProjectService {
+  private readonly reviews: EncounterReviews
   constructor(
     private readonly repository: EditorProjectRepository,
     readonly coordinator: EditorCoordinator,
     private readonly history = new EditorHistory(),
-  ) {}
+  ) {
+    this.reviews = new EncounterReviews(repository, history)
+  }
+
+  previewEncounters(input: unknown) {
+    return this.coordinator.run(() => this.reviews.preview(input))
+  }
+
+  commitEncounters(input: unknown) {
+    return this.coordinator.run(async () => {
+      const { path, saved, summary, changedFiles } = await this.reviews.commit(input)
+
+      return { ...this.view(path, saved), summary, changedFiles }
+    })
+  }
 
   get features() {
     return this.repository.capabilities
@@ -87,6 +103,14 @@ export class EditorProjectService {
     })
   }
 
+  campaign(input: unknown, archive: Uint8Array) {
+    return this.coordinator.run(async () => {
+      if (!this.features.projectImport || !this.repository.campaign)
+        throw new EditorError(503, 'unsupported_campaign', 'Campaign publication unavailable.')
+
+      return this.repository.campaign(this.history, input, archive)
+    })
+  }
   importProject(input: unknown, archive: Uint8Array): Promise<ProjectView> {
     const parsed = projectImportRequestSchema.safeParse(input)
 
@@ -435,12 +459,20 @@ export class EditorProjectService {
           : entry.files.map(({ file, before, after }) => ({ file, before: after, after: before }))
 
       try {
-        await this.repository.restoreHistoryFiles(path, files)
-        const saved = await this.repository.load(path)
+        let saved: ProjectSnapshot
+
+        if (entry.coordinated && this.repository.publishEncounterFiles)
+          saved = await this.repository.publishEncounterFiles(path, files, expectedRevision)
+        else {
+          await this.repository.restoreHistoryFiles(path, files)
+          saved = await this.repository.load(path)
+        }
+
         this.history.commit(path, direction, saved.revision)
 
         return this.view(path, saved)
       } catch (error) {
+        if (error instanceof EditorError && error.code === 'encounter_rolled_back') throw error
         // A failed replay may be uncertain; reinspection is required before another history operation.
         this.history.clear(path)
 

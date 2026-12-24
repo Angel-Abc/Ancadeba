@@ -1,5 +1,7 @@
+import type { EncounterSetup } from '@ancadeba/schemas'
 import {
   localizeStory,
+  playerToolIssues,
   storyIssues,
   type DialogueDefinition,
   type QuestDefinition,
@@ -84,11 +86,16 @@ interface PlacedComponentData {
 export interface TextComponentData extends TextTemplate, PlacedComponentData {
   readonly type: 'text'
   readonly text: string
+  readonly visibleWhen?: TextComponentDefinition['visibleWhen']
+  readonly focusable?: TextComponentDefinition['focusable']
+  readonly announce?: TextComponentDefinition['announce']
+  readonly classByState?: TextComponentDefinition['classByState']
   readonly presentation: Readonly<TextComponentDefinition['presentation']>
 }
 
 export interface ButtonComponentData extends PlacedComponentData {
   readonly type: 'button'
+  readonly visibleWhen?: ButtonComponentDefinition['visibleWhen']
   readonly showOnlyWhenActive?: boolean | undefined
   readonly label: string
   readonly description?: string | undefined
@@ -120,7 +127,7 @@ export type SceneComponentData =
     >
   | Extract<
       SceneDefinition['components'][number],
-      { type: 'combat' | 'character-progression' | 'quest-log' }
+      { type: 'encounter-view' | 'combat' | 'character-progression' | 'quest-log' }
     >
   | TextComponentData
   | ButtonComponentData
@@ -170,6 +177,7 @@ export interface SceneData {
 }
 
 export interface GameData {
+  readonly encounterSetups?: ReadonlyMap<string, EncounterSetup>
   readonly maps?: ReadonlyMap<string, MapDefinition>
   /** Content fingerprint supplied by the loader, independent of the selected language. */
   readonly saveCompatibility?: string
@@ -193,6 +201,7 @@ export interface GameData {
   readonly description: string
   readonly version: string
   readonly initialScene?: string
+  readonly playerTools?: GameDefinition['playerTools']
   readonly saving?: GameDefinition['saving']
   readonly menuScene?: string
   /** Contents of the optional game stylesheet. */
@@ -219,8 +228,12 @@ export function assembleGameData(
   questDefinitions: ReadonlyMap<string, QuestDefinition> = new Map(),
   formDefinitions: ReadonlyMap<string, FormDefinition> = new Map(),
   choices: ReadonlyMap<string, ChoiceDefinition> = new Map(),
+  encounterSetups?: ReadonlyMap<string, EncounterSetup>,
 ): GameData {
   assertGameLanguages(definition, sceneDefinitions)
+  const problems = playerToolIssues(definition.playerTools, sceneDefinitions)
+
+  if (problems.length) throw new Error(problems.map((p) => p.message).join('; '))
 
   for (const [id, map] of maps) {
     const issues = mapVisualIssues(map, assets)
@@ -261,6 +274,7 @@ export function assembleGameData(
     inventory,
     ruleTranslation?.fallback,
     scriptedObjects,
+    encounterSetups,
   )
 
   const validated = sources.length || definition.forms?.length ? validation : undefined
@@ -789,6 +803,7 @@ export function assembleGameData(
 
   return {
     ...(maps.size && { maps }),
+    ...(encounterSetups && { encounterSetups }),
     ...(choices.size && {
       choices: new Map(
         [...choices].map(([id, choice]) => [id, localizeChoice(choice, ruleTranslation)]),
@@ -823,6 +838,7 @@ export function assembleGameData(
     title: definition.title,
     description: definition.description,
     version: definition.version,
+    ...(definition.playerTools && { playerTools: definition.playerTools }),
     ...(definition.saving && { saving: { ...definition.saving } }),
     ...(definition['menu-scene'] && { menuScene: definition['menu-scene'] }),
     ...(definition['initial-scene'] === undefined

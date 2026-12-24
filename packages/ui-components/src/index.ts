@@ -1,8 +1,10 @@
 export { bindKeyboardInput, type KeyboardInputSink } from './keyboardInput.js'
 
-export { createBrowserTiming } from './browserTiming.js'
+export { createBrowserTiming, createPlayerTiming } from './browserTiming.js'
 
 export { SceneRenderer, type SceneRendererOptions } from './sceneRenderer.js'
+
+export { EncounterViewRenderer } from './encounterViewRenderer.js'
 
 export { ComponentRenderer } from './componentRenderer.js'
 

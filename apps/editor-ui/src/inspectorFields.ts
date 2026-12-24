@@ -1,6 +1,8 @@
 import { type ProjectView } from '@ancadeba/editor-core'
 import {
   graphicAppearanceSchema,
+  resolveEncounterProject,
+  encounterViewIssues,
   type SceneComponentDefinition,
   type InventoryComponentDefinition,
 } from '@ancadeba/schemas'
@@ -13,7 +15,7 @@ import { itemViewFields } from './itemViewFields.js'
 import { nearbyFields } from './nearbyFields.js'
 import { shopForm } from './shopForm.js'
 import { statusPanelForm } from './statusPanelForm.js'
-import { isBasicComponent } from './componentRegistry.js'
+import { childLayouts, encounterStarter, isBasicComponent } from './componentRegistry.js'
 import { translationChoices, type RuleFormControls } from './ruleFormControls.js'
 import { sceneGraphicPreview, type SceneGraphicPreviewFactory } from './sceneGraphicEditor.js'
 import type { TextBindingPending } from './textBindingsForm.js'
@@ -153,6 +155,89 @@ export function inspectorFields(context: FieldContext) {
     }
   } else
     switch (draft.type) {
+      case 'encounter-view': {
+        const setups = resolveEncounterProject(view.encounters).setups
+        main.push(
+          select(t('encounterView.instance'), draft.encounter, Array.from(setups.keys()), (id) =>
+            change(() => {
+              const setup = setups.get(id)
+
+              if (setup && encounterViewIssues(draft.view, setup).length) {
+                const starter = encounterStarter(setup)
+
+                if (starter) draft.view = starter
+              }
+
+              if (setup?.instance.calls)
+                draft.childViews = childLayouts(setups, setup, draft.childViews)
+              else delete draft.childViews
+              draft.encounter = id
+            }),
+          ),
+          controls.input(t('form.label'), draft.view.title, (value) => {
+            draft.view.title = value
+          }),
+          controls.input(
+            t('encounterView.instructions'),
+            draft.view.instructions ?? '',
+            (value) => {
+              if (value) draft.view.instructions = value
+              else delete draft.view.instructions
+            },
+          ),
+        )
+        const rows = draft.view.rows
+
+        for (const [index, row] of rows.entries()) {
+          const move = (delta: number) =>
+            change(() => {
+              rows.splice(index, 1)
+              rows.splice(index + delta, 0, row)
+            })
+
+          layout.push(
+            controls.row(
+              controls.input(t('encounterView.heading'), row.heading ?? '', (value) => {
+                if (value) row.heading = value
+                else delete row.heading
+              }),
+              controls.input(
+                t('grid.columns'),
+                String(row.columns ?? Math.min(row.cells.length, 3)),
+                (value) => {
+                  row.columns = Number(value)
+                },
+                'number',
+              ),
+              button(t('component.moveUp'), () => move(-1), index === 0),
+              button(t('component.moveDown'), () => move(1), index === rows.length - 1),
+            ),
+          )
+
+          for (const cell of row.cells) {
+            layout.push(
+              controls.input(cell.id, cell.label, (value) => {
+                cell.label = value
+              }),
+            )
+
+            if (cell.kind === 'action')
+              layout.push(
+                controls.input(t('encounterView.feedback'), cell.feedback ?? '', (value) => {
+                  if (value) cell.feedback = value
+                  else delete cell.feedback
+                }),
+                controls.input(t('encounterView.unavailable'), cell.unavailable ?? '', (value) => {
+                  if (value) cell.unavailable = value
+                  else delete cell.unavailable
+                }),
+              )
+          }
+        }
+
+        break
+      }
+
       case 'nearby':
         main.push(nearbyFields(controls, view, scene, draft, selection, render, context.error))
         break

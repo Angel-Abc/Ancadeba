@@ -96,11 +96,19 @@
             </button>
           </div>
           <div class="export-controls">
+            <select
+              id="game-export-format"
+              data-i18n-aria-label="export.format"
+              aria-label="Game export format"
+            >
+              <option value="zip" data-i18n="export.web">Web ZIP</option>
+              <option value="html" data-i18n="export.html">Offline HTML</option>
+            </select>
             <button id="game-export" type="button" data-i18n="export.button">Export</button>
             <div id="export-feedback" class="export-feedback" hidden>
               <p id="export-status" class="help" role="status"></p>
               <p id="export-error" class="error" role="alert" hidden></p>
-              <a id="export-download" hidden data-i18n="export.download">Download ZIP again</a>
+              <a id="export-download" hidden data-i18n="export.download">Download again</a>
               <button id="export-dismiss" type="button" data-i18n="export.dismiss">Dismiss</button>
             </div>
           </div>
@@ -349,6 +357,58 @@
                       saving throughout a scene or near a map position. Opening the game menu pauses
                       gameplay. Press the menu key again or choose Resume to continue.
                     </p>
+                    <details id="editor-tools">
+                      <summary data-i18n="playerTools.title">Player tools</summary>
+                      <p class="help" data-i18n="playerTools.help">
+                        Separate scene IDs with commas. Leave a section blank to disable it. Only
+                        record public game fields. Never include player input or secrets.
+                      </p>
+                      <div>
+                        <label for="tool-checkpoint" data-i18n="playerTools.checkpoint"
+                          >Checkpoint name</label
+                        ><input id="tool-checkpoint" placeholder="decision" />
+                      </div>
+                      <div>
+                        <label for="tool-capture" data-i18n="playerTools.capture"
+                          >Capture scenes</label
+                        ><input id="tool-capture" placeholder="decision" />
+                      </div>
+                      <div>
+                        <label for="tool-restore" data-i18n="playerTools.restore"
+                          >Restore scenes</label
+                        ><input id="tool-restore" placeholder="load" />
+                      </div>
+                      <div>
+                        <label for="tool-controls" data-i18n="playerTools.controls"
+                          >Playtest controls on scenes</label
+                        ><input id="tool-controls" placeholder="title, pause" />
+                      </div>
+                      <div>
+                        <label for="tool-tracking" data-i18n="playerTools.tracking"
+                          >Recording options (JSON)</label
+                        ><textarea
+                          rows="4"
+                          spellcheck="false"
+                          id="tool-tracking"
+                          placeholder='{"milestones":[{"scene":"end","label":"Finish"}],"fields":["score"]}'
+                        ></textarea>
+                      </div>
+                      <div>
+                        <label for="tool-inspector" data-i18n="playerTools.inspector"
+                          >Artwork button label</label
+                        ><input id="tool-inspector" placeholder="View artwork" />
+                      </div>
+                      <div>
+                        <label for="tool-galleries" data-i18n="playerTools.galleries"
+                          >Artwork groups (JSON)</label
+                        ><textarea
+                          rows="4"
+                          spellcheck="false"
+                          id="tool-galleries"
+                          placeholder='[{"scenes":["battle"],"items":[{"component":"art","caption":"name"}]}]'
+                        ></textarea>
+                      </div>
+                    </details>
                   </div>
                   <div id="editor-character-profile" hidden></div>
                   <div id="editor-appearances" hidden></div>
@@ -470,6 +530,7 @@
               <section id="choice-library" class="section-editor" hidden></section>
               <section id="form-library" class="section-editor" hidden></section>
               <section id="story-editor" class="section-editor" hidden></section>
+              <section id="encounter-editor" class="section-editor" hidden></section>
               <section id="combat-editor" class="section-editor" hidden></section>
               <section id="leveling-editor" class="section-editor" hidden></section>
               <section id="localization-editor" hidden></section>

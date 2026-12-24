@@ -20,7 +20,7 @@ import { EditorApiClient } from '../apps/editor-mcp/src/editorApiClient.js'
 import { createMcpServer } from '../apps/editor-mcp/src/mcpServer.js'
 import {
   changeSummarySchema,
-  gameSummarySchema,
+  fullGameSummarySchema,
   historyResultSchema,
   mcpCapabilitiesSchema,
   projectDiscoveryResultSchema,
@@ -97,8 +97,28 @@ describe('MCP and shared editor integration', () => {
     if (root) await rm(root, { recursive: true, force: true })
   })
 
+  it('distinguishes a stopped server from an unselected game and reports only the loopback origin', async () => {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    )
+    const result = await client.callTool({ name: 'ancadeba_list_projects', arguments: {} })
+    expect(result.structuredContent).toMatchObject({
+      ok: false,
+      error: {
+        code: 'server_unavailable',
+        message: expect.stringContaining(base),
+        recovery: expect.stringContaining('--editor-server-url'),
+      },
+    })
+    expect(JSON.stringify(result.structuredContent)).not.toContain(root)
+  })
+
   async function inspect() {
-    const result = await client.callTool({ name: 'ancadeba_inspect_game', arguments: {} })
+    const result = await client.callTool({
+      name: 'ancadeba_inspect_game',
+      arguments: { detail: 'full' },
+    })
+
     expect(result.isError).toBe(false)
 
     // SAFETY: the successful inspect tool wraps our fixture game and revision in data.
@@ -110,10 +130,14 @@ describe('MCP and shared editor integration', () => {
   }
 
   async function game() {
-    const result = await client.callTool({ name: 'ancadeba_inspect_game', arguments: {} })
+    const result = await client.callTool({
+      name: 'ancadeba_inspect_game',
+      arguments: { detail: 'full' },
+    })
+
     expect(result.isError).toBe(false)
 
-    return gameSummarySchema.parse(object(result.structuredContent).data)
+    return fullGameSummarySchema.parse(object(result.structuredContent).data)
   }
 
   it('authors and edits a named appearance over MCP and reopens the saved scene', async () => {
@@ -518,18 +542,15 @@ describe('MCP and shared editor integration', () => {
       game: {
         id: 'new-game',
         title: 'New adventure',
-        stylesheet: 'theme.css',
-        'initial-scene': 'start',
       },
-      scenes: [
-        { id: 'start' },
-        { id: 'adventure' },
-        { id: 'game-menu' },
-        { id: 'save' },
-        { id: 'load' },
-        { id: 'settings' },
-      ],
+      sceneCount: 6,
       diagnostics: [],
+    })
+    const starterView = await repository.load('new-game')
+    expect(starterView.documents['game.json']).toMatchObject({
+      stylesheet: 'theme.css',
+      'initial-scene': 'start',
+      scenes: ['start', 'adventure', 'game-menu', 'save', 'load', 'settings'],
     })
 
     const loaded = await new GameLoader(
@@ -1138,8 +1159,12 @@ describe('MCP and shared editor integration', () => {
       expect(text, file).toBe(formatted.code)
     }
 
-    const result = await client.callTool({ name: 'ancadeba_inspect_game', arguments: {} })
-    const data = gameSummarySchema.parse(object(result.structuredContent).data)
+    const result = await client.callTool({
+      name: 'ancadeba_inspect_game',
+      arguments: { detail: 'full' },
+    })
+
+    const data = fullGameSummarySchema.parse(object(result.structuredContent).data)
     expect(data).toMatchObject({
       game: { titleKey: 'title', 'initial-scene': 'market', stylesheet: 'styles/custom.css' },
       rules: { state: [{ path: ['gold'], value: 10 }] },

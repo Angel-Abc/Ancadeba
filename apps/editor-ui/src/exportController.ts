@@ -1,3 +1,4 @@
+import type { ExportFormat } from '@ancadeba/schemas'
 import { normalizeGameFolder } from './workspaceResources.js'
 
 export type ExportState = 'idle' | 'exporting' | 'ready' | 'error'
@@ -15,7 +16,7 @@ export class EditorExportController {
     private readonly confirmExport: () => boolean | Promise<boolean> = () => true,
   ) {}
 
-  async export(folder: string): Promise<void> {
+  async export(folder: string, format: ExportFormat = 'zip'): Promise<void> {
     if (this.disposed || this.request) return
 
     const request = new AbortController()
@@ -34,7 +35,7 @@ export class EditorExportController {
       const response = await fetcher('/api/exports', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path }),
+        body: JSON.stringify({ path, ...(format === 'html' && { format }) }),
         signal: request.signal,
       })
 
@@ -49,15 +50,23 @@ export class EditorExportController {
         throw new Error(message)
       }
 
-      if (response.headers.get('content-type')?.split(';')[0] !== 'application/zip') {
+      const mediaType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
+      const disposition = response.headers.get('content-disposition') ?? ''
+
+      if (format === 'html') {
+        if (mediaType !== 'text/html' || !/^attachment(?:;|$)/i.test(disposition)) {
+          throw new Error('The server did not return an offline HTML game')
+        }
+      } else if (mediaType !== 'application/zip') {
         throw new Error('The server did not return a game archive')
       }
 
       const archive = await response.blob()
 
       if (this.request !== request) return
-      const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1]
-      const fileName = name && /^[a-zA-Z0-9_-]+\.zip$/.test(name) ? name : 'game.zip'
+      const name = /filename="([^"]+)"/.exec(disposition)?.[1]
+      const safe = format === 'html' ? /^[a-zA-Z0-9_-]+\.html$/ : /^[a-zA-Z0-9_-]+\.zip$/
+      const fileName = name && safe.test(name) ? name : 'game.' + format
       this.download(archive, fileName)
       this.onStateChange('ready', fileName)
     } catch (error) {

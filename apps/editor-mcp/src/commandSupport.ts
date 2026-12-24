@@ -106,5 +106,28 @@ export function mcpCapabilities(remote: {
     commands: capabilities.commands.filter(({ type }) => supported.has(type)),
     features: remote.features,
     operations: mcpOperations(remote.features),
+    ...(supported.has('encounter.upsertInstance') && {
+      encounters: {
+        schemaVersion: '1.0.0',
+        inspectionTool: 'ancadeba_inspect_page',
+        ...(remote.features.encounterChanges && {
+          previewTool: 'ancadeba_preview_encounter_changes',
+          commitTool: 'ancadeba_commit_encounter_changes',
+        }),
+        ...(supported.has('encounter.upsertScenario') && {
+          simulationTool: 'ancadeba_simulate_encounter',
+          simulationExample: { scenario: 'open', view: 'trace', limit: 10 },
+        }),
+        examples: [
+          { section: 'encounters', path: ['libraries'], keysOnly: true },
+          { section: 'encounters', path: ['definitions'], keysOnly: true },
+          { section: 'encounters', path: ['instances'], keysOnly: true },
+          { section: 'encounters', path: ['instances', 'cellar'] },
+          { section: 'resolvedEncounters', path: ['cellar', 'instance', 'inputs'] },
+          { section: 'resolvedEncounters', path: ['cellar', 'state'] },
+          { section: 'encounterOrigins', path: ['cellar', 'state', 'remaining'] },
+        ],
+      },
+    }),
   }
 }

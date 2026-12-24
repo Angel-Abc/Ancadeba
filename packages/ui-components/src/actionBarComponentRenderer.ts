@@ -1,5 +1,5 @@
 import type { ActionBarComponentDefinition } from '@ancadeba/schemas'
-import { cooldownRemaining } from '@ancadeba/game-runtime'
+import { bindingShows, cooldownRemaining } from '@ancadeba/game-runtime'
 import { componentRuntimeText } from './runtimeText.js'
 import { bindActionInfo, isActionDisabled } from './actionInfoBinding.js'
 import { actionUnavailableReason } from './actionUnavailableReason.js'
@@ -50,6 +50,7 @@ export class ActionBarComponentRenderer implements IComponentRenderer<ActionBarC
             ? (input.getKeyboardCodes?.(binding.context, binding.input) ?? [])
             : []
 
+        button.dataset.shortcutCodes = codes.join(' ')
         badge.textContent = codes.map(keyLabel).join(' / ')
         badge.hidden = codes.length === 0
       }
@@ -69,7 +70,10 @@ export class ActionBarComponentRenderer implements IComponentRenderer<ActionBarC
           Boolean(scene && actionBar?.getSlot(scene, component.id, id))
 
         button.disabled = !scene || !actionBar?.isEnabled(scene, component.id, id)
-        button.hidden = !available || Boolean(slot.showOnlyWhenActive && button.disabled)
+        button.hidden =
+          !bindingShows(context.bindings, slot.visibleWhen) ||
+          !available ||
+          Boolean(slot.showOnlyWhenActive && button.disabled)
         label.textContent =
           action.type === 'dialogue-action' && action.command.type === 'choose'
             ? ((scene && actionBar?.getSlot(scene, component.id, id)?.label) ?? slot.label)
@@ -169,6 +173,8 @@ export class ActionBarComponentRenderer implements IComponentRenderer<ActionBarC
           ? slot.unavailableText || button.title || actionUnavailableReason(action, context)
           : ''
 
+        button.dataset.unavailableReason = reason
+
         if (focused && (button.hidden || (button.disabled && !context.actionInfo)))
           context.onActionBarFocusLost?.()
         information.update({
@@ -238,6 +244,7 @@ export class ActionBarComponentRenderer implements IComponentRenderer<ActionBarC
         let empty: HTMLElement | undefined
 
         if (
+          slot.visibleWhen ||
           slot.showOnlyWhenActive ||
           slot.action.type === 'inventory-action' ||
           slot.action.type === 'nearby-action' ||

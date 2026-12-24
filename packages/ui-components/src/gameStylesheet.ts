@@ -24,7 +24,6 @@ function checkLocalRules(rules: CSSRuleList): void {
 /** Install one implicit scope rooted at the viewport that owns the style element. */
 export function mountGameStylesheet(viewport: HTMLElement, css: string): void {
   const style = viewport.ownerDocument.createElement('style')
-  style.media = 'not all'
   viewport.append(style)
 
   try {
@@ -32,10 +31,13 @@ export function mountGameStylesheet(viewport: HTMLElement, css: string): void {
 
     if (!sheet) throw new Error('The game stylesheet is unavailable')
 
+    // Changing the style element's media attribute recreates the sheet in Firefox,
+    // discarding rules inserted through CSSOM. Keep this same sheet disabled while checking it.
+    sheet.disabled = true
     // insertRule accepts a single rule, so authored text cannot close the scope and add a rule outside it.
     sheet.insertRule(`@scope {\n${css}\n}`, 0)
     checkLocalRules(sheet.cssRules)
-    style.media = ''
+    sheet.disabled = false
   } catch (cause) {
     style.remove()
     throw new Error('Could not apply the scoped game stylesheet', { cause })

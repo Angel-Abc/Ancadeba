@@ -10,6 +10,7 @@ export class DomEngineHost implements IEngineHost {
   constructor(
     private readonly element: HTMLElement,
     private readonly resources?: IResourceSource,
+    private readonly stylesheet?: string,
   ) {}
 
   mount(game: GameData, session: EngineHostSession): () => void {
@@ -21,10 +22,15 @@ export class DomEngineHost implements IEngineHost {
       : undefined
 
     try {
-      const unmount = mountGameView(this.element, game, session, {
-        bindingMode: 'standalone',
-        graphics,
-      })
+      const unmount = mountGameView(
+        this.element,
+        this.stylesheet === undefined ? game : { ...game, stylesheet: this.stylesheet },
+        session,
+        {
+          bindingMode: 'standalone',
+          graphics,
+        },
+      )
 
       return () => {
         try {

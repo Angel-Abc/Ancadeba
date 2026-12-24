@@ -1,12 +1,16 @@
 import type { CallToolResult } from '@modelcontextprotocol/server'
-import { EditorApiError } from './editorApiClient.js'
+import { diagnosticSample } from './inspection.js'
+import { EditorApiError } from './editorApiError.js'
 
 interface RecoveryMessages {
-  unknown: string
+  unknown?: string
   notApplied: string
 }
 
 function recoveryMessage(failure: EditorApiError, recovery?: RecoveryMessages) {
+  if (failure.code === 'server_unavailable' && failure.outcome === 'not_applied')
+    return 'Start the editor server separately and check --editor-server-url, then list projects to check connectivity.'
+
   if (failure.code === 'project_not_selected')
     return 'Call ancadeba_list_projects, then ancadeba_switch_project with a returned path before using this tool.'
 
@@ -46,7 +50,7 @@ async function executeOperation(
       error: {
         code: failure.code,
         message: failure.message,
-        diagnostics: failure.diagnostics,
+        ...diagnosticSample(failure.diagnostics),
         outcome: failure.outcome,
         ...(failure.status === undefined ? {} : { status: failure.status }),
         recovery: recoveryMessage(failure, recovery),
@@ -60,10 +64,29 @@ export async function toolResult(
   recovery?: RecoveryMessages,
 ): Promise<CallToolResult> {
   const output = await executeOperation(operation, recovery)
+  // Avoid duplicating large structured results in the JSON-RPC text fallback.
+  const json = JSON.stringify(output)
+  const bytes = Buffer.byteLength(json)
+
+  const text =
+    bytes <= 4096
+      ? json
+      : JSON.stringify(
+          output.ok
+            ? { ok: true, bytes, message: 'Read structuredContent.data for the requested result.' }
+            : {
+                ok: false,
+                error: {
+                  code: output.error.code,
+                  outcome: output.error.outcome,
+                  recovery: output.error.recovery.slice(0, 512),
+                },
+              },
+        )
 
   return {
     isError: !output.ok,
     structuredContent: output,
-    content: [{ type: 'text', text: JSON.stringify(output) }],
+    content: [{ type: 'text', text }],
   }
 }

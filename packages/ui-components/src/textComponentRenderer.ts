@@ -1,4 +1,5 @@
 import {
+  bindingShows,
   observeText,
   resolveText,
   type TextComponentData,
@@ -18,6 +19,10 @@ export class TextComponentRenderer implements IComponentRenderer<TextComponentDa
     const element = context.document.createElement(
       component.presentation.variant === 'heading' ? 'h2' : 'div',
     )
+
+    if (component.focusable) element.tabIndex = 0
+
+    if (component.announce) element.setAttribute('aria-live', 'polite')
 
     element.className = `ancadeba-text ancadeba-text--${component.presentation.variant}`
     element.style.setProperty('--ge-component-text-align', component.presentation.align)
@@ -135,6 +140,37 @@ export class TextComponentRenderer implements IComponentRenderer<TextComponentDa
     }
 
     try {
+      // Only authored classes can be selected. A state value is never used as a URL or CSS.
+      if (component.visibleWhen || component.classByState) {
+        let applied: string | undefined
+
+        const updateStyle = () => {
+          element.hidden = !bindingShows(context.bindings, component.visibleWhen)
+          const appearance = component.classByState
+
+          if (!appearance) return
+          const result = context.bindings?.read(appearance.binding)
+          const key = result?.status === 'resolved' ? String(result.value) : undefined
+
+          const next =
+            key !== undefined && Object.hasOwn(appearance.classes, key)
+              ? appearance.classes[key]
+              : undefined
+
+          if (applied && applied !== next) element.classList.remove(applied)
+
+          if (next && !element.classList.contains(next)) {
+            element.classList.add(next)
+            applied = next
+          } else if (applied !== next) applied = undefined
+        }
+
+        updateStyle()
+        const stop = context.bindings?.subscribeChanges(updateStyle)
+
+        if (stop) cleanups.push(stop)
+      }
+
       const dialogueCleanup = dialogue?.subscribeChanges(() => updateText(latest))
       const questCleanup = quests?.subscribeChanges(() => updateText(latest))
 

@@ -1,5 +1,18 @@
 import {
+  campaignResultSchema,
+  type CampaignResult,
+  type CampaignPlan,
+  commitChangesSchema,
+  maxProjectArchiveBytes,
+  projectImportRequestSchema,
+  encounterPreviewSchema,
+  previewChangesSchema,
+  previewPageSchema,
+  type EncounterPreview,
   commandRequestSchema,
+  pageResultSchema,
+  type ProjectPageInput,
+  type ProjectPage,
   type EditorCommand,
   projectLocationSchema,
   deletedProjectSchema,
@@ -18,11 +31,13 @@ import {
   deleteProjectInputSchema,
   restoreProjectInputSchema,
   exportGameInputSchema,
+  maxExportBytes,
+  maxPlayableBytes,
   importProjectInputSchema,
   exportProjectInputSchema,
 } from './operationSupport.js'
 import { EditorApiError } from './editorApiError.js'
-import { readExportArchive, type ExportArchive } from './exportArchive.js'
+import { readArchiveBytes, type ExportArchive } from './exportArchive.js'
 import {
   apiErrorSchema,
   appliedChangeSchema,
@@ -45,6 +60,27 @@ const jsonBody = (value: unknown): RequestBody => ({
 })
 
 export interface IEditorApi {
+  campaign?(plan: CampaignPlan, bytes: Uint8Array, signal?: AbortSignal): Promise<CampaignResult>
+  readonly connection?: { endpoint: string; workspace: string | null }
+  importProjectBytes?(
+    destination: string,
+    bytes: Uint8Array<ArrayBuffer>,
+    signal?: AbortSignal,
+  ): Promise<z.infer<typeof projectViewSchema>>
+  exportProjectBytes?(
+    input: z.input<typeof exportProjectInputSchema>,
+    signal?: AbortSignal,
+  ): ReturnType<typeof readArchiveBytes>
+  previewEncounters?(
+    expectedRevision: string,
+    commands: unknown[] | { previewId: string; offset: number; limit?: number | undefined },
+    signal?: AbortSignal,
+  ): Promise<EncounterPreview>
+  commitEncounters?(
+    expectedRevision: string,
+    previewId: string,
+    signal?: AbortSignal,
+  ): Promise<z.infer<typeof appliedChangeSchema>>
   importProject?(
     input: z.infer<typeof importProjectInputSchema>,
     signal?: AbortSignal,
@@ -67,6 +103,10 @@ export interface IEditorApi {
     signal?: AbortSignal,
   ): Promise<z.infer<typeof projectLocationSchema>>
   forProject(path: string): IEditorApi
+  exportGameBytes?(
+    input: z.input<typeof exportGameInputSchema>,
+    signal?: AbortSignal,
+  ): Promise<Awaited<ReturnType<typeof readArchiveBytes>>>
   exportGame(
     input: z.input<typeof exportGameInputSchema>,
     signal?: AbortSignal,
@@ -82,6 +122,7 @@ export interface IEditorApi {
   ): Promise<z.infer<typeof projectViewSchema>>
   capabilities(signal?: AbortSignal): Promise<z.infer<typeof capabilitiesSchema>>
   inspectGame(signal?: AbortSignal): Promise<z.infer<typeof projectViewSchema>>
+  inspectPage(input: ProjectPageInput, signal?: AbortSignal): Promise<ProjectPage>
   inspectScene(id: string, signal?: AbortSignal): Promise<z.infer<typeof sceneViewSchema>>
   apply(
     expectedRevision: string,
@@ -106,6 +147,11 @@ export class EditorApiClient implements IEditorApi {
     private readonly shutdownSignal?: AbortSignal,
   ) {}
 
+  private workspace: string | null = null
+  get connection() {
+    return { endpoint: new URL(this.config.editorServerUrl).origin, workspace: this.workspace }
+  }
+
   private get projectPath(): string {
     if (this.config.game === null) throw EditorApiError.projectNotSelected()
 
@@ -121,19 +167,71 @@ export class EditorApiClient implements IEditorApi {
         'Provide a new destination and canonical base64 project ZIP up to 6 MiB',
       )
 
-    if (!(await this.capabilities(signal)).features.projectImport)
-      throw new EditorApiError('unsupported_project_import', 'Project import is unavailable')
-    const bytes = new Uint8Array(Buffer.from(parsed.data.dataBase64, 'base64'))
+    return this.importProjectBytes(
+      parsed.data.destination,
+      new Uint8Array(Buffer.from(parsed.data.dataBase64, 'base64')),
+      signal,
+    )
+  }
+
+  async campaign(plan: CampaignPlan, bytes: Uint8Array, signal?: AbortSignal) {
+    if (
+      bytes.length > maxProjectArchiveBytes ||
+      !(await this.capabilities(signal)).features.projectImport
+    )
+      throw new EditorApiError(
+        'campaign_unavailable',
+        'Check package size and workspace import availability.',
+      )
+    const params = new URLSearchParams({ plan: JSON.stringify(plan) })
 
     return this.request(
-      `/api/editor/projects/import?${new URLSearchParams({ destination: parsed.data.destination }).toString()}`,
+      '/api/editor/projects/campaign?' + params.toString(),
+      campaignResultSchema,
+      { body: new Uint8Array(bytes).buffer, headers: { 'Content-Type': 'application/zip' } },
+      signal,
+    )
+  }
+  async importProjectBytes(
+    destination: string,
+    bytes: Uint8Array<ArrayBuffer>,
+    signal?: AbortSignal,
+  ) {
+    if (
+      !projectImportRequestSchema.safeParse({ destination }).success ||
+      !bytes.byteLength ||
+      bytes.byteLength > maxProjectArchiveBytes
+    )
+      throw new EditorApiError(
+        'invalid_request',
+        'Provide a valid project ZIP and an unused folder',
+      )
+
+    if (!(await this.capabilities(signal)).features.projectImport)
+      throw new EditorApiError('unsupported_project_import', 'Project import is unavailable')
+
+    return this.request(
+      `/api/editor/projects/import?${new URLSearchParams({ destination }).toString()}`,
       projectViewSchema,
-      { body: bytes.buffer, headers: { 'Content-Type': 'application/zip' } },
+      {
+        body: bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer,
+        headers: { 'Content-Type': 'application/zip' },
+      },
       signal,
     )
   }
 
   async exportProject(input: z.input<typeof exportProjectInputSchema>, signal?: AbortSignal) {
+    const { bytes, ...metadata } = await this.exportProjectBytes(input, signal, maxExportBytes)
+
+    return { ...metadata, dataBase64: bytes.toString('base64') }
+  }
+
+  async exportProjectBytes(
+    input: z.input<typeof exportProjectInputSchema>,
+    signal?: AbortSignal,
+    limit = maxProjectArchiveBytes,
+  ) {
     const path = this.projectPath
     const parsed = exportProjectInputSchema.safeParse(input)
 
@@ -152,7 +250,7 @@ export class EditorApiClient implements IEditorApi {
       jsonBody({ path, expectedRevision: parsed.data.expectedRevision }),
       signal,
       {
-        readResponse: (response) => readExportArchive(response, 'project'),
+        readResponse: (response) => readArchiveBytes(response, 'project', limit),
         timeoutMs: parsed.data.timeoutMs,
         readOnly: true,
       },
@@ -238,11 +336,15 @@ export class EditorApiClient implements IEditorApi {
     if (!parsed.success)
       throw new EditorApiError('invalid_request', 'Select a workspace-relative project folder')
 
-    return new EditorApiClient(
+    const selected = new EditorApiClient(
       { ...this.config, game: parsed.data },
       this.fetcher,
       this.shutdownSignal,
     )
+
+    selected.workspace = this.workspace
+
+    return selected
   }
 
   async capabilities(signal?: AbortSignal) {
@@ -255,6 +357,8 @@ export class EditorApiClient implements IEditorApi {
 
     if (data.version !== 1)
       throw new EditorApiError('incompatible_api', 'This adapter requires editor API version 1')
+
+    this.workspace = data.workspace ?? null
 
     return data
   }
@@ -272,11 +376,23 @@ export class EditorApiClient implements IEditorApi {
   }
 
   async exportGame(input: z.input<typeof exportGameInputSchema>, signal?: AbortSignal) {
+    const { bytes, ...metadata } = await this.exportGameBytes(input, signal, maxExportBytes)
+
+    return { ...metadata, dataBase64: bytes.toString('base64') }
+  }
+  async exportGameBytes(
+    input: z.input<typeof exportGameInputSchema>,
+    signal?: AbortSignal,
+    limit = maxPlayableBytes,
+  ) {
     const path = this.projectPath
     const parsed = exportGameInputSchema.safeParse(input)
 
     if (!parsed.success)
-      throw new EditorApiError('invalid_request', 'Export timeoutMs must be 1 to 300000')
+      throw new EditorApiError(
+        'invalid_request',
+        'Use zip or html for format and 1 to 300000 for timeoutMs',
+      )
     const available = await this.capabilities(signal)
 
     if (!available.features.gameExport)
@@ -285,11 +401,45 @@ export class EditorApiClient implements IEditorApi {
         'The connected editor does not advertise game export support',
       )
 
-    return this.request('/api/exports', undefined, jsonBody({ path }), signal, {
-      readResponse: readExportArchive,
+    const html = parsed.data.format === 'html'
+
+    if (html && !available.features.offlineExport)
+      throw new EditorApiError(
+        'unsupported_export',
+        'This editor does not support offline HTML. Use the hosted ZIP or upgrade the editor.',
+      )
+
+    const body = jsonBody({
+      path,
+      ...(available.features.offlineExport && { maxBytes: limit }),
+      ...(html && { format: 'html' }),
+    })
+
+    const expectedRevision = parsed.data.expectedRevision
+
+    const check = async () => {
+      if (!expectedRevision) return
+
+      const page = await this.inspectPage(
+        { section: 'scenes', keysOnly: true, limit: 1, expectedRevision },
+        signal,
+      )
+
+      if (page.revision !== expectedRevision)
+        throw new EditorApiError('revision_conflict', 'Refresh the saved project before exporting.')
+    }
+
+    await check()
+
+    const result = await this.request('/api/exports', undefined, body, signal, {
+      readResponse: (response) => readArchiveBytes(response, html ? 'html' : 'game', limit),
       timeoutMs: parsed.data.timeoutMs,
       readOnly: true,
     })
+
+    await check()
+
+    return result
   }
 
   async createProject(input: z.infer<typeof createProjectInputSchema>, signal?: AbortSignal) {
@@ -351,11 +501,77 @@ export class EditorApiClient implements IEditorApi {
     )
   }
 
+  inspectPage(input: ProjectPageInput, signal?: AbortSignal) {
+    return this.request(
+      '/api/editor/project/page',
+      pageResultSchema,
+      jsonBody({ path: this.projectPath, page: input }),
+      signal,
+      { readOnly: true },
+    )
+  }
+
   inspectScene(id: string, signal?: AbortSignal) {
     return this.request(
       `/api/editor/scene?${new URLSearchParams({ path: this.projectPath, id }).toString()}`,
       sceneViewSchema,
       undefined,
+      signal,
+    )
+  }
+
+  async previewEncounters(
+    expectedRevision: string,
+    commands: unknown[] | { previewId: string; offset: number; limit?: number | undefined },
+    signal?: AbortSignal,
+  ) {
+    const request = Array.isArray(commands)
+      ? previewChangesSchema.safeParse({ path: this.projectPath, expectedRevision, commands })
+      : previewPageSchema.safeParse({ ...commands, path: this.projectPath, expectedRevision })
+
+    if (!request.success)
+      throw new EditorApiError(
+        'invalid_request',
+        'Invalid encounter changes',
+        request.error.issues.map((i) => ({
+          code: 'invalid_request',
+          file: '',
+          path: i.path.map((part) => (typeof part === 'number' ? part : String(part))),
+          message: i.message,
+        })),
+      )
+
+    if (!(await this.capabilities(signal)).features.encounterChanges)
+      throw new EditorApiError(
+        'unsupported_encounter_changes',
+        'Update the editor server to preview encounter changes',
+      )
+
+    return this.request(
+      '/api/editor/encounters/preview',
+      encounterPreviewSchema,
+      jsonBody(request.data),
+      signal,
+    )
+  }
+
+  async commitEncounters(expectedRevision: string, previewId: string, signal?: AbortSignal) {
+    const request = commitChangesSchema.parse({
+      path: this.projectPath,
+      expectedRevision,
+      previewId,
+    })
+
+    if (!(await this.capabilities(signal)).features.encounterChanges)
+      throw new EditorApiError(
+        'unsupported_encounter_changes',
+        'Update the editor server to commit encounter changes',
+      )
+
+    return this.request(
+      '/api/editor/encounters/commit',
+      appliedChangeSchema,
+      jsonBody(request),
       signal,
     )
   }
@@ -480,8 +696,8 @@ export class EditorApiClient implements IEditorApi {
     body?: RequestBody,
     requestSignal?: AbortSignal,
     options?: {
-      readResponse: (response: Response) => Promise<T>
-      timeoutMs: number
+      readResponse?: (response: Response) => Promise<T>
+      timeoutMs?: number
       readOnly: boolean
     },
   ): Promise<T> {
@@ -510,7 +726,7 @@ export class EditorApiClient implements IEditorApi {
         signal,
       })
 
-      if (response.ok && options) return await options.readResponse(response)
+      if (response.ok && options?.readResponse) return await options.readResponse(response)
 
       let value: unknown
 
@@ -573,7 +789,7 @@ export class EditorApiClient implements IEditorApi {
           ? 'Editor request was cancelled'
           : signal.aborted
             ? 'Editor request timed out'
-            : 'Could not reach the configured editor server. Start it separately.',
+            : `Could not reach the configured editor server at ${this.connection.endpoint}. Start it separately and check --editor-server-url.`,
         [],
         writing && sent ? 'unknown' : 'not_applied',
       )

@@ -93,12 +93,30 @@ export function bindAuthoredGameSaves({
     runtime.restore(save, instance)
   }
 
+  const mayPersist = () => {
+    const policy = game.saving?.temporary
+
+    if (!policy) return true
+    const state = lifecycle.currentGame?.state
+
+    return (
+      !!lastScene &&
+      !policy.entry.includes(lastScene) &&
+      state instanceof Map &&
+      state.get(policy.field) === false
+    )
+  }
+
   const saves = new GameSaves(
     game.id,
     store,
     () =>
       Boolean(
-        isRunning() && lifecycle.currentGame && lifecycle.currentGame === lastGame && lastScene,
+        isRunning() &&
+        lifecycle.currentGame &&
+        lifecycle.currentGame === lastGame &&
+        lastScene &&
+        mayPersist(),
       ),
     () => {
       if (!settleMessages()) throw new GameSaveError('busy')

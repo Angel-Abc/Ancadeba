@@ -19,6 +19,7 @@ import {
 import { mapPositionSchema, mapViewportSchema } from './map.js'
 import { openMenuSchema, sceneTransitionSchema } from './sceneTransition.js'
 import { characterReferenceSchema, characterViewKindSchema } from './characterAppearances.js'
+import { encounterViewSchema } from './encounterView.js'
 import { combatCommandSchema } from './combat.js'
 
 export const gridPlacementSchema = z.object({
@@ -41,6 +42,15 @@ export const characterProgressionComponentSchema = z.object({
   ...componentLayoutFields,
 })
 
+export const encounterViewComponentSchema = z.strictObject({
+  id: gameIdSchema,
+  type: z.literal('encounter-view'),
+  ...componentLayoutFields,
+  encounter: gameIdSchema,
+  view: encounterViewSchema,
+  childViews: z.record(gameIdSchema, encounterViewSchema).optional(),
+})
+
 export const combatComponentSchema = z.object({
   id: gameIdSchema,
   type: z.literal('combat'),
@@ -58,6 +68,24 @@ export const textComponentSchema = z
     text: z.string().default(''),
     textKey: translationKeySchema.optional(),
     bindings: textBindingsSchema.optional(),
+    visibleWhen: gameBindingSchema.optional(),
+    focusable: z.boolean().optional(),
+    announce: z.boolean().optional(),
+    classByState: z
+      .strictObject({
+        binding: gameBindingSchema,
+        classes: z.record(
+          z.string().max(4096),
+          z
+            .string()
+            .regex(/^[A-Za-z_][\w-]*$/)
+            .max(128),
+        ),
+      })
+      .optional()
+      .describe(
+        'Select a single authored CSS class for a portrait, panel or local style override by the bound value.',
+      ),
     presentation: z
       .object({
         variant: z.enum(['body', 'heading']).default('body'),
@@ -156,6 +184,7 @@ export const buttonComponentSchema = z
     type: z.literal('button'),
     ...componentLayoutFields,
     showOnlyWhenActive: z.boolean().optional(),
+    visibleWhen: gameBindingSchema.optional(),
     label: z.string().trim().default(''),
     labelKey: translationKeySchema.optional(),
     description: z.string().optional(),
@@ -173,6 +202,7 @@ export const buttonComponentSchema = z
 export const actionBarSlotSchema = z
   .object({
     showOnlyWhenActive: z.boolean().optional(),
+    visibleWhen: gameBindingSchema.optional(),
     label: z.string().trim().default(''),
     labelKey: translationKeySchema.optional(),
     description: z.string().optional(),
@@ -721,6 +751,7 @@ export const sceneComponentSchema = z.discriminatedUnion('type', [
   saveStatusComponentSchema,
   savePointComponentSchema,
   combatComponentSchema,
+  encounterViewComponentSchema,
   questLogComponentSchema,
   characterProgressionComponentSchema,
   textComponentSchema,
@@ -831,10 +862,28 @@ export const sceneSchema = z
     const ids = new Set<string>()
     let hasActionBar = false
     let hasShop = false
+    let hasEncounterView = false
     let hasCombat = false
     const descriptionTargets = new Set<string>()
     const menuShortcuts = new Set<string>()
     scene.components.forEach((component, index) => {
+      if (component.type === 'encounter-view') {
+        if (hasEncounterView || scene.type !== 'game')
+          context.addIssue({
+            code: 'custom',
+            path: ['components', index],
+            message: 'Only one encounter view is allowed in a game scene',
+          })
+
+        if (scene.components.some((other) => other.id.startsWith(component.id + '--')))
+          context.addIssue({
+            code: 'custom',
+            path: ['components', index, 'id'],
+            message: 'Encounter controls require a unique ID prefix',
+          })
+        hasEncounterView = true
+      }
+
       if (
         component.type === 'button' &&
         component.action?.type === 'open-menu' &&
@@ -1092,6 +1141,29 @@ export const sceneSchema = z
           code: 'custom',
           path: ['components', index, 'action'],
           message: 'Action requests require a game scene',
+        })
+
+      if (
+        component.type === 'button' &&
+        component.visibleWhen &&
+        component.action?.type !== 'request-action'
+      )
+        context.addIssue({
+          code: 'custom',
+          path: ['components', index, 'visibleWhen'],
+          message: 'Conditional buttons require a game action request',
+        })
+
+      if (
+        component.type === 'text' &&
+        scene.type === 'stand-alone' &&
+        !scene.overlay &&
+        (component.visibleWhen || component.classByState)
+      )
+        context.addIssue({
+          code: 'custom',
+          path: ['components', index],
+          message: 'Presentation bindings require a game scene or overlay',
         })
 
       if (scene.type === 'stand-alone' && component.type === 'inventory')

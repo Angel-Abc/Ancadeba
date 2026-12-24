@@ -25,6 +25,8 @@ import {
   inventoryFile,
   combatFile,
   combatSourceSchema,
+  encounterProjectSchema,
+  encounterFile,
   combatLibrarySchema,
   combatLibraryFile,
   resolveCombatSource,
@@ -144,6 +146,11 @@ export function inspectProject(project: ProjectSnapshot): ProjectView {
       (value) => dialogueSchema.safeParse(value).data,
     ),
     quests: parsedFiles(game.data?.quests, questFile, (value) => questSchema.safeParse(value).data),
+    ...(game.data?.encounters && {
+      encounters: encounterProjectSchema.safeParse(
+        project.documents[encounterFile(game.data.encounters)],
+      ).data,
+    }),
     combatLibraries,
     combatSources,
     combatOrigins: Object.fromEntries(resolved.map(([id, result]) => [id, result.origins])),

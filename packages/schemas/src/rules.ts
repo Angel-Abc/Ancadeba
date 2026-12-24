@@ -63,14 +63,34 @@ export const ruleEffectSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('complete-quest'), quest: id, outcome: id.optional() }),
 ])
 
+// Resolve one detached encounter action as a campaign transaction. Argument and result
+// names default to top-level state paths. Explicit aliases let several buttons reuse one move.
+const encounterStepSchema = z.strictObject({
+  instance: id,
+  action: id,
+  paths: z.record(id, pathSchema).optional(),
+  constants: z.record(id, z.union([z.string(), z.number(), z.boolean()])).optional(),
+  destinations: z.record(id, id).optional(),
+})
+
+export type EncounterStep = z.infer<typeof encounterStepSchema>
+
 const branchSchema = z
   .strictObject({
     when: z.array(ruleConditionSchema),
+    encounter: encounterStepSchema.optional(),
     spendsPlayerTurn: z.boolean().optional(),
     worldTimeCostMs: z.number().int().nonnegative().optional(),
     effects: z.array(ruleEffectSchema),
   })
   .superRefine((branch, context) => {
+    if (branch.encounter && branch.effects.length)
+      context.addIssue({
+        code: 'custom',
+        path: ['effects'],
+        message: 'An encounter step supplies its own effects',
+      })
+
     if (
       branch.effects.some(({ type }) => type === 'open-menu') &&
       branch.effects.filter(({ type }) => type === 'open-menu' || type === 'enter-scene').length > 1

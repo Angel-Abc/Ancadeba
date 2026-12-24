@@ -1,5 +1,6 @@
 @import './variables.css';
 @import './scene.css';
+@import './playerTools.css';
 
 .ancadeba-game {
   anchor-scope: --ge-scene-viewport;

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { playerToolsSchema } from './playerTools.js'
 import { gameLanguagesSchema, translationKeySchema } from './languages.js'
 import { gameIdSchema } from './gameId.js'
 import { appearanceLibrarySchema } from './characterAppearances.js'
@@ -12,6 +13,10 @@ const uniqueFileIds = (ids: string[]) =>
   new Set(ids.map((id) => id.toLowerCase())).size === ids.length
 
 export const savingPolicySchema = z.object({
+  // Temporary journeys may exercise the same scenes as the campaign without writing its slots.
+  temporary: z
+    .strictObject({ field: gameIdSchema, entry: z.array(gameIdSchema).min(1) })
+    .optional(),
   manual: z.enum(['anywhere', 'save-points', 'disabled']).default('anywhere'),
   autosave: z.enum(['automatic', 'save-points', 'disabled']).default('automatic'),
 })
@@ -39,6 +44,7 @@ export const gameSchema = z
       .optional(),
     version: z.string().trim().min(1),
     saving: savingPolicySchema.optional(),
+    playerTools: playerToolsSchema.optional(),
     'menu-scene': gameIdSchema.optional(),
     'initial-scene': gameIdSchema.optional(),
     stylesheet: stylesheetPathSchema.optional(),
@@ -52,6 +58,7 @@ export const gameSchema = z
       .refine(uniqueFileIds, { message: 'Inventory references must be unique' })
       .optional(),
     input: gameIdSchema.optional(),
+    encounters: gameIdSchema.optional(),
     leveling: z
       .array(gameIdSchema)
       .refine(uniqueFileIds, { message: 'Leveling references must be unique' })
@@ -106,6 +113,10 @@ export function mapFile(id: string): string {
 
 export function assetCatalogFile(id: string): string {
   return `assets/${id}.json`
+}
+
+export function encounterFile(id: string): string {
+  return `encounters/${id}.json`
 }
 
 export function inputFile(id: string): string {

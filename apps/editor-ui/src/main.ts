@@ -1,10 +1,11 @@
 import { createProjectPanelDependencies } from './projectPanelDependencies.js'
 import './style.css'
+import './encounterEditor.css'
 import '@ancadeba/ui-components/game.css'
 import { bindProjectPanel, type EditorSceneSelection } from './projectPanel.js'
 import type { EngineState } from '@ancadeba/game-runtime'
 import {
-  createBrowserTiming,
+  createPlayerTiming,
   BrowserGameLanguagePreferences,
   BrowserGameSaveStore,
 } from '@ancadeba/ui-components'
@@ -65,6 +66,7 @@ const activeSceneLabel = element<HTMLElement>('#preview-active-scene')
 const error = element<HTMLElement>('#preview-error')
 const content = element<HTMLElement>('#preview-content')
 const empty = element<HTMLElement>('#preview-empty')
+const exportFormat = element<HTMLSelectElement>('#game-export-format')
 const exportButton = element<HTMLButtonElement>('#game-export')
 const exportFeedback = element<HTMLElement>('#export-feedback')
 const exportDismiss = element<HTMLButtonElement>('#export-dismiss')
@@ -151,6 +153,7 @@ function updateControls(): void {
   stop.disabled = previewState === 'stopped'
   gameLanguage.disabled = previewState !== 'stopped' || exporting
   exportButton.disabled = projectPath === undefined || exporting || previewState === 'starting'
+  exportFormat.disabled = exportButton.disabled
 }
 
 function clearDownload(): void {
@@ -175,6 +178,8 @@ const createPreviewHost = (source?: IResourceSource) =>
     },
   )
 
+const timing = createPlayerTiming(window, document)
+
 const container = new ContainerBuilder({
   fetcher: fetch,
   host: createPreviewHost(),
@@ -183,7 +188,7 @@ const container = new ContainerBuilder({
   getPreferredGameLanguages: () => {
     return gameLanguage.value.trim() ? [gameLanguage.value.trim()] : []
   },
-  runtime: createBrowserTiming(window),
+  runtime: timing.runtime,
   createGameSaveStore: (folder) =>
     new BrowserGameSaveStore(
       () => window.localStorage,
@@ -247,7 +252,8 @@ const onStop = () => {
 }
 
 const onExport = () => {
-  if (projectPath !== undefined) void exportController.export(projectPath)
+  if (projectPath !== undefined)
+    void exportController.export(projectPath, exportFormat.value === 'html' ? 'html' : 'zip')
 }
 
 form.addEventListener('submit', onStart)
@@ -325,6 +331,7 @@ import.meta.hot?.dispose(() => {
   exportButton.removeEventListener('click', onExport)
   exportDismiss.removeEventListener('click', dismissExport)
   container.dispose()
+  timing.dispose()
   clearDownload()
   componentHighlightStyle.remove()
 })

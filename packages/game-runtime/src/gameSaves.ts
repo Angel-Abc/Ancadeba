@@ -4,7 +4,7 @@ export const gameSaveSlotIds = ['1', '2', '3', '4', '5'] as const
 
 export type GameSaveSlotId = (typeof gameSaveSlotIds)[number]
 
-export type GameSaveLocation = GameSaveSlotId | 'autosave'
+export type GameSaveLocation = GameSaveSlotId | 'autosave' | 'checkpoint'
 
 /** A draft-name edit changes only the text field. Other notifications refresh all save controls. */
 type GameSaveListener = (change?: 'draft-name') => void
@@ -25,6 +25,7 @@ export interface GameSaveFile {
 
 /** Hosts supply durable storage; the runtime does not depend on browser or filesystem globals. */
 export interface GameSaveStore {
+  readonly sessionOnly?: boolean
   read(gameId: string, slot?: GameSaveLocation): string | undefined
   write(gameId: string, save: string, slot?: GameSaveLocation): void
   /** Omit when the host does not support deleting manual saves. */
@@ -43,7 +44,15 @@ export type SaveError =
   | 'too-large'
   | 'delete-unavailable'
 
+export interface ProtectedCheckpoint {
+  readonly file: GameSaveFile
+  readonly persistent: boolean
+}
+
 export interface IGameSaves {
+  protectCheckpoint?(scene: string): ProtectedCheckpoint | undefined
+  loadCheckpoint?(scenes: readonly string[]): boolean
+  readonly canLoadCheckpoint?: boolean
   readonly readingFile?: boolean
   beginFileRead?(): () => void
   reportError?(error: SaveError): void
@@ -214,6 +223,58 @@ export class GameSaves implements IGameSaves {
     return this.store.remove !== undefined && this.hasSave(this.slot)
   }
 
+  private sessionCheckpoint: string | undefined
+
+  // Checkpoint policy is independent of manual and automatic saving. Validate the entire
+  // snapshot before replacing the previous checkpoint and retain a backup if storage fails.
+  protectCheckpoint(scene: string): ProtectedCheckpoint | undefined {
+    if (this.disposed || this.working || this.notifying || this.readingFile || !this.available())
+      return
+    this.working = true
+
+    try {
+      const save = this.capture()
+
+      if (this.disposed || !this.available() || save.scene !== scene) return
+      const text = this.serialize(save)
+      const file = { fileName: this.gameId + '-checkpoint.save.json', text }
+
+      try {
+        this.store.write(this.gameId, text, 'checkpoint')
+
+        if (!this.store.sessionOnly && this.store.read(this.gameId, 'checkpoint') === text) {
+          this.sessionCheckpoint = undefined
+
+          return { file, persistent: true }
+        }
+      } catch {
+        // A quota failure must not discard the portable copy.
+      }
+
+      this.sessionCheckpoint = text
+
+      return { file, persistent: false }
+    } catch {
+      return undefined
+    } finally {
+      this.working = false
+      this.notify()
+    }
+  }
+
+  get canLoadCheckpoint(): boolean {
+    return (
+      !this.disposed &&
+      !this.working &&
+      !this.readingFile &&
+      (this.sessionCheckpoint !== undefined || this.hasSave('checkpoint'))
+    )
+  }
+
+  loadCheckpoint(scenes: readonly string[]): boolean {
+    return this.loadFrom('checkpoint', scenes)
+  }
+
   get canLoadAutosave(): boolean {
     return this.hasSave('autosave')
   }
@@ -304,14 +365,16 @@ export class GameSaves implements IGameSaves {
     }
   }
 
-  private loadFrom(location: GameSaveLocation): boolean {
+  private loadFrom(location: GameSaveLocation, checkpointScenes?: readonly string[]): boolean {
     if (this.disposed || this.working || this.notifying) return false
 
     return this.perform(() => {
       let text: string | undefined
 
       try {
-        text = this.store.read(this.gameId, location)
+        text =
+          (location === 'checkpoint' ? this.sessionCheckpoint : undefined) ??
+          this.store.read(this.gameId, location)
       } catch {
         throw new GameSaveError('storage')
       }
@@ -319,7 +382,8 @@ export class GameSaves implements IGameSaves {
       if (text === undefined) throw new GameSaveError('unavailable')
       const save = this.parse(text)
 
-      if (!this.compatible(save)) throw new GameSaveError('incompatible-save')
+      if (!this.compatible(save) || (checkpointScenes && !checkpointScenes.includes(save.scene)))
+        throw new GameSaveError('incompatible-save')
       this.restore(save)
       this.status = 'loaded'
     })
@@ -385,7 +449,7 @@ export class GameSaves implements IGameSaves {
     }
   }
 
-  private write(save: GameSave, location: GameSaveLocation = this.slot): void {
+  private serialize(save: GameSave): string {
     if (!this.compatible(save)) throw new GameSaveError('incompatible-save')
     const text = JSON.stringify(save)
 
@@ -393,6 +457,12 @@ export class GameSaves implements IGameSaves {
 
     // Both live snapshots and imports must restore before replacing a working checkpoint.
     this.validate(save)
+
+    return text
+  }
+
+  private write(save: GameSave, location: GameSaveLocation = this.slot): void {
+    const text = this.serialize(save)
 
     try {
       this.store.write(this.gameId, text, location)
@@ -457,6 +527,7 @@ export class GameSaves implements IGameSaves {
 
   dispose(): void {
     this.disposed = true
+    this.sessionCheckpoint = undefined
     this.names.clear()
     this.listeners.clear()
   }

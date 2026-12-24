@@ -151,6 +151,32 @@ describe('MCP history and asset upload HTTP operations', () => {
     expect(calls).toBe(0)
   })
 
+  it('includes the measured multipart overhead on both sides of the upload boundary', async () => {
+    let length = 0
+
+    const client = new EditorApiClient(config, async (url, init) => {
+      if (requestUrl(url).endsWith('capabilities')) return json(available)
+
+      if (!(init?.body instanceof ArrayBuffer)) throw Error('Missing multipart bytes')
+      length = init.body.byteLength
+
+      return json(view)
+    })
+
+    await client.uploadAsset(upload)
+    const overhead = length - bytes.length
+
+    const send = (n: number) =>
+      client.uploadAsset({ ...upload, dataBase64: Buffer.alloc(n - overhead).toString('base64') })
+
+    for (const n of [maxUploadBytes - 1, maxUploadBytes]) {
+      await send(n)
+      expect(length).toBe(n)
+    }
+
+    await expect(send(maxUploadBytes + 1)).rejects.toMatchObject({ code: 'request_too_large' })
+  })
+
   it('enforces the complete multipart size limit including metadata before contacting the server', async () => {
     let calls = 0
 

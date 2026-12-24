@@ -37,7 +37,7 @@ export async function suggestRecoveryManifest(
       .filter((id) => gameIdSchema.safeParse(id).success)
       .sort()
 
-    if (field === 'assets' || field === 'input') {
+    if (field === 'assets' || field === 'input' || field === 'encounters') {
       if (ids.length === 1) manifest[field] = ids[0]!
     } else if (ids.length) manifest[field] = ids
   }

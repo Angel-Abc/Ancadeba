@@ -8,5 +8,5 @@ export function createAdapterServer(
   fetcher: typeof fetch,
   signal: AbortSignal,
 ) {
-  return createMcpServer(new EditorApiClient(config, fetcher, signal), config.game)
+  return createMcpServer(new EditorApiClient(config, fetcher, signal), config.game, signal)
 }

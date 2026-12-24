@@ -16,6 +16,9 @@ import {
   localizeStory,
 } from '@ancadeba/schemas'
 import {
+  resolvedEncounterProjectSchema,
+  encounterComponentIssues,
+  encounterFile,
   combatLibrarySchema,
   itemUseIssues,
   combatLibraryFile,
@@ -32,6 +35,7 @@ import { combatLootViewIssues, menuShortcutIssues } from '@ancadeba/schemas'
 import type { z } from 'zod'
 import {
   gameSchema,
+  playerToolIssues,
   inputSchema,
   inputFile,
   sceneSchema,
@@ -148,6 +152,18 @@ export function validateProject(
       })
     }
   }
+
+  for (const issue of playerToolIssues(game.data.playerTools, scenes))
+    diagnostics.push({
+      file: 'game.json',
+      code: 'invalid_player_tool',
+      path: ['playerTools', ...issue.path],
+      message: issue.message,
+    })
+
+  const encounters = game.data.encounters
+    ? check(encounterFile(game.data.encounters), resolvedEncounterProjectSchema).data
+    : undefined
 
   const input = game.data.input ? check(inputFile(game.data.input), inputSchema).data : undefined
 
@@ -507,9 +523,46 @@ export function validateProject(
     inventory,
     defaultMessages,
     scriptedObjects,
+    encounters?.setups,
   )
 
   const mergedRules = validatedRules.rules
+
+  if (encounters && game.data.encounters) {
+    const file = encounterFile(game.data.encounters)
+
+    const fields = new Map(
+      mergedRules?.state.filter((f) => f.path.length === 1).map((f) => [f.path[0], typeof f.value]),
+    )
+
+    for (const [id, { instance, catalog }] of encounters.setups) {
+      const link = instance.campaign
+
+      if (!link) continue
+
+      const checkField = (key: string, type: string) => {
+        if (fields.get(key) !== type)
+          diagnostics.push({
+            code: 'invalid_encounter',
+            file,
+            path: ['instances', id, 'campaign'],
+            message: 'Expected a declared ' + type + ' field for ' + key,
+          })
+      }
+
+      checkField(link.completion, 'boolean')
+
+      if (link.practice) checkField(link.practice, 'boolean')
+
+      for (const [name, key] of Object.entries(link.inputs))
+        checkField(key, typeof instance.inputs[name])
+
+      for (const [effect, writes] of Object.entries(link.writes)) {
+        for (const { to, from } of writes)
+          checkField(to, 'arg' in from ? catalog.effects[effect]![from.arg]! : typeof from.value)
+      }
+    }
+  }
 
   for (const issue of choiceIssues(game.data.choices ?? [], choices, mergedRules))
     diagnostics.push({ code: 'invalid_choice', ...issue })
@@ -599,6 +652,16 @@ export function validateProject(
 
   for (const [id, scene] of scenes)
     scene.components.forEach((component, index) => {
+      if (component.type === 'encounter-view') {
+        for (const issue of encounterComponentIssues(component, encounters?.setups))
+          diagnostics.push({
+            code: 'invalid_encounter_view',
+            file: 'scenes/' + id + '.json',
+            path: ['components', index, ...issue.path],
+            message: issue.message,
+          })
+      }
+
       if (component.type === 'combat' && !combats.has(component.encounter))
         diagnostics.push({
           code: 'invalid_combat',

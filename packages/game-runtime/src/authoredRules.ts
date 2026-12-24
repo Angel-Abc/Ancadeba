@@ -1,7 +1,9 @@
+import { encounterStepEffects } from './encounterStep.js'
 import {
   isMapMovementEffect,
   ruleStateType,
   type GameRulesDefinition,
+  type RuleCondition,
   type RuleEffect,
   type RuleText,
   type RuleValue,
@@ -76,6 +78,13 @@ function completeCommittedEffect<T>(
 
     return undefined
   }
+}
+
+export interface RuleSelection {
+  action: string
+  branch: number | null
+  rejectedCount: number
+  rejected: { branch: number; condition: RuleCondition }[]
 }
 
 export class AuthoredPlaythrough {
@@ -277,6 +286,7 @@ export class AuthoredPlaythrough {
     game: GameInstance,
     lifecycle: IGameLifecycle,
     logger: ILogger,
+    trace?: (selection: RuleSelection) => void,
   ): GameRules {
     return {
       worldSchedules: calendarSchedules(this.rules),
@@ -287,30 +297,71 @@ export class AuthoredPlaythrough {
             const inventory = game.inventory
             const scene = lifecycle.activeScene?.data.id
 
-            const branch = branches.find(({ when }) =>
-              when.every((condition) => {
-                switch (condition.type) {
-                  case 'state-compare':
-                  case 'item-owned-by':
-                  case 'quest-outcome':
-                  case 'quest-state':
-                  case 'combat-outcome':
-                    return matchesConditions([condition], { game, scene: lifecycle.activeScene })
-                  case 'scene-is':
-                    return scene === condition.scene
-                  case 'state-is':
-                    return read(this.state, condition.path) === condition.value
-                  case 'payload-is-item':
-                    return request.payload === condition.item
-                  case 'payload-is-target':
-                    return request.payload === condition.target
-                  case 'item-carried-by':
-                    return carriedOwner(inventory, condition.item) === condition.owner
-                }
-              }),
-            )
+            const matches = (condition: RuleCondition) => {
+              switch (condition.type) {
+                case 'state-compare':
+                case 'item-owned-by':
+                case 'quest-outcome':
+                case 'quest-state':
+                case 'combat-outcome':
+                  return matchesConditions([condition], { game, scene: lifecycle.activeScene })
+                case 'scene-is':
+                  return scene === condition.scene
+                case 'state-is':
+                  return read(this.state, condition.path) === condition.value
+                case 'payload-is-item':
+                  return request.payload === condition.item
+                case 'payload-is-target':
+                  return request.payload === condition.target
+                case 'item-carried-by':
+                  return carriedOwner(inventory, condition.item) === condition.owner
+              }
+            }
 
-            if (!branch) return rejected(`No matching branch for action ${id}`)
+            const rejectedConditions: RuleSelection['rejected'] | undefined = trace ? [] : undefined
+
+            const index = branches.findIndex(({ when }, candidate) => {
+              const failed = when.find((condition) => !matches(condition))
+
+              if (!failed) return true
+
+              if (rejectedConditions && rejectedConditions.length < 24)
+                rejectedConditions.push({
+                  branch: candidate,
+                  condition:
+                    'path' in failed ? { ...failed, path: [...failed.path] } : { ...failed },
+                })
+
+              return false
+            })
+
+            if (trace && rejectedConditions) {
+              try {
+                trace({
+                  action: id,
+                  branch: index === -1 ? null : index,
+                  rejectedCount: index === -1 ? branches.length : index,
+                  rejected: rejectedConditions,
+                })
+              } catch (error) {
+                logger.warn('AuthoredRules', 'Rule trace observer failed', error)
+              }
+            }
+
+            const selected = branches[index]
+
+            if (!selected) return rejected(`No matching branch for action ${id}`)
+
+            const resolved = selected.encounter
+              ? encounterStepEffects(data.encounterSetups, selected.encounter, (path) => {
+                  const value = read(this.state, path)
+
+                  return value instanceof Map ? undefined : value
+                })
+              : selected.effects
+
+            if (!resolved) return rejected(`Encounter step rejected for action ${id}`)
+            const branch = { ...selected, effects: resolved }
 
             let cost = branch.worldTimeCostMs ?? 0
 

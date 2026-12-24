@@ -1,4 +1,5 @@
 @import './map.css';
+@import './encounter.css';
 
 .ancadeba-scene-frame {
   display: flex;
@@ -346,6 +347,7 @@
   min-height: 0;
 }
 
+.ancadeba-text[hidden],
 .ancadeba-button[hidden],
 .ancadeba-save-import[hidden],
 .ancadeba-action-bar-empty[hidden] {

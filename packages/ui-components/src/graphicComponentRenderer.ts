@@ -108,6 +108,29 @@ export class GraphicComponentRenderer implements IComponentRenderer<
       )
       svg.setAttribute('aria-hidden', 'true')
       svg.setAttribute('focusable', 'false')
+
+      // A meet viewport leaves spare space around a panel. Clip the sheet itself to prevent
+      // neighboring cells from painting into that space.
+      const panel =
+        !crop &&
+        Object.hasOwn(context.assets?.parts ?? {}, component.visual) &&
+        component.fit === 'contain' &&
+        resolution.pieces.some(
+          ({ image }) => image.bounds.width > width || image.bounds.height > height,
+        )
+
+      const layers = panel ? document.createElementNS(namespace, 'svg') : svg
+
+      if (panel) {
+        layers.setAttribute('x', String(x))
+        layers.setAttribute('y', String(y))
+        layers.setAttribute('width', String(width))
+        layers.setAttribute('height', String(height))
+        layers.setAttribute('viewBox', [x, y, width, height].join(' '))
+        layers.setAttribute('overflow', 'hidden')
+        svg.append(layers)
+      }
+
       resolution.pieces.forEach((piece, index) => {
         const group = document.createElementNS(namespace, 'g')
         group.setAttribute('transform', piece.transform)
@@ -118,7 +141,7 @@ export class GraphicComponentRenderer implements IComponentRenderer<
         for (const key of ['x', 'y', 'width', 'height'] as const)
           image.setAttribute(key, String(piece.image.bounds[key]))
         group.append(image)
-        svg.append(group)
+        layers.append(group)
       })
       root.replaceChildren(svg)
       root.classList.remove('ancadeba-graphic--unavailable')

@@ -1,3 +1,4 @@
+import { savedEncountersSchema } from './encounter.js'
 import { containsProtoKey } from './jsonKeys.js'
 import { combatPassiveSourceSchema } from './combatPassiveReferences.js'
 import { combatConditionSchema } from './combatConditions.js'
@@ -214,6 +215,7 @@ export const gameSaveSchema = z.strictObject({
     })
     .optional(),
   worldSchedules: record(z.number().finite().nonnegative()).optional(),
+  encounters: savedEncountersSchema.optional(),
   combat: record(savedCombatSchema),
   rewards: record(savedRewardsSchema),
   leveling: record(

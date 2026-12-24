@@ -1,3 +1,4 @@
+import type { ExportFormat } from '@ancadeba/schemas'
 import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -10,7 +11,11 @@ const exportCommand = fileURLToPath(new URL('../../../tooling/export-game.ts', i
 // Matches the longest wait an MCP client may request for an export.
 const buildTimeoutMs = 5 * 60 * 1000
 
-export async function buildGame(gameDirectory: string, outputDirectory: string): Promise<void> {
+export async function buildGame(
+  gameDirectory: string,
+  outputDirectory: string,
+  format: ExportFormat = 'zip',
+): Promise<void> {
   try {
     await execute(
       process.execPath,
@@ -21,6 +26,7 @@ export async function buildGame(gameDirectory: string, outputDirectory: string):
         gameDirectory,
         '--out',
         outputDirectory,
+        ...(format === 'html' ? ['--format', 'html'] : []),
       ],
       {
         cwd: repositoryRoot,

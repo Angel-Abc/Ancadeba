@@ -2,6 +2,7 @@ import { EditorError, type ProjectView } from '@ancadeba/editor-core'
 import { sameBytes, type HistoryFile } from './historyFiles.js'
 
 interface HistoryEntry {
+  coordinated: boolean
   label: string
   files: HistoryFile[]
 }
@@ -41,6 +42,10 @@ export class EditorHistory {
     }
   }
 
+  fits(bytes: number) {
+    return this.maxEntries > 0 && bytes <= this.maxBytes
+  }
+
   record(
     path: string,
     beforeRevision: string,
@@ -48,6 +53,7 @@ export class EditorHistory {
     label: string,
     before: Record<string, Uint8Array | undefined>,
     after: Record<string, Uint8Array | undefined>,
+    coordinated = false,
   ): void {
     this.status(path, beforeRevision)
     const history = this.projects.get(path) ?? { revision, undo: [], redo: [] }
@@ -57,7 +63,7 @@ export class EditorHistory {
       .map((file) => ({ file, before: before[file], after: after[file] }))
 
     if (!files.length) return
-    history.undo.push({ label, files })
+    history.undo.push({ label, files, coordinated })
     history.redo = []
     history.revision = revision
 

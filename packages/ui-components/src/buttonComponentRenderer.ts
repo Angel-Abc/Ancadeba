@@ -1,6 +1,7 @@
 import type { ButtonComponentData } from '@ancadeba/game-runtime'
 import { canEnterScene } from '@ancadeba/game-runtime'
 import { componentRuntimeText } from './runtimeText.js'
+import { bindingShows } from '@ancadeba/game-runtime'
 import { renderSaveActionButton } from './saveActionButton.js'
 import { bindActionInfo, isActionDisabled } from './actionInfoBinding.js'
 import { actionUnavailableReason } from './actionUnavailableReason.js'
@@ -93,7 +94,10 @@ export class ButtonComponentRenderer implements IComponentRenderer<ButtonCompone
     const update = () => {
       const focused = context.document.activeElement === element
       updateAvailability()
-      element.hidden = Boolean(component.showOnlyWhenActive && element.disabled)
+      const shown = bindingShows(context.bindings, component.visibleWhen)
+
+      if (!shown) element.disabled = true
+      element.hidden = !shown || Boolean(component.showOnlyWhenActive && element.disabled)
 
       if (focused && element.hidden) context.onActionBarFocusLost?.()
       information.update({
@@ -139,7 +143,9 @@ export class ButtonComponentRenderer implements IComponentRenderer<ButtonCompone
     update()
 
     const unsubscribe =
-      (action?.type === 'request-action' && action.enabledWhen) || action?.type === 'enter-scene'
+      component.visibleWhen ||
+      (action?.type === 'request-action' && action.enabledWhen) ||
+      action?.type === 'enter-scene'
         ? context.bindings?.subscribeChanges(update)
         : undefined
 

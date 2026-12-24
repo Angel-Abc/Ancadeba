@@ -1,3 +1,4 @@
+import type { EncounterSetup } from './encounter.js'
 import type { LanguageCatalog } from './languages.js'
 import {
   getMapMovementCostMs,
@@ -171,6 +172,7 @@ export function validateRuleSources(
   inventory: InventoryDefinition | undefined,
   translations: LanguageCatalog | undefined,
   scriptedObjects = scriptedMapObjects(sources, maps),
+  setups?: ReadonlyMap<string, EncounterSetup>,
 ): MergedRules {
   const merged = mergeRuleSources(sources)
 
@@ -341,6 +343,94 @@ export function validateRuleSources(
     for (const [id, branches] of Object.entries(rules.actions)) {
       branches.forEach((branch, index) => {
         const root = ['actions', id, index]
+        const step = branch.encounter
+
+        if (step) {
+          const source = [...root, 'encounter']
+          const setup = setups?.get(step.instance)
+
+          const move =
+            setup && Object.hasOwn(setup.definition.actions, step.action)
+              ? setup.definition.actions[step.action]
+              : undefined
+
+          if (!setup) report([...source, 'instance'], 'Unknown encounter instance')
+          else if (
+            !move?.resolve ||
+            move.actor ||
+            move.target ||
+            setup.definition.timing ||
+            setup.instance.turnOrder ||
+            setup.instance.calls
+          )
+            report(
+              [...source, 'action'],
+              'Expected a resolving action without actors, targets, turns, timing or calls',
+            )
+          else {
+            const paths = new Map(Object.entries(step.paths ?? {}))
+            const constants = new Map(Object.entries(step.constants ?? {}))
+            const used = new Set<string>()
+            const outcomes = new Set(move.resolve.map(({ outcome }) => outcome))
+
+            const check = (name: string, type: string) => {
+              used.add(name)
+              const key = (paths.get(name) ?? [name]).join('.')
+
+              if (fields.get(key) !== type)
+                report([...source, 'paths', name], 'Expected ' + type + ' campaign state at ' + key)
+
+              return key
+            }
+
+            for (const [name, type] of Object.entries(move.args ?? {})) {
+              if (!constants.has(name)) check(name, type)
+              else if (typeof constants.get(name) !== type)
+                report([...source, 'constants', name], 'Expected ' + type + ' argument')
+            }
+
+            for (const name of constants.keys())
+              if (!Object.hasOwn(move.args ?? {}, name))
+                report([...source, 'constants', name], 'Unknown action argument')
+
+            for (const outcome of outcomes) {
+              if (setup.instance.routes[outcome] !== null)
+                report(source, 'Encounter steps require an unrouted outcome for ' + outcome)
+              const writes = new Set<string>()
+
+              for (const [name, type] of Object.entries(
+                setup.definition.outcomes[outcome]?.fields ?? {},
+              )) {
+                const key = check(name, type)
+
+                if (writes.has(key))
+                  report([...source, 'paths', name], 'Duplicate campaign write to ' + key)
+                writes.add(key)
+              }
+            }
+
+            for (const name of paths.keys())
+              if (!used.has(name)) report([...source, 'paths', name], 'Unused campaign state alias')
+
+            for (const [outcome, scene] of Object.entries(step.destinations ?? {})) {
+              const path = [...source, 'destinations', outcome]
+
+              if (!outcomes.has(outcome)) report(path, 'Unknown action outcome')
+
+              if (scenes.get(scene)?.type !== 'game')
+                report(path, 'Expected an existing game scene')
+
+              for (const issue of sceneTransitionIssues(
+                { type: 'enter-scene', scene },
+                scenes,
+                maps,
+                scriptedObjects,
+              ))
+                report(path, issue.message)
+            }
+          }
+        }
+
         branch.when.forEach((condition, conditionIndex) => {
           const source = [...root, 'when', conditionIndex]
 

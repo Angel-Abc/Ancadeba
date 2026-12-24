@@ -1,3 +1,4 @@
+import type { EncounterRules } from './gameEncounters.js'
 import {
   ScheduledMessageBus,
   type ILogger,
@@ -15,7 +16,7 @@ import { GameLifecycle, type GameInstance, type IGameLifecycle } from './gameLif
 import { GameMessageHistory } from './messageHistory.js'
 import { GameActionRuntime } from './gameActionRuntime.js'
 import { GameMessageScopes } from './gameMessageScope.js'
-import { AuthoredPlaythrough } from './authoredRules.js'
+import { AuthoredPlaythrough, type RuleSelection } from './authoredRules.js'
 import type { IStoryStateTransactions } from './storyState.js'
 import type { IStateTransactions } from './stateTransactions.js'
 import type { GameSaves, GameSaveStore, IGameSaves } from './gameSaves.js'
@@ -25,6 +26,11 @@ import { formSubmission, type SubmitForm } from './formSubmission.js'
 export type EngineState = 'stopped' | 'starting' | 'running'
 
 export interface EngineRuntimeServices {
+  readonly traceRule?: ((selection: RuleSelection) => void) | undefined
+  readonly createEncounterRules?: (
+    game: GameInstance,
+    transactions: IStoryStateTransactions | undefined,
+  ) => EncounterRules | undefined
   readonly createLootSeed?: () => number
   readonly saveStore?: GameSaveStore
   readonly createStoryStateTransactions?: (
@@ -262,7 +268,13 @@ export class Engine implements IEngine {
       lifecycle.bindGameRuntime((instance) => {
         const playthrough = playthroughFor(instance)
 
-        const rules = playthrough?.createRules(game, instance, lifecycle, this.logger) ??
+        const rules = playthrough?.createRules(
+          game,
+          instance,
+          lifecycle,
+          this.logger,
+          this.runtime.traceRule,
+        ) ??
           this.runtime.createGameRules?.(game, instance) ?? { handlers: new Map() }
 
         if (this.session !== session) throw new Error('Engine stopped while creating game rules')
@@ -274,6 +286,9 @@ export class Engine implements IEngine {
 
         const stateTransactions =
           playthrough?.stateTransactions ?? this.runtime.createStateTransactions?.(instance)
+
+        const storyState =
+          playthrough?.storyState ?? this.runtime.createStoryStateTransactions?.(instance)
 
         const runtime = new GameActionRuntime(
           instance,
@@ -293,9 +308,11 @@ export class Engine implements IEngine {
           lifecycle,
           stateTransactions,
           playthrough ? (time) => playthrough.updateClock(time) : undefined,
-          playthrough?.storyState ?? this.runtime.createStoryStateTransactions?.(instance),
+          storyState,
           playthrough ? playthrough.history : createHistory(),
           this.runtime.createLootSeed,
+          this.runtime.createEncounterRules?.(instance, storyState) ??
+            (game.encounterSetups && { setups: game.encounterSetups }),
         )
 
         session.gameRuntimes.set(instance, runtime)

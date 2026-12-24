@@ -1,7 +1,11 @@
 # Ancadeba
 
-A pnpm workspace using Vite+ 1.3 and TypeScript 7.0.2, with a browser game engine,
+A pnpm workspace using Vite+ 1.5.1 and TypeScript 7.0.2, with a browser game engine,
 visual editor, revision-checked editor API, and standalone game exports.
+
+The [design and reconstruction guide](docs/design.md) describes the architecture,
+gameplay rules, file formats, editor and MCP contracts, and acceptance checks for
+rebuilding the current feature set.
 
 ## Getting started
 
@@ -18,20 +22,23 @@ pnpm dev
 Dependencies are already installed in this workspace. Vite+ is installed locally,
 so a global `vp` installation is optional. Scripts resolve the local CLI.
 
-| Folder                   | Package                   | Purpose                                                 | Development URL       |
-| ------------------------ | ------------------------- | ------------------------------------------------------- | --------------------- |
-| `apps/engine`            | `@ancadeba/engine`        | Vanilla TypeScript web application                      | http://localhost:5173 |
-| `apps/editor-ui`         | `@ancadeba/editor-ui`     | Vanilla TypeScript web application                      | http://localhost:5174 |
-| `apps/editor-server`     | `@ancadeba/editor-server` | Small Node.js HTTP server                               | http://127.0.0.1:3000 |
-| `packages/schemas`       | `@ancadeba/schemas`       | Shared schemas and types                                | —                     |
-| `packages/game-runtime`  | `@ancadeba/game-runtime`  | Shared game runtime                                     | —                     |
-| `packages/utilities`     | `@ancadeba/utilities`     | Shared utilities                                        | —                     |
-| `packages/ui-components` | `@ancadeba/ui-components` | Browser UI components, retained from the earlier layout | —                     |
-| `tests`                  | —                         | All tests, helpers, and fixtures                        | —                     |
-| `docs`                   | —                         | Project documentation                                   | —                     |
-| `sample-games`           | —                         | [Sample game feature guide](sample-games/README.md)     | —                     |
+| Folder                   | Package                   | Purpose                                                 | Development URL           |
+| ------------------------ | ------------------------- | ------------------------------------------------------- | ------------------------- |
+| `apps/engine`            | `@ancadeba/engine`        | Vanilla TypeScript web application                      | http://localhost:5173     |
+| `apps/editor-ui`         | `@ancadeba/editor-ui`     | Vanilla TypeScript web application                      | http://localhost:5174     |
+| `apps/editor-server`     | `@ancadeba/editor-server` | Small Node.js HTTP server                               | http://127.0.0.1:3000     |
+| `apps/editor-mcp`        | `@ancadeba/editor-mcp`    | MCP adapter over stdio or Streamable HTTP               | http://127.0.0.1:3101/mcp |
+| `packages/editor-core`   | `@ancadeba/editor-core`   | Editor commands, validation and protocol                | —                         |
+| `packages/schemas`       | `@ancadeba/schemas`       | Shared schemas and types                                | —                         |
+| `packages/game-runtime`  | `@ancadeba/game-runtime`  | Shared game runtime                                     | —                         |
+| `packages/utilities`     | `@ancadeba/utilities`     | Shared utilities                                        | —                         |
+| `packages/ui-components` | `@ancadeba/ui-components` | Browser UI components, retained from the earlier layout | —                         |
+| `tests`                  | —                         | All tests, helpers, and fixtures                        | —                         |
+| `docs`                   | —                         | Project documentation                                   | —                         |
+| `sample-games`           | —                         | [Sample game feature guide](sample-games/README.md)     | —                         |
 
-Every app depends on schemas, game-runtime, and utilities through `workspace:*`.
+The engine, editor UI and server depend on schemas, game-runtime, and utilities
+through `workspace:*`. The MCP adapter depends on editor-core and schemas.
 Both web apps also depend on ui-components, which depends on game-runtime. Game-runtime depends on schemas and
 utilities. Shared packages expose compiled ESM and TypeScript declarations from
 `dist/`; export new code from each package's `src/index.ts`.
@@ -282,8 +289,9 @@ processes, without changing config files.
 
 The pipeline is `JSON files → validated definitions → assembled game data`.
 `@ancadeba/schemas` owns `gameSchema` / `GameDefinition` and `sceneSchema` /
-`SceneDefinition`. The manifest requires `schema-version` (`1.0.0`), `id`, `title`,
-`description`, `version`, and a `scenes` array of unique IDs. IDs contain only
+`SceneDefinition`. The manifest requires `schema-version` (`1.0.0`), `id`, a `title`
+or `titleKey`, `version`, and a `scenes` array of unique IDs. The description
+defaults to an empty string. IDs contain only
 letters, digits, underscores, and hyphens. An empty scene list is valid.
 The optional `initial-scene` property selects the startup scene by ID and must
 reference an entry in `scenes`. Without an explicit startup scene, the browser opens the first listed
@@ -1231,12 +1239,11 @@ function, download callback, and UI state callbacks, then resolves the controlle
 from one container. Each preview start creates a fresh engine for the selected
 game folder; controller disposal remains owned by the entry point.
 
-Export uses the open project and downloads a ZIP containing the engine,
-`game.json`, and the game's assets. It works while a preview is running and uses
-the latest saved workspace files. Stop remains available for a running preview.
-The download link stays available until you switch projects or export again.
-Unzip the archive and serve the complete
-contents over HTTP(S), just like a command-line export.
+Choose **Web ZIP** or **Offline HTML** next to **Export**. Both package the open
+project's saved files and the engine. A running preview can continue or stop during
+export. **Download again** stays available until you switch projects or export again.
+Extract a web ZIP and serve its contents over HTTP(S). Open the HTML directly for
+offline play. See [standalone game exports](#standalone-game-exports) for details.
 
 `@ancadeba/game-runtime` exports `Engine`, `IEngine`, `IEngineHost`, `EngineMessages`,
 `GameLoader`, `IGameLoader`, `assembleGameData`, `GameData`, and `SceneData`.
@@ -1567,7 +1574,7 @@ Other scene-local state follows the normal scene-lifetime rules.
 
 The save format is versioned and validated before replacing the current game.
 Saves must match the game ID, game version, and a fingerprint of the gameplay
-definitions and stylesheet. Changes to IDs, state/bindings, inventory structure,
+definitions. Stylesheet changes preserve save compatibility. Changes to IDs, state/bindings, inventory structure,
 rules, maps, combat mechanics, dialogue choices, or quest progression invalidate an
 older slot, including in the preview, even if the manifest version is unchanged.
 Translation catalogs, translation-key assignments, displayed text and messages,
@@ -4391,13 +4398,13 @@ The editor server exposes these endpoints directly and through the editor UI's
 development proxy. Paths use `/` separators relative to `workFolder`; URL-encode
 the `path` query value. Host filesystem paths are not included in responses.
 
-| Request                                | Behavior                                                                           |
-| -------------------------------------- | ---------------------------------------------------------------------------------- |
-| `GET /api/workspace`                   | List the workspace root                                                            |
-| `GET /api/workspace?path=levels`       | List a directory                                                                   |
-| `GET /api/files?path=levels/demo.json` | Read file bytes as `application/octet-stream`                                      |
-| `PUT /api/files?path=levels/demo.json` | Create or replace a file using the raw request body; create missing parent folders |
-| `POST /api/exports`                    | Export the game selected by the JSON body `{ "path": "levels/demo" }` as a ZIP     |
+| Request                                | Behavior                                                                                          |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `GET /api/workspace`                   | List the workspace root                                                                           |
+| `GET /api/workspace?path=levels`       | List a directory                                                                                  |
+| `GET /api/files?path=levels/demo.json` | Read file bytes as `application/octet-stream`                                                     |
+| `PUT /api/files?path=levels/demo.json` | Create or replace a file using the raw request body; create missing parent folders                |
+| `POST /api/exports`                    | Export saved game files with `{ "path": "levels/demo", "format": "html" }` or the default `"zip"` |
 
 Listings return `{ "entries": [{ "name": "levels", "type": "directory" }] }`,
 with entry types `file` and `directory`. Links are omitted. File creation returns
@@ -4419,9 +4426,11 @@ arbitrary file editing still requires an external editor.
 
 Export requests must use `Content-Type: application/json`. An empty `path` selects
 the workspace root. Sources use the same path and link restrictions as the file
-API; clients cannot supply filesystem output paths. The server runs the existing
-export command in a child process and streams a ZIP with the standalone game's
-files at its root. Temporary build files are removed after the download or a
+API. Clients cannot supply filesystem output paths. The server runs the existing
+export command in a child process and streams the requested ZIP or HTML attachment.
+An optional positive integer `maxBytes` caps the final file. An oversized export
+returns HTTP 413 with `export_too_large` before any download bytes are sent.
+Temporary build files are removed after the download or a
 failure, including disconnected clients. Only one export runs at a time; another
 request receives HTTP 409. Invalid game builds return HTTP 422 with a retryable
 error. Editor exports require the installed development workspace, shared package
@@ -4695,7 +4704,32 @@ Run from the repository root:
 ```sh
 pnpm export:game sample-games/basic
 pnpm export:game "path/to/my game" --out "dist/my-game"
+pnpm export:game "path/to/my game" --format html --out "dist/offline"
 ```
+
+The last command writes only `dist/offline/index.html`. Double-click the file or
+open it with a current Edge or Firefox browser. It works without a network or server.
+The engine reads a compressed manifest through the same resource loader as the web
+player. The page leaves the browser's fetch function intact. The browser needs
+gzip support through `DecompressionStream` and CSS scope support.
+
+Keep local HTML at the same path and use the same browser profile to continue
+playing. Moving or renaming the file, using private browsing or opening a hosted
+edition can change which saves are visible. For a compatible build of the same game,
+save to a numbered slot, export it to a JSON file, import the file in the other
+player and load the slot. These controls must be present in the game. If the browser
+denies storage, the offline player warns that saves last only until reload or close.
+Keep a portable copy before closing the tab.
+
+For an offline build, put fonts and images inside the game directory. Resolve
+stylesheet `url(...)` paths relative to the CSS file. A top-level `@font-face`
+can load a local font in exported players. All other game rules remain scoped
+to the viewport. Local data URLs and SVG fragments are supported. Combine imported
+stylesheets first and replace remote URLs with project files. The offline page
+blocks network access. The editor preview retains its scoped CSS restrictions.
+
+The default `--format web` creates a hosted directory. The editor packages
+that directory as a ZIP.
 
 The first command writes to `dist/games/basic`. Use `--out` to choose another
 destination. Paths are relative to the current working directory. Shared
@@ -4730,7 +4764,8 @@ directory for another export. Export never changes the source game or app config
 Upload the complete output folder to a static HTTP(S) host. Relative engine and
 game URLs allow moving it to a different directory or hosting it under a nested
 path. Node.js, pnpm, the repository, and the editor API are not needed by the
-deployed game. Opening `index.html` with `file://` is not supported.
+deployed game. The hosted build requires HTTP(S). For direct `file://` use,
+choose the HTML format above.
 
 For a local check, serve the export with a static server, for example:
 

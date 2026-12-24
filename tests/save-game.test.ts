@@ -5,6 +5,7 @@ import {
   GameSaves,
   maxGameSaveBytes,
   type EngineMessages,
+  type EngineRuntimeServices,
   type GameSaveLocation,
   type GameSaveSlotId,
   type GameSaveStore,
@@ -37,6 +38,7 @@ async function launch(
   store: GameSaveStore,
   overrides: Readonly<Record<string, unknown>> = {},
   sample = 'basic',
+  createEncounterRules?: EngineRuntimeServices['createEncounterRules'],
 ) {
   let time = 0
   const tasks = new Set<{ callback: () => void; due: number }>()
@@ -70,6 +72,7 @@ async function launch(
     logger,
     () => new MessageBus<EngineMessages>(),
     {
+      ...(createEncounterRules && { createEncounterRules }),
       saveStore: store,
       clock: { now: () => time },
       scheduler: {
@@ -115,6 +118,80 @@ async function launch(
 }
 
 describe('persistent player progress', () => {
+  it('restores a pending encounter and commits its result once alongside authored campaign state', async () => {
+    const store = new MemorySaves()
+
+    const { engine, start, advance } = await launch(store, {}, 'basic', (_, transactions) => ({
+      setups: new Map([
+        [
+          'vault',
+          {
+            definition: {
+              'schema-version': '1.0.0',
+              id: 'lock',
+              inputs: {},
+              state: {},
+              actions: {
+                lift: { resolve: [{ when: true, outcome: 'open', fields: { coins: 3 } }] },
+              },
+              outcomes: { open: { fields: { coins: 'number' } } },
+            },
+            instance: {
+              'schema-version': '1.0.0',
+              definition: 'lock',
+              id: 'vault',
+              inputs: {},
+              routes: { open: { effect: 'addGold', bindings: { amount: 'coins' } } },
+            },
+            catalog: { presentations: [], effects: { addGold: { amount: 'number' } } },
+          },
+        ],
+      ]),
+      prepare: ({ effect, args }) =>
+        effect === 'addGold' && typeof args.amount === 'number'
+          ? transactions?.prepare(
+              [{ path: ['player', 'gold'], expected: 12, value: 12 + args.amount }],
+              [],
+            )
+          : undefined,
+    }))
+
+    const game = start()
+    const first = game.encounters!
+    advance(500)
+    expect(first.enter('vault', 'first-visit')).toBe(true)
+    expect(first.act({ action: 'lift' })).toEqual({ ok: true })
+    advance(500)
+    const saves = engine.saves!
+    expect(
+      gameSaveSchema.parse(JSON.parse(store.read('basic-game', 'autosave')!)).encounters?.current
+        ?.result?.outcome,
+    ).toBe('open')
+    expect(saves.save()).toBe(true)
+    const pending = store.read('basic-game')!
+    expect(saves.load()).toBe(true)
+    const restored = engine.lifecycle!.currentGame!.encounters!
+    expect(first.finish()).toBe(false)
+    expect(restored.status).toBe('resolved')
+    const changed = vi.fn()
+    engine.lifecycle!.currentGame!.bindings!.subscribeChanges(changed)
+    expect(restored.finish()).toBe(true)
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(saves.save()).toBe(true)
+    const paid = gameSaveSchema.parse(JSON.parse(store.read('basic-game')!))
+    expect(paid.state).toContainEqual({ path: ['player', 'gold'], value: 15 })
+    expect(paid.encounters?.closed).toEqual(['first-visit'])
+    expect(saves.load()).toBe(true)
+    const completed = engine.lifecycle!.currentGame!.encounters!
+    expect(completed.finish()).toBe(false)
+    expect(completed.enter('vault', 'first-visit')).toBe(false)
+    const corrupt = gameSaveSchema.parse(JSON.parse(pending))
+    corrupt.encounters!.current!.result!.fields.coins = 999
+    store.write('basic-game', JSON.stringify(corrupt))
+    expect(saves.load()).toBe(false)
+    expect(engine.lifecycle!.currentGame!.encounters).toBe(completed)
+    expect(completed.enter('vault', 'first-visit')).toBe(false)
+  })
   it('rejects nested __proto__ keys before registering a world action', async () => {
     const store = new MemorySaves()
     const { engine } = await launch(store, {}, 'square-map')
@@ -666,6 +743,95 @@ describe('persistent player progress', () => {
       expect(engine.lifecycle!.currentGame).toBe(current)
     },
   )
+
+  it('keeps existing saves compatible when player tools and text accessibility change', async () => {
+    const store = new MemorySaves()
+    const first = await launch(store)
+    first.start()
+    expect(first.engine.saves!.save()).toBe(true)
+    first.engine.stop()
+
+    const read = async (name: string) =>
+      JSON.parse(await readFile(new URL('../sample-games/basic/' + name, import.meta.url), 'utf8'))
+
+    const game = await read('game.json')
+    const scene = await read('scenes/standard.json')
+
+    const second = await launch(store, {
+      'game.json': {
+        ...game,
+        playerTools: {
+          checkpoint: { label: 'Camp', captureScenes: ['standard'], restoreScenes: ['settings'] },
+        },
+      },
+      'scenes/standard.json': {
+        ...scene,
+        components: scene.components.map((entry: Record<string, unknown>) =>
+          entry.type === 'text' ? { ...entry, focusable: true, announce: true } : entry,
+        ),
+      },
+    })
+
+    expect(second.engine.saves!.load()).toBe(true)
+    expect(second.engine.lifecycle!.activeScene!.data.id).toBe('standard')
+  })
+
+  it('protects and imports a portable checkpoint across restarts with autosave disabled', async () => {
+    const store = new MemorySaves()
+    const files = await savingFixtures('anywhere', 'disabled')
+    const { engine, start, advance } = await launch(store, files)
+    start()
+    advance(800)
+    const saves = engine.saves!
+    saves.selectSlot('4')
+    expect(saves.save('Before')).toBe(true)
+    const manual = store.read('basic-game', '4')
+    const protectedSave = saves.protectCheckpoint?.('standard')
+    expect(protectedSave?.persistent).toBe(true)
+    expect(saves.protectCheckpoint?.('gallery')).toBeUndefined()
+    expect(saves.selectedSlot).toBe('4')
+    expect(store.read('basic-game', 'checkpoint')).toBe(protectedSave?.file.text)
+    expect(store.read('basic-game', 'autosave')).toBeUndefined()
+    expect(store.read('basic-game', '4')).toBe(manual)
+    engine.stop()
+
+    const second = await launch(store, files)
+    const restored = second.engine.saves!
+    expect(restored.canLoadCheckpoint).toBe(true)
+    expect(restored.loadCheckpoint?.(['gallery'])).toBe(false)
+    expect(restored.loadCheckpoint?.(['standard'])).toBe(true)
+    expect(second.engine.lifecycle!.activeScene!.data.id).toBe('standard')
+    store.write('basic-game', 'invalid', 'checkpoint')
+    expect(restored.loadCheckpoint?.(['standard'])).toBe(false)
+    expect(restored.importFile(protectedSave!.file.text)).toBe(true)
+    expect(restored.load()).toBe(true)
+    expect(store.read('basic-game', '4')).toBe(manual)
+  })
+
+  it('keeps an in-memory backup on quota failure and preserves the previous durable save', async () => {
+    const store = new MemorySaves()
+    const { engine, start, advance } = await launch(store)
+    const saves = engine.saves!
+    start()
+    advance(500)
+    const first = saves.protectCheckpoint?.('standard')
+    engine.actions!.request('walk-east')
+    advance()
+    advance(500)
+    const auto = store.read('basic-game', 'autosave')
+    expect(auto).toBeDefined()
+    expect(store.read('basic-game', 'checkpoint')).toBe(first?.file.text)
+    store.write = () => {
+      throw new Error('quota')
+    }
+
+    const second = saves.protectCheckpoint?.('gallery')
+    expect(second?.persistent).toBe(false)
+    expect(gameSaveSchema.parse(JSON.parse(second!.file.text)).scene).toBe('gallery')
+    expect(saves.loadCheckpoint?.(['gallery'])).toBe(true)
+    expect(store.read('basic-game', 'autosave')).toBe(auto)
+    expect(store.read('basic-game', 'checkpoint')).toBe(first?.file.text)
+  })
 
   it('autosaves progress independently of all five manual slots and resumes after restart', async () => {
     const store = new MemorySaves()

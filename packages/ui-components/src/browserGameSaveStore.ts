@@ -1,6 +1,7 @@
 import type { GameSaveStore, GameSaveLocation, GameSaveSlotId } from '@ancadeba/game-runtime'
 
 export interface SaveStorage {
+  readonly sessionOnly?: boolean
   getItem(key: string): string | null
   setItem(key: string, value: string): void
   removeItem(key: string): void
@@ -12,6 +13,10 @@ export class BrowserGameSaveStore implements GameSaveStore {
     private readonly storage: () => SaveStorage,
     private readonly namespace = '',
   ) {}
+
+  get sessionOnly(): boolean {
+    return this.storage().sessionOnly === true
+  }
 
   read(gameId: string, slot: GameSaveLocation = '1'): string | undefined {
     return this.storage().getItem(this.key(gameId, slot)) ?? undefined

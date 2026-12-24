@@ -12,6 +12,9 @@ import {
 } from '@ancadeba/schemas'
 import {
   gameSchema,
+  encounterFile,
+  encounterComponentIssues,
+  resolvedEncounterProjectSchema,
   inputSchema,
   inputFile,
   languageCatalogSchema,
@@ -76,6 +79,33 @@ export class GameLoader implements IGameLoader {
         }),
       ),
     )
+
+    const encounters = definition.encounters
+      ? await this.resources.load(
+          encounterFile(definition.encounters),
+          resolvedEncounterProjectSchema,
+        )
+      : undefined
+
+    for (const [id, scene] of scenes) {
+      for (const component of scene.components) {
+        if (component.type !== 'encounter-view') continue
+
+        const issue = encounterComponentIssues(component, encounters?.setups)[0]
+
+        if (issue)
+          throw new Error(
+            'Scene ' +
+              id +
+              ' / ' +
+              component.id +
+              ' / ' +
+              issue.path.join('.') +
+              ' — ' +
+              issue.message,
+          )
+      }
+    }
 
     const input = definition.input
       ? await this.resources.load(inputFile(definition.input), inputSchema)
@@ -222,6 +252,7 @@ export class GameLoader implements IGameLoader {
         quests,
         forms,
         choices,
+        encounters?.setups,
       )
 
       return {
@@ -276,6 +307,7 @@ export class GameLoader implements IGameLoader {
           quests,
           forms,
           choices,
+          encounters?.setups,
         ),
         ...styling,
         language: tag,

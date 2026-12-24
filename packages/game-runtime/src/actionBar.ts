@@ -16,6 +16,7 @@ import type { MapDefinition } from '@ancadeba/schemas'
 import type { IGameNearby, NearbySelection } from './nearbyContext.js'
 import type { IGameTrading, TradeSelection } from './trading.js'
 import type { IGameCombat, CombatCapture } from './combat.js'
+import { bindingShows } from './gameBindings.js'
 import type { ActionOrigin } from './actions.js'
 import { canEnterScene } from './sceneNavigation.js'
 
@@ -29,6 +30,7 @@ export interface IGameActionBar {
 }
 
 interface CapturedSlot {
+  readonly hiddenAtPress?: boolean
   readonly mapCapture?: MapDefinition | undefined
   readonly objectCapture?: string | undefined
   readonly storyCapture?: StoryCapture | undefined
@@ -139,7 +141,12 @@ export class GameActionBar implements IGameActionBar {
     | undefined {
     const definition = this.definition(scene, bar, slot)
 
-    if (!definition) return
+    if (
+      !definition ||
+      scene.type !== 'game' ||
+      !bindingShows(scene.game.bindings, definition.visibleWhen)
+    )
+      return
 
     if (definition.action.type === 'move-map')
       return { definition, mapCapture: this.mapMovement?.getMap(scene, definition.action.mapView) }
@@ -345,7 +352,7 @@ export class GameActionBar implements IGameActionBar {
   ): void {
     const { scene, bar, slot } = target
 
-    if (!this.isEnabled(scene, bar, slot) || scene.type !== 'game') return
+    if (target.hiddenAtPress || !this.isEnabled(scene, bar, slot) || scene.type !== 'game') return
     const resolved = this.resolve(scene, bar, slot)
 
     if (
@@ -465,8 +472,13 @@ export class GameActionBar implements IGameActionBar {
 
         const resolved = bar && slot && this.resolve(scene, bar.id, slot[0])
 
-        if (bar && slot && (resolved || slot[1].action.type === 'dialogue-action'))
+        const hiddenAtPress = Boolean(
+          slot && scene.type === 'game' && !bindingShows(scene.game.bindings, slot[1].visibleWhen),
+        )
+
+        if (bar && slot && (hiddenAtPress || resolved || slot[1].action.type === 'dialogue-action'))
           target = {
+            hiddenAtPress,
             scene,
             bar: bar.id,
             slot: slot[0],

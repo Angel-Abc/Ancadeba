@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { createReadStream } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
@@ -9,7 +10,13 @@ import {
   type HealthResponse,
 } from '@ancadeba/schemas'
 import { WorkspaceError, workspaceError, type WorkspaceService } from './workspace.js'
-import { capabilities, EditorError, maxProjectArchiveBytes } from '@ancadeba/editor-core'
+import { inspectPage } from './projectPage.js'
+import {
+  projectPageRequestSchema,
+  capabilities,
+  EditorError,
+  maxProjectArchiveBytes,
+} from '@ancadeba/editor-core'
 import { EditorCoordinator } from './editorCoordinator.js'
 import type { EditorProjectService } from './editorProjectService.js'
 import type { GameExportService } from './gameExports.js'
@@ -152,11 +159,13 @@ export function createEditorServer(
       if (request.method === 'GET' && url.pathname === '/api/editor/capabilities') {
         json(response, 200, {
           ...capabilities,
+          workspace: basename(config.workFolder) || 'workspace',
           features: {
             ...capabilities.features,
             ...projects?.features,
             projectDiscovery: true,
             gameExport: exports !== undefined,
+            ...(exports?.offline && { offlineExport: true }),
           },
         })
 
@@ -170,6 +179,23 @@ export function createEditorServer(
       }
 
       if (!projects) throw new WorkspaceError(503, 'Project editing is not available')
+
+      if (request.method === 'POST' && url.pathname === '/api/editor/projects/campaign') {
+        if (request.headers['content-type']?.split(';')[0]?.trim() !== 'application/zip')
+          throw new WorkspaceError(415, 'Campaign publication requires application/zip')
+        let plan: unknown
+
+        try {
+          plan = JSON.parse(url.searchParams.get('plan') ?? '')
+        } catch {
+          throw new WorkspaceError(400, 'Malformed campaign plan')
+        }
+
+        const archive = await readBody(request, projectArchiveLimit)
+        json(response, 200, await projects.campaign(plan, archive))
+
+        return
+      }
 
       if (request.method === 'POST' && url.pathname === '/api/editor/projects/import') {
         if (request.headers['content-type']?.split(';')[0]?.trim() !== 'application/zip')
@@ -281,7 +307,10 @@ export function createEditorServer(
 
       if (
         request.method === 'POST' &&
-        (url.pathname === '/api/editor/commands' ||
+        (url.pathname === '/api/editor/project/page' ||
+          url.pathname === '/api/editor/encounters/preview' ||
+          url.pathname === '/api/editor/encounters/commit' ||
+          url.pathname === '/api/editor/commands' ||
           url.pathname === '/api/editor/history' ||
           url.pathname === '/api/editor/repair' ||
           url.pathname === '/api/editor/repair/check' ||
@@ -301,6 +330,21 @@ export function createEditorServer(
         }
 
         protectManagementPath(body)
+
+        if (url.pathname === '/api/editor/project/page') {
+          const parsed = projectPageRequestSchema.safeParse(body)
+
+          if (!parsed.success)
+            throw new EditorError(
+              400,
+              'invalid_request',
+              'Provide a project path and valid inspection page.',
+            )
+          const { path: projectPath, page } = parsed.data
+          json(response, 200, inspectPage(await projects.inspect(projectPath), page))
+
+          return
+        }
 
         if (url.pathname === '/api/editor/components/copy') {
           json(response, 200, await projects.copyComponent(body))
@@ -322,6 +366,21 @@ export function createEditorServer(
 
         if (url.pathname === '/api/editor/history') {
           json(response, 200, await projects.restore(body))
+
+          return
+        }
+
+        if (
+          url.pathname === '/api/editor/encounters/preview' ||
+          url.pathname === '/api/editor/encounters/commit'
+        ) {
+          json(
+            response,
+            200,
+            url.pathname.endsWith('/preview')
+              ? await projects.previewEncounters(body)
+              : await projects.commitEncounters(body),
+          )
 
           return
         }
@@ -403,11 +462,25 @@ export function createEditorServer(
 
       if (parsed.path.split('/').some((part) => part.toLowerCase().startsWith('.ancadeba-')))
         throw new WorkspaceError(403, 'Project trash cannot be exported')
-      const archive = await exports.create(parsed.path)
+
+      if (parsed.format === 'html' && !exports.offline)
+        throw new EditorError(
+          400,
+          'unsupported_export',
+          'This editor does not support offline HTML',
+        )
+      const archive = await exports.create(parsed.path, parsed.format)
 
       try {
+        if (parsed.maxBytes !== undefined && archive.size > parsed.maxBytes)
+          throw new EditorError(
+            413,
+            'export_too_large',
+            `Export is ${archive.size} bytes and exceeds the requested limit of ${parsed.maxBytes} bytes. Download locally in the editor or CLI.${parsed.format === 'html' ? ' You can also try the hosted ZIP.' : ''}`,
+          )
         response.writeHead(200, {
-          'Content-Type': 'application/zip',
+          'Content-Type': parsed.format === 'html' ? 'text/html; charset=utf-8' : 'application/zip',
+          'X-Content-Type-Options': 'nosniff',
           'Content-Disposition': `attachment; filename="${archive.fileName}"`,
           'Content-Length': archive.size,
           'Cache-Control': 'no-store',

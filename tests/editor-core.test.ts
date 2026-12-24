@@ -43,6 +43,23 @@ function project(): ProjectSnapshot {
 }
 
 describe('editor core', () => {
+  it('updates, retains and clears optional player tools in project metadata', () => {
+    const playerTools = { playtest: { controls: ['start'] } }
+
+    const command = {
+      type: 'game.updateMetadata' as const,
+      title: 'Campaign',
+      description: '',
+      version: '1',
+    }
+
+    const configured = applyCommand(project(), { ...command, playerTools }).project
+    expect(validateProject(configured.documents)).toEqual([])
+    const updated = applyCommand(configured, { ...command, title: 'Updated' }).project
+    expect(inspectProject(updated).game?.playerTools).toEqual(playerTools)
+    const cleared = applyCommand(updated, { ...command, playerTools: null }).project
+    expect(inspectProject(cleared).game?.playerTools).toBeUndefined()
+  })
   it.each([
     [400, 'not_applied'],
     [404, 'not_applied'],
@@ -425,7 +442,7 @@ describe('editor core', () => {
   })
 
   it('publishes machine-readable requests and examples for every command', () => {
-    expect(capabilities.commands).toHaveLength(64)
+    expect(capabilities.commands).toHaveLength(72)
     expect(capabilities.commands.map((command) => command.type)).toEqual(
       expect.arrayContaining([
         'game.upsertChoice',
@@ -434,6 +451,13 @@ describe('editor core', () => {
         'combat.removeSimulationScenario',
         'scene.upsertExplorationScenario',
         'scene.removeExplorationScenario',
+        'encounter.replaceProject',
+        'encounter.setCatalog',
+        'encounter.upsertLibrary',
+        'encounter.upsertDefinition',
+        'encounter.upsertInstance',
+        'encounter.setInput',
+        'encounter.remove',
       ]),
     )
     expect(capabilities.requestSchema).toHaveProperty('properties')

@@ -3,6 +3,7 @@ import { z } from 'zod'
 /** Repository operations are explicit; having a method does not imply backend support. */
 export const repositoryCapabilitiesSchema = z.object({
   history: z.boolean(),
+  encounterChanges: z.boolean().optional(),
   assetImport: z.boolean(),
   projectCreation: z.boolean(),
   projectDuplication: z.boolean(),
@@ -20,6 +21,7 @@ export type RepositoryCapabilities = Readonly<z.infer<typeof repositoryCapabilit
 export const editorFeaturesSchema = repositoryCapabilitiesSchema.extend({
   projectDiscovery: z.boolean(),
   gameExport: z.boolean(),
+  offlineExport: z.boolean().optional(),
 })
 
 export type EditorFeatures = z.infer<typeof editorFeaturesSchema>

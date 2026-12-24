@@ -73,6 +73,13 @@ function api(): IEditorApi {
       },
     }),
     inspectGame: async () => view,
+    inspectPage: async ({ section }) => ({
+      section,
+      total: 0,
+      items: [],
+      nextOffset: null,
+      revision: view.revision,
+    }),
     inspectScene: async () => ({ revision: view.revision, scene, diagnostics: [] }),
     apply: async () => ({
       ...view,
@@ -91,6 +98,104 @@ function api(): IEditorApi {
 }
 
 describe('MCP adapter tools', () => {
+  it('pins previews before and after the export and clears busy status on a failed start', async () => {
+    const remote = api()
+    const inspect = remote.inspectPage.bind(remote)
+    const build = remote.exportGame.bind(remote)
+    let revision = 'one'
+    let exports = 0
+    remote.inspectPage = async (...args) => ({ ...(await inspect(...args)), revision })
+    remote.exportGame = async (...args) => {
+      exports++
+      revision = 'two'
+
+      return build(...args)
+    }
+
+    const { client, close } = await connection(remote)
+
+    try {
+      const start = (expectedRevision: string) =>
+        client.callTool({ name: 'ancadeba_start_preview', arguments: { expectedRevision } })
+
+      expect((await start('old')).structuredContent).toMatchObject({
+        error: { code: 'revision_conflict' },
+      })
+      expect(exports).toBe(0)
+      expect((await start('one')).structuredContent).toMatchObject({
+        error: { code: 'revision_conflict' },
+      })
+      expect(exports).toBe(1)
+    } finally {
+      await close()
+    }
+  })
+
+  it('describes the preview tools and rejects unknown session IDs', async () => {
+    const { client, close } = await connection(api())
+
+    try {
+      const response = await client.callTool({ name: 'ancadeba_get_capabilities', arguments: {} })
+      expect(response.structuredContent).toMatchObject({
+        data: {
+          operations: {
+            previewStart: { tool: 'ancadeba_start_preview' },
+            preview: { tool: 'ancadeba_preview' },
+            previewClose: { tool: 'ancadeba_close_preview' },
+          },
+        },
+      })
+
+      for (const name of ['ancadeba_preview', 'ancadeba_close_preview']) {
+        const result = await client.callTool({
+          name,
+          arguments: { sessionId: 'f108487a-40de-45f2-98ac-33f906c4e234' },
+        })
+
+        expect(result.structuredContent).toMatchObject({ error: { code: 'preview_not_found' } })
+      }
+    } finally {
+      await close()
+    }
+  })
+
+  it('bounds diagnostic samples and exposes the new inspection schemas', async () => {
+    const remote = api()
+
+    const diagnostics = Array.from({ length: 450 }, () => ({
+      file: 'game.json',
+      path: [],
+      code: 'invalid_json',
+      message: '!'.repeat(1000),
+    }))
+
+    remote.inspectGame = async () => ({ ...view, diagnostics })
+    const { client, close } = await connection(remote)
+
+    try {
+      const result = await client.callTool({ name: 'ancadeba_inspect_game', arguments: {} })
+      expect(result.structuredContent).toMatchObject({
+        data: { diagnosticCount: 450, diagnostics: diagnostics.slice(0, 10) },
+      })
+      expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(64 * 1024)
+      expect(JSON.stringify(result.content).length).toBeLessThan(512)
+      const advertised = await client.callTool({ name: 'ancadeba_get_capabilities', arguments: {} })
+      expect(advertised.structuredContent).toMatchObject({
+        data: {
+          operations: {
+            pageInspection: {
+              maxPageBytes: 524288,
+              requestSchema: { required: expect.arrayContaining(['expectedRevision', 'section']) },
+            },
+            gameInspection: { maxControlBytes: 65536 },
+          },
+        },
+      })
+    } finally {
+      await close()
+    }
+  })
+
   it('imports projects and restores from trash before selecting a game', async () => {
     const deleted = {
       trashId: 'f108487a-40de-45f2-98ac-33f906c4e234',
@@ -687,6 +792,10 @@ describe('MCP adapter tools', () => {
       const { tools } = await client.listTools()
       expect(tools.map((tool) => tool.name).sort((a, b) => a.localeCompare(b))).toEqual([
         'ancadeba_apply_command',
+        'ancadeba_archive_transfer',
+        'ancadeba_close_preview',
+        'ancadeba_commit_encounter_changes',
+        'ancadeba_compile_campaign',
         'ancadeba_create_project',
         'ancadeba_create_scene',
         'ancadeba_delete_project',
@@ -699,12 +808,18 @@ describe('MCP adapter tools', () => {
         'ancadeba_import_project',
         'ancadeba_inspect_assets',
         'ancadeba_inspect_game',
+        'ancadeba_inspect_page',
         'ancadeba_inspect_scene',
         'ancadeba_list_deleted_projects',
         'ancadeba_list_projects',
+        'ancadeba_preview',
+        'ancadeba_preview_encounter_changes',
         'ancadeba_redo',
         'ancadeba_rename_project',
         'ancadeba_restore_project',
+        'ancadeba_simulate_encounter',
+        'ancadeba_stage_campaign',
+        'ancadeba_start_preview',
         'ancadeba_switch_project',
         'ancadeba_undo',
         'ancadeba_update_game_metadata',
@@ -712,7 +827,7 @@ describe('MCP adapter tools', () => {
         'ancadeba_update_scene_metadata',
         'ancadeba_upload_asset',
       ])
-      expect(tools.filter((tool) => tool.annotations?.readOnlyHint)).toHaveLength(9)
+      expect(tools.filter((tool) => tool.annotations?.readOnlyHint)).toHaveLength(12)
 
       for (const kind of ['game', 'scene']) {
         const tool = tools.find((entry) => entry.name === `ancadeba_update_${kind}_metadata`)
@@ -736,6 +851,10 @@ describe('MCP adapter tools', () => {
           !tool.annotations?.readOnlyHint &&
           ![
             'ancadeba_create_project',
+            'ancadeba_archive_transfer',
+            'ancadeba_stage_campaign',
+            'ancadeba_preview',
+            'ancadeba_close_preview',
             'ancadeba_switch_project',
             'ancadeba_import_project',
           ].includes(tool.name)
@@ -746,7 +865,12 @@ describe('MCP adapter tools', () => {
       const result = await client.callTool({ name: 'ancadeba_inspect_game', arguments: {} })
       expect(result.structuredContent).toMatchObject({
         ok: true,
-        data: { revision: 'one', gamePath: 'basic', scenes: [{ id: 'shop', title: 'Shop' }] },
+        data: {
+          revision: 'one',
+          gamePath: 'basic',
+          sceneCount: 1,
+          sections: expect.arrayContaining(['scenes']),
+        },
       })
       expect(JSON.stringify(result.structuredContent)).not.toContain('Scene detail')
       expect(result.content).toEqual([
@@ -994,6 +1118,7 @@ describe('MCP adapter tools', () => {
             changedFiles: ['game.json'],
             summary: 'Saved',
             diagnostics: [],
+            diagnosticCount: 0,
           },
         })
       }
@@ -1071,7 +1196,13 @@ describe('MCP adapter tools', () => {
       })
       expect(
         (await client.callTool({ name: 'ancadeba_inspect_game', arguments: {} })).structuredContent,
-      ).toMatchObject({ ok: false, error: { code: 'server_unavailable' } })
+      ).toMatchObject({
+        ok: false,
+        error: {
+          code: 'server_unavailable',
+          recovery: expect.stringContaining('--editor-server-url'),
+        },
+      })
     } finally {
       await close()
     }

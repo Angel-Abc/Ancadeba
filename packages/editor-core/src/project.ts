@@ -12,6 +12,7 @@ import {
   type GameRulesDefinition,
   type RuleSource,
   type InputDefinition,
+  type EncounterProject,
   type CombatDefinition,
   type CombatSource,
   type CombatLibrary,
@@ -59,6 +60,7 @@ export interface ProjectView {
   dialogues?: Record<string, DialogueDefinition> | undefined
   quests?: Record<string, QuestDefinition> | undefined
   leveling?: Record<string, LevelingProfile> | undefined
+  encounters?: EncounterProject | undefined
   combat?: Record<string, CombatDefinition> | undefined
   combatSources?: Record<string, CombatSource> | undefined
   combatLibraries?: Record<string, CombatLibrary> | undefined

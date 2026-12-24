@@ -33,6 +33,9 @@ const presentationFields = new Set([
   'equipmentSlotKeys',
   'languages',
   'stylesheet',
+  'playerTools',
+  'focusable',
+  'announce',
   'simulationScenarios',
   'explorationScenarios',
 ])
@@ -83,6 +86,13 @@ export function gameplaySaveDefinition(schema: z.core.$ZodType, value: unknown):
       if (!child) return [[field, entry]]
 
       if (presentationFields.has(field)) return []
+
+      if (
+        (field === 'view' || field === 'childViews') &&
+        shape.type instanceof z.ZodLiteral &&
+        shape.type.value === 'encounter-view'
+      )
+        return []
 
       // Property values are presentation text; other string state/effect values are gameplay.
       if (field === 'value' && shape.valueKey && typeof entry === 'string') return []

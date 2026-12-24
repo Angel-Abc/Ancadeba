@@ -1,6 +1,22 @@
 import type { GameTranslation } from './localization.js'
 
 const en = {
+  'tools.close': 'Close artwork',
+  'tools.noArtwork': 'No artwork is currently available.',
+  'tools.playtest': 'Playtest',
+  'tools.consent':
+    'Record scene and action IDs, time and these game fields in this tab? {fields}. No upload. Export before closing or reloading.',
+  'tools.resume': 'Resume timer',
+  'tools.pause': 'Pause timer',
+  'tools.export': 'Export timing',
+  'tools.unavailable':
+    'Checkpoint unavailable. Save manually in an empty slot and export before continuing.',
+  'tools.protected': 'Protected checkpoint · {label}. Automatic and manual saves keep this copy.',
+  'tools.session':
+    'Storage full or unavailable. Download this session-only checkpoint before leaving.',
+  'tools.download': 'Download {label}',
+  'tools.restore': 'Restore {label}',
+  'tools.failed': 'Cannot restore this checkpoint. Check your backup.',
   'loot.oneOf': 'One of the following: {items}',
   'clock.dayTime': 'Day {day} · {time}',
   'map.chooseDestination': 'Choose destination',
@@ -162,6 +178,23 @@ export type RuntimeTextValues = Readonly<Record<string, string | number>>
 export type RuntimeTranslator = (key: RuntimeTextKey, values?: RuntimeTextValues) => string
 
 const nl: Record<RuntimeTextKey, string> = {
+  'tools.close': 'Afbeeldingen sluiten',
+  'tools.noArtwork': 'Er zijn nu geen afbeeldingen beschikbaar.',
+  'tools.playtest': 'Speeltest',
+  'tools.consent':
+    'Scènes, acties, tijd en deze spelvelden in dit tabblad registreren? {fields}. Geen upload. Exporteer voordat je sluit of opnieuw laadt.',
+  'tools.resume': 'Timer hervatten',
+  'tools.pause': 'Timer pauzeren',
+  'tools.export': 'Tijden exporteren',
+  'tools.unavailable':
+    'Controlepunt niet beschikbaar. Sla handmatig op in een leeg vak en exporteer voordat je verdergaat.',
+  'tools.protected':
+    'Beschermd controlepunt · {label}. Automatisch en handmatig opslaan behouden deze kopie.',
+  'tools.session':
+    'Opslag vol of niet beschikbaar. Download dit tijdelijke controlepunt voordat je vertrekt.',
+  'tools.download': 'Download {label}',
+  'tools.restore': 'Herstel {label}',
+  'tools.failed': 'Kan dit controlepunt niet herstellen. Controleer je reservekopie.',
   'loot.oneOf': 'Een van de volgende: {items}',
   'clock.dayTime': 'Dag {day} · {time}',
   'map.chooseDestination': 'Kies bestemming',

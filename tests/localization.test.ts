@@ -1,3 +1,4 @@
+import { WorkspaceError } from '../apps/editor-server/src/workspace.js'
 import { readdir, readFile } from 'node:fs/promises'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { GameLoader, resolveText, type GameLanguagePreferences } from '@ancadeba/game-runtime'
@@ -302,7 +303,11 @@ describe('game localization', () => {
 
     const workspace: ProjectWorkspace = {
       list: async () => ({ entries: [] }),
-      read: async (path) => new TextEncoder().encode(JSON.stringify(files[path])),
+      read: async (path) => {
+        if (!Object.hasOwn(files, path)) throw new WorkspaceError(404, 'Resource not found')
+
+        return new TextEncoder().encode(JSON.stringify(files[path]))
+      },
       write: async () => true,
       create: async () => {},
       removeCreated: async () => {},
@@ -313,8 +318,9 @@ describe('game localization', () => {
     expect(Object.keys(initial.documents)).toContain('languages/nl/messages.json')
     files['languages/nl/messages.json'] = { 'game.title': 'Gewijzigd' }
     expect((await repository.load('')).revision).not.toBe(initial.revision)
+    const read = workspace.read.bind(workspace)
     workspace.read = async (path) =>
-      new TextEncoder().encode(path.includes('/nl/') ? '{broken' : JSON.stringify(files[path]))
+      path.includes('/nl/') ? new TextEncoder().encode('{broken') : read(path)
     const invalid = await repository.load('')
     expect(invalid.sourceDiagnostics).toContainEqual(
       expect.objectContaining({

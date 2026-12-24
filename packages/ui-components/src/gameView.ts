@@ -13,6 +13,7 @@ import { bindKeyboardInput, type KeyboardInputSink } from './keyboardInput.js'
 import { SceneRenderer, type SceneRendererOptions } from './sceneRenderer.js'
 import { mountGameStylesheet } from './gameStylesheet.js'
 import { sceneEntrance, type SceneEntrance } from '@ancadeba/schemas'
+import { mountPlayerTools } from './playerTools.js'
 import { GameConfirmationDialog } from './gameConfirmationDialog.js'
 
 export interface GameViewSession {
@@ -364,6 +365,9 @@ export function mountGameView(
     })
 
     cleanups.push(() => renderer.dispose())
+
+    if (game.playerTools)
+      cleanups.push(mountPlayerTools(viewport, game, session, confirmations, options.downloadSave))
 
     if (session.input) {
       const input = session.input

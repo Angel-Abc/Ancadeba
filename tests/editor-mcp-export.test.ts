@@ -80,7 +80,7 @@ describe('MCP game export HTTP adapter', () => {
     { path: 'other' },
     { url: 'http://other' },
     { outputPath: 'game.zip' },
-    { expectedRevision: 'old' },
+    { expectedRevision: '' },
   ])('rejects invalid or out-of-scope input %j before HTTP', async (input) => {
     const fetcher = vi.fn()
     await expect(new EditorApiClient(config, fetcher).exportGame(input)).rejects.toMatchObject({
@@ -174,6 +174,66 @@ describe('MCP game export HTTP adapter', () => {
       new EditorApiClient(config, fetcher).exportGame({}, request.signal),
     ).rejects.toMatchObject({ code: 'cancelled', outcome: 'not_applied' })
     expect(fetcher).not.toHaveBeenCalled()
+  })
+})
+
+describe('offline export delivery', () => {
+  const html = '<!doctype html><html><script id="ancadeba-game">payload</script></html>'
+
+  const file = () =>
+    new Response(html, {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'content-disposition': 'attachment; filename="../bad.html"',
+      },
+    })
+
+  it('negotiates the format, requests preflight and returns a safe file name', async () => {
+    const features = { ...available.features, offlineExport: true }
+    expect(mcpOperations(features).gameExport.formats).toEqual(['zip', 'html'])
+
+    const client = new EditorApiClient(config, async (url, init) => {
+      if (requestUrl(url).endsWith('/capabilities')) return json({ ...available, features })
+      expect(init?.body).toBe(
+        JSON.stringify({ path: config.game, maxBytes: maxExportBytes, format: 'html' }),
+      )
+
+      return file()
+    })
+
+    const response = await client.exportGame({ format: 'html' })
+    expect(response).toMatchObject({
+      mimeType: 'text/html',
+      fileName: 'game.html',
+      size: html.length,
+    })
+    expect(Buffer.from(response.dataBase64, 'base64').toString()).toBe(html)
+  })
+  it('does not send an offline request to a ZIP-only server', async () => {
+    const client = new EditorApiClient(config, async () => json(available))
+    await expect(client.exportGame({ format: 'html' })).rejects.toMatchObject({
+      code: 'unsupported_export',
+    })
+  })
+  it('rejects MIME confusion, truncation and excessive declared HTML size', async () => {
+    await expect(readExportArchive(archive(), 'html')).rejects.toMatchObject({
+      code: 'invalid_response',
+    })
+    await expect(readExportArchive(file())).rejects.toMatchObject({ code: 'invalid_response' })
+    await expect(
+      readExportArchive(
+        new Response(html.slice(0, -9), { headers: { 'content-type': 'text/html' } }),
+        'html',
+      ),
+    ).rejects.toMatchObject({ code: 'invalid_response' })
+    await expect(
+      readExportArchive(
+        new Response(html, {
+          headers: { 'content-type': 'text/html', 'content-length': String(maxExportBytes + 1) },
+        }),
+        'html',
+      ),
+    ).rejects.toMatchObject({ code: 'export_too_large' })
   })
 })
 

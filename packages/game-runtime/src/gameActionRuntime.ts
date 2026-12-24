@@ -1,3 +1,4 @@
+import { GameEncounters, type EncounterRules } from './gameEncounters.js'
 import { GameQuests } from './quests.js'
 import { GameDialogue } from './dialogue.js'
 import type { GameMessageHistory } from './messageHistory.js'
@@ -33,8 +34,11 @@ import type { PreparedProgression } from './progression.js'
 import { GameTiming } from './gameTiming.js'
 import { GameLoot } from './lootTables.js'
 
+import { bindEncounterCampaign } from './encounterCampaign.js'
+
 /** Owns actions, bindings, and private host timers for one playthrough. */
 export class GameActionRuntime implements IGameRuntime {
+  readonly encounters: GameEncounters | undefined
   readonly loot: GameLoot | undefined
   readonly quests: GameQuests | undefined
   readonly dialogue: GameDialogue | undefined
@@ -64,6 +68,7 @@ export class GameActionRuntime implements IGameRuntime {
 
   setPaused(paused: boolean): void {
     this.paused = paused
+    this.encounters?.suspend(paused)
     this.timing.setPaused(paused)
     this.messages.setPaused(paused)
     this.mapMovement?.setPaused(paused)
@@ -71,6 +76,7 @@ export class GameActionRuntime implements IGameRuntime {
 
   save(): Pick<
     GameSave,
+    | 'encounters'
     | 'combat'
     | 'rewards'
     | 'quests'
@@ -88,6 +94,7 @@ export class GameActionRuntime implements IGameRuntime {
   > {
     return {
       ...this.actions.saveWorldSchedules(),
+      ...(this.encounters && { encounters: this.encounters.save() }),
       loot: this.loot?.save(),
       combat: this.combat?.save() ?? {},
       rewards: this.combatRewards?.save() ?? {},
@@ -112,6 +119,11 @@ export class GameActionRuntime implements IGameRuntime {
     for (const id of game.data.leveling?.keys() ?? [])
       if (!this.leveling.snapshot(id)?.available)
         throw new Error('Invalid saved character progression')
+
+    if (save.encounters) {
+      if (!this.encounters) throw new Error('Missing encounter library')
+      this.encounters.restore(save.encounters)
+    }
 
     this.mapMovement?.restoreLocations(game.data, save)
 
@@ -150,12 +162,22 @@ export class GameActionRuntime implements IGameRuntime {
     storyState?: IStoryStateTransactions,
     private readonly history?: GameMessageHistory,
     createLootSeed = () => Math.floor(Math.random() * 0x100000000),
+    encounterRules?: EncounterRules,
   ) {
     const lifecycle = sceneLifecycle && gameplayLifecycle(sceneLifecycle)
     const tables = game.data.inventory?.lootTables
     this.loot =
       tables && Object.keys(tables).length ? new GameLoot(tables, createLootSeed()) : undefined
     this.timing = new GameTiming(scheduler, clock)
+    this.encounters =
+      encounterRules &&
+      new GameEncounters(
+        bindEncounterCampaign(
+          { ...encounterRules, time: encounterRules.time ?? this.timing },
+          game.state,
+          storyState,
+        ),
+      )
     scheduler = this.timing
     clock = this.timing
     this.timers = new TimerService(messages, scheduler, clock, allocateTimerId)
@@ -171,6 +193,10 @@ export class GameActionRuntime implements IGameRuntime {
         },
         messages,
       )
+
+      this.encounters?.subscribeChanges((changed) => {
+        if (changed) this.bindings.invalidate()
+      })
 
       const readObjectState = (path: readonly string[]) => {
         const result = this.bindings.read({ source: 'game.state', path })
@@ -418,6 +444,7 @@ export class GameActionRuntime implements IGameRuntime {
     this.disposed = true
 
     const services = [
+      this.encounters,
       this.timing,
       this.dialogue,
       this.quests,

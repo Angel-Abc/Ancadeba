@@ -1,6 +1,10 @@
 import type { EditorCommand, ProjectView } from '@ancadeba/editor-core'
 import {
   inventoryComponentSchema,
+  resolveEncounterProject,
+  type EncounterCell,
+  type EncounterSetup,
+  type EncounterView,
   sceneComponentSchema,
   type SceneComponentDefinition,
 } from '@ancadeba/schemas'
@@ -22,6 +26,7 @@ export const componentGroups = {
   'background-image': 'visuals',
   'map-view': 'visuals',
   button: 'interaction',
+  'encounter-view': 'interaction',
   'action-bar': 'interaction',
   'action-info': 'interaction',
   nearby: 'interaction',
@@ -42,6 +47,98 @@ export const componentGroups = {
   'save-status': 'saving',
   'save-point': 'saving',
 } as const satisfies Record<ComponentType, string>
+
+/** Seed a view using only public fields and parameters the editor can bind without guessing. */
+export function encounterStarter(setup: EncounterSetup): EncounterView | undefined {
+  const { definition, instance } = setup
+  const cells: EncounterCell[] = []
+
+  for (const [field, local] of Object.entries(definition.state)) {
+    if (local.private) continue
+    const base = { id: 'cell' + cells.length, field, label: field }
+    cells.push(local.type === 'ids' ? { ...base, kind: 'cards' } : { ...base, kind: 'value' })
+  }
+
+  for (const [slot, participant] of Object.entries(instance.participants ?? {})) {
+    for (const key of ['actor', 'target'] as const) {
+      if (Object.values(definition.actions).some((move) => move[key] === participant.role))
+        cells.push({
+          id: 'cell' + cells.length,
+          label: slot,
+          slot,
+          kind: 'participant',
+          select: key,
+        })
+    }
+  }
+
+  for (const [action, move] of Object.entries(definition.actions)) {
+    if (definition.timing?.events.some((event) => event.action === action)) continue
+
+    if (Object.keys(move.args ?? {}).length) continue
+
+    if (
+      (['actor', 'target'] as const).some(
+        (key) =>
+          move[key] &&
+          !Object.values(instance.participants ?? {}).some((p) => p.role === move[key]),
+      )
+    )
+      continue
+    cells.push({
+      id: 'cell' + cells.length,
+      kind: 'action',
+      label: action,
+      action,
+      phase: move.phase,
+      ...(move.actor && { actor: { selected: true } }),
+      ...(move.target && { target: { selected: true } }),
+    })
+  }
+
+  if (!cells.length) return
+  const rows = []
+
+  if (cells.length > 128) return
+  const columns = Math.max(3, Math.ceil(cells.length / 24))
+
+  for (let index = 0; index < cells.length; index += columns)
+    rows.push({ cells: cells.slice(index, index + columns), columns })
+
+  return { title: instance.id, rows }
+}
+
+/** Seed layouts for descendants without replacing an author's existing bindings. */
+export function childLayouts(
+  setups: ReadonlyMap<string, EncounterSetup>,
+  setup: EncounterSetup,
+  existing: Record<string, EncounterView> = {},
+) {
+  const children: Record<string, EncounterView> = {}
+  const visited = new Set<string>()
+
+  function add(parent: EncounterSetup) {
+    if (visited.has(parent.instance.id)) return
+    visited.add(parent.instance.id)
+
+    for (const call of Object.values(parent.instance.calls ?? {})) {
+      const child = setups.get(call.instance)
+
+      if (!child) continue
+
+      const layout = Object.hasOwn(existing, call.instance)
+        ? existing[call.instance]
+        : encounterStarter(child)
+
+      if (layout) children[call.instance] = layout
+      add(child)
+    }
+  }
+
+  add(setup)
+
+  return children
+}
 
 export const inspectorTypes = Object.keys(componentGroups).filter((type): type is ComponentType =>
   Object.hasOwn(componentGroups, type),
@@ -80,6 +177,7 @@ export function componentUnavailable(
       'equipment',
       'shop',
       'combat',
+      'encounter-view',
       'save-point',
     ].includes(type)
   )
@@ -104,6 +202,12 @@ export function componentUnavailable(
         : 'graphic.artFirst'
     case 'background-image':
       return Object.keys(view.assets?.images ?? {}).length ? undefined : 'graphic.artFirst'
+    case 'encounter-view':
+      if (scene.components.some((c) => c.type === 'encounter-view')) return 'encounterView.one'
+
+      return Object.keys(view.encounters?.instances ?? {}).length
+        ? undefined
+        : 'encounterView.first'
     case 'combat':
       return Object.keys(view.combatSources ?? {}).length ? undefined : 'inspector.encounterFirst'
     case 'character-progression':
@@ -208,6 +312,32 @@ export function newInspectorComponent(
         inventory: inventory?.id,
         owner: inventory?.type === 'inventory' ? inventory.owners[0] : undefined,
       })
+    case 'encounter-view': {
+      const setups = resolveEncounterProject(view.encounters).setups
+
+      const setup = Array.from(setups.values()).find(
+        (candidate) => encounterStarter(candidate) !== undefined,
+      )
+
+      if (!setup) return
+      const starter = encounterStarter(setup)
+
+      if (!starter) return
+
+      return sceneComponentSchema.parse({
+        ...base,
+        encounter: setup.instance.id,
+        placement: {
+          row: 1,
+          column: 1,
+          rowSpan: scene.screen.grid.rows,
+          columnSpan: scene.screen.grid.columns,
+        },
+        view: starter,
+        ...(setup.instance.calls && { childViews: childLayouts(setups, setup) }),
+      })
+    }
+
     case 'combat':
       return sceneComponentSchema.parse({ ...base, encounter: Object.keys(view.combatSources!)[0] })
     case 'character-progression':

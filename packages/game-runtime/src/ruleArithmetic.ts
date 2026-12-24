@@ -5,20 +5,29 @@ export type AdjustStateEffect = Extract<RuleEffect, { type: 'adjust-state' }>
 export function adjustStateValue(current: unknown, effect: AdjustStateEffect): number | undefined {
   if (typeof current !== 'number') return
 
+  return finiteArithmetic(effect.operation, current, effect.value)
+}
+
+export function finiteArithmetic(
+  operation: AdjustStateEffect['operation'],
+  left: number,
+  right: number,
+): number | undefined {
+  if (!Number.isFinite(left) || !Number.isFinite(right)) return
   let result: number
 
-  switch (effect.operation) {
+  switch (operation) {
     case 'add':
-      result = current + effect.value
+      result = left + right
       break
     case 'subtract':
-      result = current - effect.value
+      result = left - right
       break
     case 'multiply':
-      result = current * effect.value
+      result = left * right
       break
     case 'divide':
-      result = current / effect.value
+      result = left / right
       break
   }
 

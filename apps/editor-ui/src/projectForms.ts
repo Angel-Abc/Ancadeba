@@ -5,6 +5,7 @@ import type { EditorCommand, ProjectView } from '@ancadeba/editor-core'
 import type { Translate } from '@ancadeba/utilities'
 import type { ProjectEditorState } from './projectController.js'
 import { registerEditorDraft } from './editorDraftState.js'
+import { fillTools, readTools, toolFields } from './playerToolsForm.js'
 import { bindMetadataTranslations } from './metadataTranslations.js'
 import { sceneOverlayForm } from './sceneOverlayForm.js'
 import { bindFormSaveBar } from './formSaveStatus.js'
@@ -204,6 +205,7 @@ export function bindProjectForms(
     showProfileFields(!dirtyForms.has(metadata.id))
 
     if (!dirtyForms.has(metadata.id)) {
+      if (root.querySelector('#editor-tools')) fillTools(view.game.playerTools, set)
       set('editor-title', view.game.title)
       set('editor-description', view.game.description)
       set('editor-version', view.game.version)
@@ -238,6 +240,7 @@ export function bindProjectForms(
   }
 
   const formFields = [
+    ...toolFields.filter((id) => root.querySelector('#' + id)),
     'editor-title',
     'editor-description',
     'editor-version',
@@ -397,8 +400,21 @@ export function bindProjectForms(
       return
     }
 
+    const section = root.querySelector<HTMLDetailsElement>('#editor-tools')
+    const tools = section ? readTools(value, t) : undefined
+
+    if (section && tools && 'error' in tools) {
+      showTab('general')
+      section.open = true
+      error.textContent = tools.error ?? ''
+      error.hidden = false
+
+      return
+    }
+
     save({
       type: 'game.updateMetadata',
+      ...(tools && (tools.data || view?.game?.playerTools) && { playerTools: tools.data }),
       ...(library &&
         (view?.game?.appearances || Object.keys(library.presets).length) && {
           appearances: library,

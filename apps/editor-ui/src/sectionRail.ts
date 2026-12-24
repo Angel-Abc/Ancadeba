@@ -17,6 +17,7 @@ const sectionIcons = new Map([
   ['status', 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z'],
   ['items', 'M5 8h14v12H5zM9 8V5h6v3M5 13h14'],
   ['shops', 'M4 9l1.5-5h13L20 9M4 9h16v11H4zM9 20v-6h6v6'],
+  ['encounters', 'M12 2l9 5-9 5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5'],
   ['combat', 'M14 4h6v6L9 21l-3-3zM5 15l4 4M3 21l3-3'],
   ['data', 'M6 3h9l3 3v15H6zM15 3v3h3M9 11h6M9 15h6'],
   ['stylesheet', 'M4 4h16v16H4zM8 9l-3 3 3 3M16 9l3 3-3 3M13 7l-2 10'],

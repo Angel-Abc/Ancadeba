@@ -1,3 +1,4 @@
+import { encounterEditor } from './encounterEditor.js'
 import { dataFileDirectory } from './dataFileDirectory.js'
 import { explorationScenarioEditor } from './explorationScenarioEditor.js'
 import type { OpenSceneComponent } from './componentShortcuts.js'
@@ -672,6 +673,7 @@ export function createProjectSections({
   )
 
   const directory = treeElement && root.querySelector<HTMLElement>('#data-file-directory')
+  const encounters = treeElement && root.querySelector<HTMLElement>('#encounter-editor')
   const exploration = treeElement && root.querySelector<HTMLElement>('#exploration-scenarios')
 
   const registrations = builtinSectionDefinitions({
@@ -714,6 +716,14 @@ export function createProjectSections({
         },
     ),
     ...registrations.filter((entry) => !entry.tree),
+    ...(encounters
+      ? [
+          {
+            tree: { id: 'encounters', labelKey: 'et.heading', nodes: () => [] },
+            create: () => encounterEditor(encounters, t, controller, refreshDrafts),
+          },
+        ]
+      : []),
     ...(exploration
       ? [
           {

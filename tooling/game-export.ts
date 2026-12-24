@@ -9,6 +9,8 @@ import {
   rename,
   rm,
 } from 'node:fs/promises'
+import { finishPlayer, packageStylesheet } from './standalone.js'
+import { gameSchema } from '@ancadeba/schemas'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GameLoader } from '@ancadeba/game-runtime'
@@ -20,6 +22,7 @@ import { walkProjectDirectories } from '../apps/editor-server/src/projectBoundar
 import { engineRuntimeConfigPlugin } from '../apps/engine/tooling/config.js'
 
 export interface GameExportOptions {
+  format?: 'web' | 'html'
   gameDirectory: string
   outputDirectory: string
 }
@@ -69,7 +72,7 @@ async function requireNewDestination(path: string): Promise<void> {
   throw new Error(`Export destination already exists: ${path}. Choose a new output directory.`)
 }
 
-async function copyGame(root: string, destination: string): Promise<number> {
+async function copyGame(root: string, destination: string): Promise<string[]> {
   const reader = {
     list: async (path: string) => {
       const directory = join(root, path)
@@ -91,7 +94,7 @@ async function copyGame(root: string, destination: string): Promise<number> {
     read: (path: string) => readFile(join(root, path)),
   }
 
-  let fileCount = 0
+  const files: string[] = []
 
   for await (const { path, entries, nested } of walkProjectDirectories(reader, '')) {
     if (nested) continue
@@ -110,14 +113,14 @@ async function copyGame(root: string, destination: string): Promise<number> {
 
       if (info.isFile()) {
         await copyFile(from, to)
-        fileCount++
+        files.push(relative(destination, to).split(sep).join('/'))
       } else {
         throw new Error(`Game exports only support regular files and directories: ${from}`)
       }
     }
   }
 
-  return fileCount
+  return files
 }
 
 export async function exportGame(options: GameExportOptions): Promise<GameExportResult> {
@@ -142,7 +145,10 @@ export async function exportGame(options: GameExportOptions): Promise<GameExport
   const staging = await mkdtemp(join(parent, '.game-export-'))
 
   try {
-    const fileCount = await copyGame(gameDirectory, join(staging, 'game'))
+    const root = join(staging, 'game')
+    const files = await copyGame(gameDirectory, root)
+    const offline = options.format === 'html'
+    let stylesheet: string | undefined
 
     try {
       const source = {
@@ -152,6 +158,11 @@ export async function exportGame(options: GameExportOptions): Promise<GameExport
       }
 
       const game = await new GameLoader(new JsonResourceLoader(source, validationLogger)).load()
+
+      const definition = gameSchema.parse(JSON.parse(await source.readText('game.json')))
+
+      if (definition.stylesheet)
+        stylesheet = packageStylesheet(root, definition.stylesheet, new Set(files), offline)
 
       for (const image of Object.values(game.assets?.images ?? {})) {
         const bytes = await source.readBytes(image.source)
@@ -172,18 +183,25 @@ export async function exportGame(options: GameExportOptions): Promise<GameExport
       root: engineRoot,
       base: './',
       publicDir: false,
-      plugins: [engineRuntimeConfigPlugin('./game/')],
+      plugins: offline ? [] : [engineRuntimeConfigPlugin('./game/')],
       build: {
         outDir: staging,
         emptyOutDir: false,
         sourcemap: false,
+        ...(offline && {
+          assetsInlineLimit: () => true,
+          cssCodeSplit: false,
+          modulePreload: false as const,
+          rolldownOptions: { output: { codeSplitting: false } },
+        }),
       },
     })
 
+    const finished = await finishPlayer(staging, files, stylesheet, offline)
     await requireNewDestination(outputDirectory)
-    await rename(staging, outputDirectory)
+    await rename(finished, outputDirectory)
 
-    return { outputDirectory, fileCount }
+    return { outputDirectory, fileCount: files.length }
   } finally {
     // Only remove the temporary sibling created for this export.
     if (contains(parent, staging) && basename(staging).startsWith('.game-export-')) {

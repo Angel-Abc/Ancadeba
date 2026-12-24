@@ -115,6 +115,12 @@ interface DataFileGroup {
 
 const dataFileGroups: readonly DataFileGroup[] = [
   {
+    id: 'encounters',
+    ids: (game) => (game.encounters ? [game.encounters] : []),
+    content: (view) => view.encounters,
+    editSection: 'encounters',
+  },
+  {
     id: 'choices',
     ids: (game) => game.choices,
     content: (view, id) => view.choices?.[id],

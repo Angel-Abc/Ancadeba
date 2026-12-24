@@ -1,3 +1,10 @@
+import {
+  GameTiming,
+  type EngineRuntimeServices,
+  type GameData,
+  type ReplayClock,
+} from '@ancadeba/game-runtime'
+
 interface BrowserTimingSource {
   readonly performance: Pick<Performance, 'now'>
   setTimeout(callback: () => void, delayMs: number): number
@@ -24,6 +31,41 @@ export function createBrowserTiming(window: BrowserTimingSource) {
           window.clearTimeout(id)
         }
       },
+    },
+  }
+}
+
+/** The exported game and editor preview both stop encounter time while hidden. */
+export function createPlayerTiming(
+  window: BrowserTimingSource,
+  document: Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'>,
+  manual?: ReplayClock,
+) {
+  const browser = createBrowserTiming(window)
+  const time = new GameTiming(manual ?? browser.scheduler, manual ?? browser.clock)
+  let background = false
+  const visibility = () => time.setPaused(document.hidden || background)
+  document.addEventListener('visibilitychange', visibility)
+  visibility()
+
+  const runtime = {
+    ...browser,
+    createEncounterRules: ({ data }: { data: Pick<GameData, 'encounterSetups'> }) =>
+      data.encounterSetups && { setups: data.encounterSetups, time },
+  } satisfies EngineRuntimeServices
+
+  return {
+    runtime,
+    advance:
+      manual &&
+      ((ms: number, frameMs: number, hidden: boolean) => {
+        background = hidden
+        visibility()
+        manual.advanceFrames(ms, frameMs)
+      }),
+    dispose() {
+      document.removeEventListener('visibilitychange', visibility)
+      time.dispose()
     },
   }
 }

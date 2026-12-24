@@ -10,3 +10,16 @@
 #app {
   height: 100%;
 }
+
+body.session-saves {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.offline-storage-warning {
+  padding: 0.6rem 1rem;
+  color: #381800;
+  background: #ffdf9a;
+  font:
+    600 0.95rem/1.35 system-ui,
+    sans-serif;
+}

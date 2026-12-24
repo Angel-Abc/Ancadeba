@@ -36,6 +36,7 @@ export class GameAutosave {
           game.inventory?.subscribeChanges(request),
           game.mapMovement?.subscribeChanges(request),
           game.combat?.subscribeChanges(request),
+          game.encounters?.subscribeChanges(request),
           game.dialogue?.subscribeChanges(request),
           game.nearby?.subscribeChanges(request),
           game.inventorySelection?.subscribe(request),

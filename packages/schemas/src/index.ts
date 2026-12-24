@@ -10,6 +10,8 @@ export * from './config.js'
 
 export * from './game.js'
 
+export * from './playerTools.js'
+
 export * from './languages.js'
 
 export * from './localization.js'
@@ -123,3 +125,21 @@ export * from './characterProfile.js'
 export * from './characterAppearances.js'
 
 export * from './characterProfileValidation.js'
+
+export * from './encounter.js'
+
+export * from './encounterLibraries.js'
+
+export * from './encounterScenario.js'
+
+export * from './encounterView.js'
+
+export * from './encounterCalls.js'
+
+export type {
+  EncounterValue,
+  EncounterExpression,
+  EncounterReference,
+  EncounterEffect,
+  EncounterFieldType,
+} from './encounterProgram.js'

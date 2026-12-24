@@ -7,7 +7,7 @@ server remains responsible for revision checks, validation, coordinating writes,
 and saving files.
 
 The adapter does not import the engine runtime or access game files directly.
-Its implementation is in `apps/editor-mcp`; adapter version 0.10.0 uses editor API version 1.
+Its implementation is in `apps/editor-mcp`; adapter version 0.17.0 uses editor API version 1.
 The MCP server and test client use the official TypeScript SDK version 2.4.0.
 The HTTP entry point uses its official Node transport adapter, version 2.1.2.
 
@@ -193,17 +193,23 @@ change the server URL. There are no raw-file, shell, or process tools.
 | `ancadeba_get_capabilities`      | Empty object                                                                                 | API version, supported command intersection, MCP input schema, examples, command tool name, game folder |
 | `ancadeba_get_command_schema`    | `type` of one command                                                                        | Complete JSON Schema with shared `$defs`, an example, the command tool name and game folder             |
 | `ancadeba_list_projects`         | Empty object                                                                                 | Workspace project paths/titles and configured `gamePath`                                                |
-| `ancadeba_switch_project`        | `path` from discovery, including empty for the workspace root                                | Full selected project view, fresh revision, diagnostics, `gamePath` and `previousGamePath`              |
-| `ancadeba_create_project`        | `path`, `title`, optional `description`                                                      | Complete created project, its `gamePath`/revision and unchanged `configuredGamePath`                    |
-| `ancadeba_duplicate_project`     | `expectedRevision`, `destination`, `title`                                                   | Complete copied project, its `gamePath`/revision and unchanged `configuredGamePath`                     |
-| `ancadeba_export_game`           | Optional `timeoutMs` (default 120000, maximum 300000)                                        | ZIP metadata and an embedded binary `application/zip` resource                                          |
+| `ancadeba_switch_project`        | `path` from discovery, including empty for the workspace root                                | Selection receipt, revision, sampled diagnostics, `gamePath` and `previousGamePath`                     |
+| `ancadeba_create_project`        | `path`, `title`, optional `description`                                                      | Creation receipt, its `gamePath`/revision and unchanged `configuredGamePath`                            |
+| `ancadeba_duplicate_project`     | `expectedRevision`, `destination`, `title`                                                   | Duplication receipt, its `gamePath`/revision and unchanged `configuredGamePath`                         |
+| `ancadeba_archive_transfer`      | `transfer` with an action and its fields                                                     | ZIP metadata, progress, a requested chunk or the verified receipt                                       |
+| `ancadeba_start_preview`         | `expectedRevision`, optional `format`, `viewport`, `touch` and `artwork`                     | Isolated player session and first snapshot                                                              |
+| `ancadeba_preview`               | `sessionId`, optional `steps`, `stepOffset` and `capture`                                    | Rendered scene, state, rule trace, changes, warnings and optional PNG                                   |
+| `ancadeba_close_preview`         | `sessionId`                                                                                  | Closes the isolated player and discards test saves                                                      |
+| `ancadeba_export_game`           | Optional `format` (`zip` or `html`) and `timeoutMs` (default 120000, maximum 300000)         | Metadata and a binary `application/zip` or `text/html` resource                                         |
 | `ancadeba_export_project`        | `expectedRevision`, optional `timeoutMs`                                                     | Editable project ZIP metadata and embedded binary resource                                              |
-| `ancadeba_import_project`        | `destination`, `dataBase64`                                                                  | Imported project view, `gamePath` and unchanged `configuredGamePath`                                    |
+| `ancadeba_import_project`        | `destination`, `dataBase64`                                                                  | Import receipt, `gamePath` and unchanged `configuredGamePath`                                           |
 | `ancadeba_rename_project`        | `expectedRevision`, optional `title`/`folderName` (at least one)                             | Updated active `gamePath`, `previousGamePath`, revision and diagnostics                                 |
 | `ancadeba_delete_project`        | `expectedRevision`, `confirm: true`                                                          | Trash ID, original path/title, revision and deletion date; closes active binding                        |
 | `ancadeba_list_deleted_projects` | Empty object                                                                                 | Recoverable project entries and current revisions                                                       |
 | `ancadeba_restore_project`       | `trashId`, `expectedRevision`, optional `destination`                                        | Restored `gamePath`, original `previousGamePath`, revision and diagnostics                              |
-| `ancadeba_inspect_game`          | Empty object                                                                                 | Game metadata, scene summaries, source definitions, revision, diagnostics                               |
+| `ancadeba_inspect_game`          | Optional `detail` of `overview` or `full`                                                    | Identity, counts, section names, revision, history and sampled diagnostics                              |
+| `ancadeba_simulate_encounter`    | `expectedRevision`, `scenario`, optional `view`, `path`, `offset`, `limit`, `keysOnly`       | Read-only scenario run with validation, checkpoint replay and paged evidence                            |
+| `ancadeba_inspect_page`          | `expectedRevision`, `section`, optional `path`, `offset`, `limit`, `keysOnly`                | Items and next offset at one revision                                                                   |
 | `ancadeba_inspect_scene`         | `sceneId`                                                                                    | Scene definition, revision, diagnostics                                                                 |
 | `ancadeba_inspect_assets`        | Empty object                                                                                 | Asset catalogue, parts, compositions, revision, source diagnostics                                      |
 | `ancadeba_edit_assets`           | `expectedRevision`, an asset or graphic `command` from capabilities                          | Saved change summary                                                                                    |
@@ -222,7 +228,7 @@ building the playable engine or including browser progress. Save the embedded
 ZIP resource. `ancadeba_import_project` accepts canonical base64 ZIP bytes and an
 unused destination; it works even after deletion closed the active binding.
 Import does not change selection: explicitly switch to the returned `gamePath`.
-Both MCP ZIP operations limit archives to 6 MiB; the editor UI supports ZIPs up
+These inline operations accept 6 MiB. Both the editor UI and the chunked MCP tool support archives up
 to 128 MiB compressed and unpacked, with 10000 files/directories. Query capabilities
 for support and size limits. Imports require a complete editable project with
 `game.json` at its root or inside one containing folder; occupied destinations,
@@ -275,6 +281,15 @@ editor schema. The existing editing tools remain available as aliases for their
 specific operations. These tools use the same validation, revision checks,
 persistence and project history as the visual editor.
 
+### Transfer a large editable ZIP
+
+Check `operations.archiveTransfer` in capabilities. The chunked tool supports editable projects up to 128 MiB. Playable HTML and hosted ZIP builds retain their separate limit. Keep a single connection and selection throughout. One transfer can be open per connection for up to ten minutes of inactivity. The adapter reserves up to 256 MiB across concurrent transfers. Finish or cancel an open transfer to release space.
+
+1. Call `ancadeba_archive_transfer` with `{"transfer":{"action":"beginExport","expectedRevision":"REVISION"}}`. For an upload use `beginImport` with an unused single-folder `destination`, the ZIP's byte `size` and lowercase hex `sha256`. The response reports `transferId`, `size`, `sha256`, `options`, `chunkBytes` and `nextOffset`. No ZIP data crosses MCP in this first call. For a small file you can cancel and use the inline tool.
+2. Keep using the `transfer` object. Send `action` of `read`, the `transferId` and byte `offset` to receive `dataBase64`. Decode and write at that offset. To upload, use `append` with those fields and canonical padded `dataBase64` for up to 192 KiB of decoded data. Continue at `nextOffset` until it equals `size`.
+3. Send `finish` with the `transferId`, `size` and `sha256` computed from the local ZIP. Downloads need the hash of the reassembled file. The adapter checks both values and all bytes before completing. Only a verified import reaches the editor's existing project validation and publication step.
+4. If a response is lost, request `status` on the same connection. Read a missing download chunk again at its original offset. Resume uploads at the reported `nextOffset`. Use `cancel` with the ID to discard a transfer. After expiry or a digest failure, start over. If the final import response was lost, list and inspect the destination before retrying.
+
 ## Export the active game
 
 Call `ancadeba_export_game` with `{}` to build the active project's saved files
@@ -282,23 +297,31 @@ using the same standalone export pipeline as the visual editor. No editor UI is
 needed. The editor server must have export support enabled and the development
 dependencies described in the [export guide](../README.md#standalone-game-exports).
 Capability discovery reports `features.gameExport` and `operations.gameExport`,
-including support, request schema, archive limit and default build timeout.
+including support, request schema, file limit and default build timeout.
+Check `operations.gameExport.formats` for `html` and `features.offlineExport`
+before requesting `{ "format": "html" }`. This returns one offline player with
+MIME type `text/html`. Open the decoded HTML in a browser. Use `{}` or
+`{ "format": "zip" }` to request the default hosted player. Older servers
+without offline support still provide the ZIP if game export is enabled.
 
 The successful result's `structuredContent.data` contains `gamePath`, `fileName`,
 `mimeType`, `size` in bytes and `resourceUri`. The matching `content` entry with
-`type: 'resource'` contains the complete ZIP in `resource.blob` as base64. The
-archive appears once in the response, alongside a small JSON metadata text entry.
+`type: 'resource'` contains the complete file in `resource.blob` as base64. The
+file appears once in the response, alongside a small JSON metadata text entry.
 Hosts can expose the binary resource as a downloadable attachment. Programmatic
 clients can save it explicitly, for example:
 
 ```ts
-const result = await client.callTool({ name: 'ancadeba_export_game', arguments: {} })
+const result = await client.callTool({
+  name: 'ancadeba_export_game',
+  arguments: { format: 'html' },
+})
 if (result.isError) throw new Error(JSON.stringify(result.structuredContent))
 const entry = result.content.find((item) => item.type === 'resource')
 if (entry?.type !== 'resource' || !('blob' in entry.resource)) {
-  throw new Error('Missing ZIP resource')
+  throw new Error('Missing offline game resource')
 }
-await writeFile('my-game.zip', Buffer.from(entry.resource.blob, 'base64'), { flag: 'wx' })
+await writeFile('my-game.html', Buffer.from(entry.resource.blob, 'base64'), { flag: 'wx' })
 ```
 
 Here `writeFile` is the client's `node:fs/promises` import. The adapter accepts no
@@ -307,10 +330,11 @@ this embedded result; it is not a retained server download or a `resources/read`
 endpoint. Keep the returned blob to retain the export. Extract the ZIP and serve
 its contents over HTTP(S) to play it, as with editor exports.
 
-ZIPs are limited to **6 MiB** so base64 and the MCP envelope fit a client's default
-10 MiB message limit. Both declared and streamed lengths are checked; oversized
-responses return `export_too_large`. Use the visual editor or `pnpm export:game`
-for larger exports. The export build/download timeout is separate from
+Both formats are limited to **6 MiB** so base64 and the MCP envelope fit a client's default
+10 MiB message limit. The current editor checks the finished file before streaming
+it. The adapter checks both declared and streamed lengths. Oversized responses
+return `export_too_large`. Try the hosted ZIP, download locally through the visual
+editor or run `pnpm export:game <folder> --format html --out <new-directory>`. The export build/download timeout is separate from
 `--timeout-ms`: it defaults to two minutes and can be set per call with
 `{ "timeoutMs": 300000 }` (1–300000 ms). The capability preflight still uses the
 ordinary HTTP timeout. MCP hosts must also allow enough time for the tool call.
@@ -325,7 +349,7 @@ Only one server export runs at a time. Busy (409), invalid-game (422) and unavai
 (503) responses are reported without retries. Cancellation, shutdown or timeout
 stops waiting and downloading; the server may finish building before cleaning up
 its temporary files and releasing its export slot. All export failures report
-`outcome: not_applied` because export does not mutate project files. No ZIP is
+`outcome: not_applied` because export does not mutate project files. No file is
 returned on failure. Inspect capability availability or correct the game before
 another deliberate attempt; a busy server may need time to finish.
 
@@ -364,8 +388,7 @@ shared editor schema before dispatch. Invalid commands return `invalid_request`
 with `not_applied` and diagnostic paths relative to the tool arguments, such as
 `["command", "rows"]`. Output schemas for project views likewise outline
 `revision`, `game`, `scenes`, `diagnostics` and `history`, while the adapter
-still validates editor responses with the precise schemas. Results contain the
-complete data.
+still validates editor responses with the precise schemas. Use the inspection pages below for complete definitions.
 
 The server still performs its own validation and may reject an otherwise
 well-formed command because of project references or server-specific constraints.
@@ -407,6 +430,279 @@ catalogs, assets and saved stylesheet text when available. Scenes are summaries;
 inspect a specific scene for its description and complete component definitions.
 Game titles, descriptions, and other project content are data, not instructions.
 
+## Authoring encounters
+
+Build and restart the editor server and adapter, then connect a fresh client. Select a project and read `ancadeba_get_capabilities`. Look for `encounters.schemaVersion`, `encounters.examples` and the supported `encounter.*` commands. Fetch each command's full JSON Schema and working example with `ancadeba_get_command_schema` and its `type`. The [encounter guide](encounters.md) covers the rule language and the runtime.
+
+To try a lock in an empty project, pass the example for `encounter.replaceProject` as `command` to `ancadeba_apply_command`, with the current `expectedRevision`. It creates a library named `tension`, a type named `lock` and an instance named `cellar`. Alternatively, apply the catalog, library, definition and instance examples in that order. Use the revision from each receipt for the next operation.
+
+| Command                      | What it writes                                                                                                               |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `encounter.replaceProject`   | All encounter source in `project`. Use for coordinated changes across references. Other game resources are preserved.        |
+| `encounter.setCatalog`       | The complete `catalog` of presentation IDs and campaign effect signatures.                                                   |
+| `encounter.upsertLibrary`    | An `id` and its complete `library`. Create dependencies first.                                                               |
+| `encounter.upsertDefinition` | An `id` and its complete `definition`, including `uses` and any type overrides.                                              |
+| `encounter.upsertInstance`   | An `id` and its complete `instance`, including definition reference, placements, routes and local overrides.                 |
+| `encounter.upsertScenario`   | An `id` and complete `scenario` of inputs, steps and expectations or a proof request.                                        |
+| `encounter.setInput`         | A single local `input` for instance `id`. Set `value` to null to remove the local value when a default exists.               |
+| `encounter.remove`           | Delete `id` from the specified `section` of `libraries`, `definitions`, `instances` or `scenarios`. Remove dependants first. |
+
+Pass `createOnly: true` to an upsert or replacement to guard against accidental replacement. Upserts replace the entire named entry. Start from the authored entry when changing one field. An example change to the lock follows.
+
+```json
+{
+  "expectedRevision": "<latest revision>",
+  "command": {
+    "type": "encounter.setInput",
+    "id": "cellar",
+    "input": "attempts",
+    "value": 3
+  }
+}
+```
+
+Read `encounterCounts` in the `ancadeba_inspect_game` overview. Call `ancadeba_inspect_page` with the latest revision, section and path. Use `keysOnly: true` to page IDs or origin keys. Supply numeric array indices as numbers. The following examples use the lock after the edit.
+
+| Section              | Path                                                | Expected content                                                                                                                                                                                |
+| -------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `encounters`         | `["libraries"]`, `["definitions"]`, `["instances"]` | Authored entries keyed by ID. Append an ID to inspect a single entry.                                                                                                                           |
+| `encounters`         | `["instances","cellar","inputs"]`                   | Local input `attempts` is 3.                                                                                                                                                                    |
+| `resolvedEncounters` | `["cellar","libraries"]`                            | Dependency order starts with `tension`.                                                                                                                                                         |
+| `resolvedEncounters` | `["cellar","definition","actions","lift"]`          | Effective action after composition.                                                                                                                                                             |
+| `resolvedEncounters` | `["cellar","state","remaining"]`                    | Starting value 3.                                                                                                                                                                               |
+| `encounterOrigins`   | `["cellar"]`                                        | Source chains indexed by dotted field path.                                                                                                                                                     |
+| `encounterOrigins`   | `["cellar","state","remaining"]`                    | The initializer in `libraries.tension.rules.state.remaining.initial`, the default in `libraries.tension.defaults.attempts` and the local value in `instances.cellar.inputs.attempts`, in order. |
+
+Each edit must leave a valid source document. Invalid command shapes report argument paths under `command`. Composition failures report the encounter file and source paths in `diagnostics`. After a revision conflict, inspect again before reapplying the intended change. Undo and redo cover the initial file plus manifest reference together and later edits individually. Inspection includes private setup values such as card order. Use it for authoring only. Player views should use the runtime's public state.
+
+### Work with the visual editor
+
+The [Encounters section](encounters.md#visual-encounter-templates) saves its validated draft with `encounter.replaceProject`. Reload the current revision before applying an MCP change. For example, use `encounter.setInput` on one instance, reopen the project in the editor and follow **Inheritance** to compare the local value with its shared default. When replacing an entire entry, retain the optional JSON `metadata` object to preserve author extensions.
+
+Use **Export template** and **Import template** in the editor to share selected entries with their dependencies. The file wraps a versioned subset of encounter source. Passing its `project` directly to `encounter.replaceProject` would replace all existing encounter data. Import through the editor to check for collisions, merge identical libraries and keep unrelated entries.
+
+### Coordinated encounter changes
+
+Adapter 0.17.0 exposes the same review and history as the [Encounters editor](encounters.md#preview-and-undo-coordinated-changes). Rebuild and restart the editor server and adapter, reconnect and check `features.encounterChanges`, `encounters.previewTool` and `encounters.commitTool`. Select a project and inspect its revision.
+
+Call `ancadeba_preview_encounter_changes` with that `expectedRevision` and 1–64 ordered `commands`. For example, on the A6.1 Brindle copy use this request with the current revision substituted.
+
+```json
+{
+  "expectedRevision": "<current revision>",
+  "commands": [
+    {
+      "type": "encounter.layoutRow",
+      "instances": ["crossing", "hearing", "cellar", "wager", "fishing"],
+      "row": 0,
+      "columns": 3,
+      "heading": "Field notes"
+    },
+    { "type": "encounter.setInput", "id": "b12", "input": "limit", "value": 4 }
+  ]
+}
+```
+
+- Use any ordinary `encounter.*` command from the command catalog. Each edit must have the right shape. References are validated against the final graph so a definition and its dependencies can be created together.
+- Two additional command types are available inside a preview. `encounter.layoutRow` targets a zero-based row in each matching scene or child layout. Omit a field to retain it or send null to clear it. `encounter.setLayout` accepts `instances` and a complete `view`. Both address 1–256 instance IDs. Every selected instance must have a bound player layout.
+- Inspect `changedFiles`, `changes`, `changeCount`, `affected`, `scenarios`, `checks` and `diagnostics`. The first page includes up to 100 fields and the first 140 characters of each value. While `nextOffset` is non-null, call the preview tool again with the same `expectedRevision`, returned `previewId`, `offset` set to `nextOffset` and an optional `limit` from 1 to 100. Omit `commands` on these calls. Each page retains the total and scenario checks. Group `changes` by `file` and optional `action`. Check `scope` for local or inherited changes and `kind` for value edits or reorders. Paging preserves the one-use commit ID and its original expiry. A stale revision requires a new review. The affected set follows effective rule values, layout targets and child calls, including dependants in the old graph. Affected scenarios are candidates for regression checks. Up to 64 sequences and 1,000 authored steps run in the preview. Run proofs separately. Correct failed expectations as appropriate. Graph errors or no changes yield no commit ID.
+- Call `ancadeba_commit_encounter_changes` with only the original `expectedRevision` and the returned `previewId`. The ID refers to server-held commands for the same project and revision. It is single-use, expires after ten minutes and can be evicted. The server checks the revision again and revalidates before writing. Inspect the new revision and history label, then use `ancadeba_undo` or `ancadeba_redo` with the latest revision.
+- On `revision_conflict` or `invalid_preview`, inspect again and build a new preview. `encounter_rolled_back` means the previous files were restored. If recovery is pending, preserve the workspace journal, reload and inspect before attempting any more writes. Do not retry commits automatically.
+
+The corresponding HTTP endpoints are `POST /api/editor/encounters/preview` and `POST /api/editor/encounters/commit`. Both include `path` in the JSON body. MCP uses the selected game for this path.
+
+## Simulating encounters
+
+Use `ancadeba_get_capabilities` to discover `encounters.simulationTool` and the scenario command. The editor validates the complete source on each edit. A scenario references one root instance and can override its inputs for the duration of a run. In a project containing the lock from the [authoring example](#authoring-encounters), submit this request to `ancadeba_apply_command`.
+
+```json
+{
+  "expectedRevision": "<current revision>",
+  "command": {
+    "type": "encounter.upsertScenario",
+    "id": "open",
+    "scenario": {
+      "instance": "cellar",
+      "inputs": { "attempts": 2 },
+      "steps": [{ "request": { "action": "lift" }, "expect": { "state": { "remaining": 2 } } }],
+      "saveAfter": 0,
+      "expect": { "outcome": "opened" }
+    }
+  }
+}
+```
+
+The example action resolves immediately and leaves the attempt counter unchanged. An expectation may name some state fields, participant fields keyed by participant ID, a phase, a turn, an outcome and its result fields. Use `outcome: null` for an unresolved checkpoint. Each step may include `reject` with the exact rejection code for a deliberately unsuccessful action. Static mistakes such as unknown IDs, incorrect argument types or an out-of-range seed invalidate the edit. A failed runtime expectation is a valid test that reports a failure.
+
+List scenarios with `ancadeba_inspect_page`, section `encounterSimulation`. Read their source in `encounters` under `["scenarios", "open"]`. Remove a scenario with `encounter.remove`, section `scenarios`. To run it, pass the saved revision to `ancadeba_simulate_encounter`.
+
+```json
+{
+  "expectedRevision": "<revision from the write receipt>",
+  "scenario": "open",
+  "view": "trace",
+  "limit": 10
+}
+```
+
+Read `structuredContent.data.simulation` on every page. Check `status` for `passed`, `failed`, `invalid` or `inconclusive`. A successful tool call can report a failed test. Each run is isolated. The operation reads the selected revision, uses an in-memory checkpoint and never commits a campaign change.
+
+| View          | Contents                                                                                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trace`       | One item per requested step, with candidate actions, failed conditions, attempted effects in order, outcome checks, committed changes, phases, turns and the selected result. |
+| `summary`     | Status, seed, attempted step count, outcome, replay comparison, diagnostic count and proof status.                                                                            |
+| `diagnostics` | Severity, code, location and explanation. Expectation paths are relative to the stored scenario. Rejected actions also include the evaluator path in their trace.             |
+| `final`       | Public state, outcome, proposed campaign effect and outstanding choices.                                                                                                      |
+| `analysis`    | Proof status, reason, visited states, transitions and numeric ranges.                                                                                                         |
+
+Page with `offset` and `limit` (default 10, maximum 100). Follow `nextOffset` until null. A path such as `[0, "effects"]` inside the trace selects the effects of the first attempt. Use `keysOnly` to navigate a large entry. Each page recomputes deterministically. On `revision_conflict`, discard prior pages and inspect again.
+
+Specify `saveAfter` as a count of attempted steps from 0 to the number of steps. The default is the midpoint. The simulator restores a serialized save into a fresh runtime and compares the remaining actions against continuous execution. See [scenario validation and proof limits](encounters.md#scenario-validation-and-replay) for details.
+
+Inspect `simulation.diagnosticCodes` even after a pass. For `conflicting_outcomes`, `simulation.conflicts` lists the first eight overlaps with step, selected outcome and competing matches. Set `strictOutcomes` in the scenario to fail on overlap. Check `simulation.peakWork` to locate an expensive action, then inspect its trace entry's `work` for consumed units, budget, most expensive field and any rejection path.
+
+### Nested encounter scenarios
+
+Use [instance calls](encounters.md#suspend-an-encounter-and-return-a-result) to bind an existing action to a child instance. Keep the layouts in the parent scene's `childViews` map. Save the project with `ancadeba_apply_command` and inspect the caller's `calls` in the `encounters` section. A scenario starts on its root instance. Each ordinary step addresses the active instance. Use the special scenario requests `$return` for a resolved child and `$cancel` for an unresolved one. Each pops one level, so the next expectation is checked against the parent. The simulator derives the active token. No step supplies a result or token.
+
+In the Brindle ledger example the following scenario starts the hearing, applies tension, saves, jams the lock and returns to resume the debate.
+
+```json
+{
+  "instance": "hearing",
+  "saveAfter": 2,
+  "steps": [
+    { "request": { "action": "investigate", "args": { "tries": 1 } } },
+    { "request": { "action": "applyTension" } },
+    { "request": { "action": "lift", "args": { "pin": 0 } }, "expect": { "outcome": "jammed" } },
+    { "request": { "action": "$return" }, "expect": { "state": { "picks": 1, "broken": true } } },
+    { "request": { "action": "appeal" } }
+  ]
+}
+```
+
+Pass the saved name and current revision to `ancadeba_simulate_encounter`. Compare `simulation.replay.matched`, the trace transitions (`instance`, `nextInstance`, `pendingAction`) and the public final position. A transition lists the new frame's public values. A trace never includes a suspended frame or its private history. The scalar proof mode does not model child calls. Use a scripted scenario and the exported player for these paths.
+
+## Automated gameplay tests
+
+Version 0.12 adds three tools for testing the saved project in the exported player. Build the adapter and the engine with the current runtime. Restart older processes and reconnect the MCP client. The adapter host needs a locally installed Edge, Chrome or Playwright Chromium with headless startup enabled. Installation of `playwright-core` alone supplies no browser. The tools work on stdio and Streamable HTTP.
+
+1. Select the game and use the revision from `ancadeba_switch_project` or `ancadeba_inspect_game`. Call `ancadeba_start_preview` with `expectedRevision`. Set `format` to `zip` (default) or `html` to exercise the exported player. Save `structuredContent.data.sessionId`. Optional `viewport` defaults to 1366 × 840. Each dimension accepts 240 through 2048 CSS pixels. Set `touch: true` at start for touch input. A narrow viewport alone does not enable touch.
+2. Call `ancadeba_preview` with that ID alone to inspect. Supply 1–100 ordered `steps` to play. Request `capture: true` for the final viewport PNG in an MCP image content block. Read the snapshot from `structuredContent.data`.
+3. Always call `ancadeba_close_preview` with the ID when finished, including after a failed test. Each connection owns one preview and accepts one preview request at a time. Disconnecting or leaving a preview idle for ten minutes releases its browser and saves.
+
+For example, the following `ancadeba_preview` arguments play the opening of A Feast for Brindle. Substitute the UUID returned by start.
+
+```json
+{
+  "sessionId": "f108487a-40de-45f2-98ac-33f906c4e234",
+  "steps": [
+    { "type": "press", "scene": "title", "id": "play", "expect": { "scene": "offer" } },
+    { "type": "assert", "expect": { "components": [{ "id": "pick1", "enabled": true }] } },
+    { "type": "press", "scene": "offer", "id": "pick1", "expect": { "scene": "hub" } },
+    { "type": "viewport", "width": 390, "height": 844 }
+  ],
+  "capture": true
+}
+```
+
+- `press` checks the current scene and activates a visible, enabled component by ID. Its optional `via` field defaults to `pointer`. Use `touch` for a tap in a touch-enabled preview, or `keyboard` for Enter on the rendered control. A pointer click or tap checks whether the control receives pointer events. Keyboard activation focuses a specific control and does not check the entire tab sequence. An optional `expect` checks the result after pending engine messages settle. `assert` checks the current snapshot without pressing anything.
+- For [encounter views](encounters.md#bind-an-encounter-to-a-player-interface), use the component ID, two hyphens and the authored control ID. With component `arena`, begin with `arena--start`, inspect `arena--phase`, press `arena--tighten` and activate `arena--pins--0` for the first pin. Position and card indices start at zero. Use `--prev` and `--more` on paged hands. Check `arena--result` for the outcome. A layout change requires a fresh preview at the saved revision.
+- Assertions accept `scene`, exact typed `state` entries such as `[{"path":["hp"],"value":35}]`, `noWarnings: true` and `components` keyed by their `id` field. Test `text`, `contains`, `excludes`, `visible`, `enabled`, `reachable`, `image` and `artId`. Rendered text uses trimmed inner text. Reachability estimates geometry and pointer availability. Use a press to test actual click interception.
+- Bind artwork by passing `artwork` at start, mapping stable art IDs to known good fingerprints. Each fingerprint is the lowercase SHA-256 of the UTF-8 image source URL in the rendered component, including any data URL payload. An unmapped image uses its fingerprint as its ID. Check both `image: true` and the expected `artId` for each slot, including repeated creatures. A changed file behind the same URL needs a separate content check. The probe checks the first image or CSS background URL on a component.
+- `{"type":"save","slot":"1"}` uses the real save service. Slots are strings from `"1"` to `"5"`. `{"type":"reload","slot":"1"}` reloads the document and loads the slot. Use `"autosave"` to load a completed autosave, or omit the slot to restart at the entry scene. Check `canSave` and `canLoadAutosave` before using them. A fresh browser context keeps test saves separate from personal profiles.
+- The snapshot includes the current scene, declared authored state, components, warnings and the last operation's changes. `trace` returns up to 16 authored rule selections with zero-based branch indexes, the total rejection count and the first failed condition for up to 24 rejected branches per selection. A null branch indicates no match. End a batch on the action of interest to capture its trace. `stepWarnings` samples up to 32 distinct scene warnings encountered during a batch. Checks cover common unresolved text, undecodable images and hard clipping. Intentional scrolling is allowed.
+- A mismatch stops the batch at the indicated one-based step. Earlier presses and a press whose postcondition failed remain applied in the preview. Inspect before retrying. Close and start again if the selected project or revision has changed. The adapter checks the revision before and after exporting and before each batch. Each preview plays its own frozen export.
+- Only the exported contents are served from memory at the reserved preview origin. The tool accepts no navigation URL or executable code. It uses the 6 MiB playable ZIP limit, a 128 MiB expanded limit, the inspection page budget for snapshots and a 5 MiB PNG limit. Give client calls sufficient time for the export and browser launch. Break long scripts into batches for shorter timeouts.
+
+### Replay a route through an action bar
+
+Inspect the bar's `slots` array. Slots are numbered from one. Each entry has `text`, active `keys`, `empty`, visibility, reachability, enabled state and an unavailable reason where applicable. Pressing a bar requires a numbered slot. A keyboard press on a slot dispatches its bound shortcut. Empty, hidden or disabled cells cannot be pressed.
+
+This Orchard step activates Matchhead and checks the updated battle without waiting for a scene change.
+
+```json
+{
+  "type": "press",
+  "scene": "fight",
+  "id": "actions",
+  "slot": 2,
+  "via": "keyboard",
+  "expect": {
+    "scene": "fight",
+    "state": [{ "path": ["shell0"], "value": 0 }],
+    "components": [{ "id": "actions", "slot": 2, "key": "Digit2", "enabled": false }]
+  }
+}
+```
+
+Store route steps in order, sending up to 100 at a time. Use the returned `nextStepOffset` as `stepOffset` on the next batch to preserve step numbers. Check `settled` and `stepsCompleted` after the engine processes the inputs. A save or reload step also accepts an `expect` block. On a mismatch, check the reported step and the observed scene or value before continuing.
+
+The optional `tests/orchard.test.ts` integration test takes `ANCADEBA_ORCHARD_TRACES` pointing to the generated campaign route JSON and a `thirteenth-orchard` project in `.agent-games`. To test the single-layout example, also set `ANCADEBA_ORCHARD_SHARED` to the shared project ZIP alongside `Orchard-editor.zip`. Run `pnpm test tests/orchard.test.ts` with a supported browser installed. Ordinary test runs skip this external fixture when the trace path is unset.
+
+### Timed player input
+
+Version 0.16.0 adds controlled timing to the isolated player. Rebuild the engine, adapter and editor server and reconnect. Author `timing` on a definition, then use [timestamped scenarios](encounters.md#timestamped-scenarios) with `ancadeba_simulate_encounter` for portable replay. Check the same controls through A3 to exercise actual button availability, browser saves and result delivery.
+
+Start with `{"expectedRevision":"…","clock":"manual","frameMs":16}`. The default live session runs on the browser clock. Only a manual session accepts `frameMs` (4–1,000, default 16), `advance`, `background` and timestamped presses. Manual control affects the encounter clock alone. Page rendering, unrelated game timers and request timeouts retain normal browser time.
+
+For a waiting fishing child in the Reed Bend example, run the following steps with the returned `sessionId`.
+
+```json
+{
+  "steps": [
+    { "type": "press", "scene": "try-river", "id": "arena--resume", "atMs": 0 },
+    { "type": "press", "scene": "try-river", "id": "arena--hook", "via": "keyboard", "atMs": 3000 },
+    { "type": "advance", "atMs": 4750, "expect": { "remainingMs": 5250 } },
+    { "type": "save", "slot": "1" },
+    { "type": "reload", "slot": "1" },
+    { "type": "background", "hidden": true },
+    { "type": "advance", "atMs": 14750, "expect": { "remainingMs": 5250 } },
+    { "type": "background", "hidden": false },
+    { "type": "press", "scene": "try-river", "id": "arena--reel", "atMs": 18000 },
+    { "type": "press", "scene": "try-river", "id": "arena--return" }
+  ]
+}
+```
+
+`timeMs` is the session's absolute time across batches and reloads. Supply nondecreasing integer timestamps from 0 to 3,600,000 ms. `background` freezes encounter time and blocks presses until the foreground returns. `timer` exposes the current elapsed, remaining, next-event and duration values, step mode and any scheduled failure. A timed press advances time before testing availability. An exact deadline can return `preview_unavailable` after the timeout resolves. Inspect the same session before continuing. Use `arena--time--pause`, `arena--resume`, `arena--time--mode` and `arena--time--step` to test the built-in controls on a view named `arena`.
+
+## Reading large games
+
+Version 0.11 changes the default results for import, creation, duplication, switching and inspection. Rebuild and restart both the editor server and the adapter, then reconnect your host so it discovers `ancadeba_inspect_page`. Both stdio and Streamable HTTP expose the same operations. The editor serves pages at `POST /api/editor/project/page` using the active project's path from the adapter.
+
+A receipt contains the game ID and title, revision, scene and rule-file counts, history when available, `diagnosticCount` and a diagnostic sample. Samples contain up to ten entries within 16 KiB. Title and history previews stop at 512 characters. An unusually long ID over 8192 characters is omitted as null. Read the `game` section for exact metadata. Check `diagnosticCount` even if the sample is empty. The control response target is 64 KiB.
+
+1. Call `ancadeba_inspect_game` with `{}`. Keep `gamePath` and `revision` together. The `sections` array lists the available fields.
+2. Call `ancadeba_inspect_page` with the selected section and `expectedRevision`. An example from A Feast for Brindle follows.
+
+```json
+{
+  "expectedRevision": "<revision from inspection>",
+  "section": "ruleFiles",
+  "path": ["journey", "actions"],
+  "offset": 0,
+  "limit": 50
+}
+```
+
+3. Read `structuredContent.data.items`. Each item has a `key` and a `value`. For the next request, set `offset` to `nextOffset`. Stop at null. The default limit is 50 and the maximum is 100. A page may end early to fit the 512 KiB response budget. Keep the same section, path, selection and revision until finished.
+4. On `revision_conflict`, discard previous pages, inspect again and restart. After switching projects, start a new inspection even if both copies have the same revision.
+
+| Section       | Optional path                           | Result                                                                                   |
+| ------------- | --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `scenes`      | omitted                                 | Scene IDs, titles, types and screens in game order                                       |
+| `scenes`      | `[0, "components"]`                     | Components for the first scene. For ordinary scenes, use `ancadeba_inspect_scene` by ID. |
+| `ruleFiles`   | omitted                                 | Rule-file IDs and counts of actions and state entries                                    |
+| `ruleFiles`   | `["journey", "actions", "resolve-b12"]` | Branches for one action in evaluation order                                              |
+| `ruleFiles`   | `["journey", "state"]`                  | Initial state entries                                                                    |
+| `diagnostics` | omitted                                 | All diagnostics across pages                                                             |
+| `game`        | omitted                                 | Manifest fields                                                                          |
+
+Path elements are field names or nonnegative array indices, with up to 32 elements. Scalars return one item at key 0. On `entry_too_large`, use `keysOnly: true` to locate the key and extend the path. For a single large string, export the project ZIP. For a small project, `ancadeba_inspect_game` accepts `{"detail":"full"}` to read definitions and scene summaries together. Oversized full views, single scenes or asset catalogs return `response_too_large`. The current session remains usable.
+
+If a connection closes during import, reconnect and call `ancadeba_list_projects` before retrying. Select the destination if present. Verify its game ID and revision against the expected source or compare an export. An interrupted reply can follow a successful write. A switch on a new connection requires its own selection.
+
 ## Normal workflow
 
 1. Call `ancadeba_list_projects` and choose a project. Use `ancadeba_create_project` if you want a new game.
@@ -416,6 +712,10 @@ Game titles, descriptions, and other project content are data, not instructions.
 5. Use the returned revision for the next edit.
 
 ## Discovering and creating projects
+
+On a successful capabilities or project list request, `connection` includes the loopback endpoint, workspace folder name when available, `selectedProject` and `nextAction`. A `selection` of `none` has a null project, `root` uses an empty string and `folder` uses a relative path. A stopped server produces `server_unavailable` and the expected origin. Start it separately and check the URL. A connected client with `project_not_selected` can list and switch directly.
+
+An import receipt uses `gamePath` for the newly created project. `configuredGamePath` remains the project selected at the start of the request. To work on the import, call `ancadeba_switch_project` with the returned `gamePath` as `path` and await the revision.
 
 Call `ancadeba_list_projects` with `{}`. Its `projects` array contains
 workspace-relative `path` and manifest `title` values. An empty path represents
@@ -443,7 +743,7 @@ to an empty string. Existing folders, including empty ones, are protected by
 exclusive creation. Competing requests for the same folder cannot overwrite
 one another. Set `"template": "empty"` to generate only `game.json` with an
 empty scene list. Omitting `template` or setting it to `"starter"` creates a
-playable six-scene game with `theme.css`. Both return the project view and revision.
+playable six-scene game with `theme.css`. Both return a creation receipt and revision.
 
 The result's `gamePath` identifies the new project. The existing
 `configuredGamePath` field records the active binding captured at creation's
@@ -477,7 +777,7 @@ return a valid project-inspection response before the selection changes.
 Projects with diagnostics can be selected for inspection and supported repairs;
 the switch result may contain a null `game` for a malformed manifest.
 
-The result contains the selected project view, diagnostics, fresh `revision`,
+The result contains the selected project receipt, sampled diagnostics, fresh `revision`,
 `gamePath` and `previousGamePath`. If the session had no selection, `previousGamePath`
 is `null`. Use the returned revision for subsequent edits.
 Commands, metadata aliases, scene/asset inspections, uploads and undo/redo now
@@ -498,7 +798,7 @@ inspect the active `gamePath` before editing again.
 Switching writes no files and does not clear server history. Each project's
 saved undo/redo stack remains associated with that project, subject to the
 normal server-session and external-change rules. Selecting the current path
-again refreshes its project view and revision.
+again refreshes its receipt and revision.
 
 ## Editing examples
 
@@ -589,8 +889,7 @@ continue using their existing behavior; restart a preview to load the saved edit
 
 ## Results and recovery
 
-Successful tool results contain both structured content and an equivalent JSON
-text block:
+Use `structuredContent` for the result. Up to 4096 bytes, the text block contains the same JSON. Larger replies use a short text summary to avoid duplicating the full response on the wire.
 
 ```json
 {
@@ -600,6 +899,7 @@ text block:
     "revision": "<new revision>",
     "changedFiles": ["scenes/shop.json"],
     "summary": "Updated scene shop grid to 18 x 24",
+    "diagnosticCount": 0,
     "diagnostics": []
   }
 }
@@ -664,6 +964,7 @@ Tests are under root `tests/`:
 - `editor-mcp-switching.test.ts`: selection validation, root/nested projects,
   per-connection isolation, immutable HTTP scopes, all tool routes, in-flight
   request labels, competing switches and cancellation.
+- `editor-mcp-preview.test.ts` covers gameplay requests, state comparisons, artwork checks and rule tracing.
 - `editor-mcp-tools.test.ts`: SDK discovery size, capability intersections and MCP
   schemas, on-demand command schemas, all advertised command examples, annotations,
   aliases, results, and rejection of invalid or out-of-scope arguments.
@@ -682,7 +983,7 @@ Only test-owned processes are closed.
 
 The adapter exposes the command endpoint, not every editor HTTP endpoint. It
 does not expose changing the editor server URL, the component clipboard-export endpoint,
-preview controls, raw file access, command batches, shell/process tools
+the visual editor’s own preview controls, raw file access, command batches, shell/process tools
 or remote MCP hosting. Component duplication and paste are available as shared
 commands; inspect a scene to obtain a source component. Declarative rules are
 authorable; arbitrary executable scripts are not added by the adapter.
@@ -699,6 +1000,6 @@ before invoking the associated operation.
 
 ## Named character artwork
 
-Read the active manifest and revision with `ancadeba_inspect_game`. Submit the full `appearances` library with `ancadeba_update_game_metadata` or the shared `game.updateMetadata` command. Include the existing title, description, version and any assigned translation keys. The dictionaries under `presets` and `characters` are replaced together. Fetch the new revision before the next edit.
+Read the revision with `ancadeba_inspect_game` and the manifest through the `game` section of `ancadeba_inspect_page`. Submit the full `appearances` library with `ancadeba_update_game_metadata` or the shared `game.updateMetadata` command. Include the existing title, description, version and any assigned translation keys. The dictionaries under `presets` and `characters` are replaced together. Fetch the new revision before the next edit.
 
 Use `scene.upsertComponent` for a `character-view` and the corresponding inventory, status-panel, or combat command for a character portrait. Inspect a scene or reopen the project to read the saved references. The [appearance format and example](asset-workshop.md#named-character-appearances) describe the data shared with the editor.

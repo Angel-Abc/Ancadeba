@@ -88,8 +88,17 @@ function scenes() {
   )
 }
 
-async function setup(actorAction = false) {
-  const game = assembleGameData(manifest, scenes(), input)
+async function setup(actorAction = false, hidden = false) {
+  const definitions = scenes()
+
+  if (hidden)
+    definitions.get('first')!.components = [
+      actionBarComponentSchema.parse({
+        ...bar,
+        slots: { '1': { ...slot, visibleWhen: { source: 'game.state', path: ['enabled'] } } },
+      }),
+    ]
+  const game = assembleGameData(manifest, definitions, input)
   const requests: ActionRequest[] = []
   const ids = ['first', 'second', 'fallback', 'spare', 'disable']
 
@@ -411,6 +420,19 @@ describe('action bar runtime routing', () => {
     expect(requests.map(({ action }) => action)).toEqual(['first', 'first'])
     press('KeyE')
     expect(requests.at(-1)!.action).toBe('spare')
+  })
+
+  it('rejects both captured clicks and key input after a slot becomes invisible', async () => {
+    const { engine, requests, flush, press } = await setup(false, true)
+    const scene = engine.lifecycle!.activeScene!
+    const actions = engine.lifecycle!.currentGame!.actionBar!
+    press()
+    engine.actions!.request('disable')
+    flush()
+    expect(actions.getSlot(scene, 'commands', '1')).toBeUndefined()
+    actions.activate(scene, 'commands', '1')
+    press()
+    expect(requests.map((r) => r.action)).toEqual(['first', 'disable'])
   })
 
   it('shares enablement between clicks and keyboard, while disabled slots retain ownership', async () => {

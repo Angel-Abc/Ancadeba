@@ -54,6 +54,7 @@ export function localizeDefinitions(
             },
           }),
           components: scene.components.map((component) =>
+            component.type === 'encounter-view' ||
             component.type === 'combat' ||
             component.type === 'character-progression' ||
             component.type === 'background-image'
@@ -207,6 +208,7 @@ export function assertGameLanguages(
         scene.descriptionKey !== undefined ||
         scene.overlay?.tabs.some((tab) => tab.labelKey !== undefined) ||
         scene.components.some((component) =>
+          component.type === 'encounter-view' ||
           component.type === 'combat' ||
           component.type === 'character-progression' ||
           component.type === 'background-image'

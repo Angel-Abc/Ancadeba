@@ -28,16 +28,35 @@ export class ExplorationReplayClock implements IMonotonicClock, ITaskScheduler {
     if (--this.remainingCallbacks < 0)
       throw new Error('Replay exceeded its scheduled callback limit')
     this.pending.delete(first)
-    this.time = first.due
+    this.time = Math.max(this.time, first.due)
     first.callback()
 
     return true
   }
 
+  /** Deliver due callbacks at frame boundaries, including a partial frame before each input. */
+  advanceFrames(ms: number, frameMs: number) {
+    if (
+      !Number.isSafeInteger(frameMs) ||
+      frameMs <= 0 ||
+      !Number.isSafeInteger(this.time + ms) ||
+      ms < 0 ||
+      ms > 3600000
+    )
+      throw new Error('Invalid replay interval')
+    const end = this.time + ms
+
+    do {
+      this.time = this.pending.size ? Math.min(end, this.time + frameMs) : end
+      this.advance(0)
+    } while (this.time < end)
+  }
+
   advance(ms: number) {
     const deadline = this.time + ms
 
-    if (!Number.isSafeInteger(deadline)) throw new Error('Replay time exceeds the supported range')
+    if (ms < 0 || !Number.isSafeInteger(deadline))
+      throw new Error('Replay time exceeds the supported range')
 
     while (this.next(deadline)) {
       // Callbacks may schedule additional work within the same interval.

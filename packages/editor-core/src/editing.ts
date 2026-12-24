@@ -1,3 +1,4 @@
+import { editEncounters } from './encounterEditing.js'
 import { editStory } from './storyEditing.js'
 import { editLeveling } from './levelingEditing.js'
 import { gameSchema, sceneSchema } from '@ancadeba/schemas'
@@ -57,6 +58,18 @@ export function applyCommand(project: ProjectSnapshot, input: EditorCommand): Co
   let structure: SceneEditResult | undefined
 
   if (
+    command.type === 'encounter.replaceProject' ||
+    command.type === 'encounter.setCatalog' ||
+    command.type === 'encounter.upsertLibrary' ||
+    command.type === 'encounter.upsertDefinition' ||
+    command.type === 'encounter.upsertInstance' ||
+    command.type === 'encounter.upsertScenario' ||
+    command.type === 'encounter.setInput' ||
+    command.type === 'encounter.remove'
+  ) {
+    structure = editEncounters(documents, game, command)
+    changedFiles.push(...structure.changedFiles)
+  } else if (
     command.type === 'scene.rename' ||
     command.type === 'scene.duplicate' ||
     command.type === 'scene.remove' ||
@@ -170,6 +183,9 @@ export function applyCommand(project: ProjectSnapshot, input: EditorCommand): Co
       version: command.version,
       ...(command.saving !== undefined
         ? { saving: { ...object(object(documents['game.json']).saving), ...command.saving } }
+        : {}),
+      ...(command.playerTools !== undefined
+        ? { playerTools: command.playerTools ?? undefined }
         : {}),
       ...(command.menuScene !== undefined ? { 'menu-scene': command.menuScene ?? undefined } : {}),
       ...(command.appearances && { appearances: command.appearances }),

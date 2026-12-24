@@ -8654,13 +8654,23 @@ describe('scene inspector registry', () => {
   it.each(inspectorTypes)(
     'creates, restores, discards and saves %s through its scene selection',
     async (type) => {
-      const source = await sample(
+      let source = await sample(
         type === 'form'
           ? 'market-value'
           : ['graphic', 'background-image', 'character-sheet', 'character-view'].includes(type)
             ? 'graphics'
             : 'basic',
       )
+
+      if (type === 'encounter-view') {
+        const { capabilities } = await import('@ancadeba/editor-core')
+
+        const example = capabilities.commands.find(
+          (entry) => entry.type === 'encounter.replaceProject',
+        )!
+
+        source = applyCommand(source, commandSchema.parse(example.example)).project
+      }
 
       const view = inspectProject(source)
       expect(view.diagnostics).toEqual([])

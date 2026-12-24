@@ -1,3 +1,5 @@
 {
+  "offline.storage": "Local storage is unavailable. Saves last only in this tab until you reload or close it. Export a save file from the game menu if available.",
+  "offline.error": "Unable to open the offline game. Check that the HTML download is complete.",
   "startup.error": "Unable to start the engine. Check config.json, game.json, and the browser console."
 }
